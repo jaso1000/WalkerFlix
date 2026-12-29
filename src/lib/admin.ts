@@ -40,6 +40,21 @@ export interface AdminState {
   kept: { ready: { movie: boolean; tv: boolean }; free: number; size: number; titles: number; saving: number; stuck: number };
   accounts: number;
   devices: AdminDevice[];
+  /** Only from a Windows server, which updates itself (server/src/selfUpdate.ts). */
+  server?: ServerUpdate;
+}
+export interface ServerUpdate {
+  version: string;
+  /** One that's newer than this. */
+  newest?: string;
+  /** Does it by itself at night. */
+  auto: boolean;
+  busy: boolean;
+  step?: 'downloading' | 'installing';
+  /** Why the last try didn't work. */
+  failed?: string;
+  /** Why it couldn't look for one. */
+  wrong?: string;
 }
 export interface DeviceChange {
   name?: string;
@@ -55,6 +70,10 @@ export interface DeviceChange {
 export const loadAdmin = () => apiFetch<AdminState>('/api/admin');
 export const changeDevice = (id: string, body: DeviceChange) => apiFetch<AdminDevice[]>(`/api/admin/devices/${id}`, { method: 'PATCH', body });
 export const signOutDevice = (id: string) => apiFetch<AdminDevice[]>(`/api/admin/devices/${id}`, { method: 'DELETE' });
+
+export const lookForUpdate = () => apiFetch<ServerUpdate>('/api/admin/server/look', { method: 'POST' });
+export const updateServer = () => apiFetch<ServerUpdate>('/api/admin/server/update', { method: 'POST' });
+export const setAutoUpdate = (on: boolean) => apiFetch<ServerUpdate>('/api/admin/server/auto', { method: 'PUT', body: { on } });
 
 export const signOutOld = () => apiFetch<AdminDevice[]>('/api/admin/devices/old', { method: 'DELETE' });
 

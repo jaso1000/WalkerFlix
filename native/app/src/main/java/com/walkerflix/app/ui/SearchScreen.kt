@@ -2,13 +2,6 @@
 
 package com.walkerflix.app.ui
 
-import android.app.Activity
-import android.content.Intent
-import android.speech.RecognizerIntent
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,26 +23,6 @@ import com.walkerflix.app.data.ListItem
 import com.walkerflix.app.data.Img
 import com.walkerflix.app.data.TmdbItem
 import kotlinx.coroutines.delay
-
-/** A microphone button using the device's own speech recognition. */
-@Composable
-fun VoiceButton(auto: Boolean = false, onText: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onText)
-    }
-    val listen = {
-        SteppedOut.open {
-            voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT, "Search WalkerFlix"))
-        }.onFailure { Toast.makeText(ctx, "Voice search isn’t available on this device", Toast.LENGTH_SHORT).show() }
-        Unit
-    }
-    var asked by rememberSaveable { mutableStateOf(false) }
-    if (auto) LaunchedEffect(Unit) { if (!asked) { asked = true; listen() } }
-    Focusable(shape = RoundedCornerShape(10.dp), memoryKey = "mic", initial = auto, onClick = listen) {
-        Box(Modifier.size(46.dp).background(C.surfaceAlt), contentAlignment = Alignment.Center) { Icon(Ion.mic, 20.dp, C.text, label = "Voice search") }
-    }
-}
 
 private class Found(val query: String, val items: List<TmdbItem>, val error: String?)
 

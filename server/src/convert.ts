@@ -22,6 +22,11 @@ const WAIT_MS = 45_000;
 const IDLE_MS = 90_000;
 const GONE_MS = 15 * 60_000;
 const ROOT = path.join(os.tmpdir(), 'walkerflix-parts');
+/** Windows can't pause a program. There ffmpeg reads little faster than it's watched, and stops if it still gets far ahead. */
+const NO_PAUSE = process.platform === 'win32';
+const EASY = NO_PAUSE ? ['-readrate', '1.2', '-readrate_initial_burst', String(AHEAD * PART)] : [];
+/** Windows won't delete a file that ffmpeg is still letting go of. */
+const GONE = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
 
 /** Source codecs the GPU decodes too (UHD 630 era); anything else is decoded on the CPU and uploaded. */
 export const GPU_DECODES = new Set(['h264', 'hevc', 'mpeg2video', 'vc1', 'vp9']);
@@ -112,14 +117,18 @@ interface Run { proc: ChildProcess; from: number; dir: string; ended: boolean; p
 interface Session { key: string; source: Source; limits: Limits; gpu: string | null; dir: string; run?: Run; at: number; want: number; made: number }
 const sessions = new Map<string, Session>();
 
-fs.rmSync(ROOT, { recursive: true, force: true }); // left from before a restart
+try {
+  fs.rmSync(ROOT, GONE); // left from before a restart
+} catch (e) {
+  console.error('[convert] old parts', (e as Error).message);
+}
 
 function halt(s: Session) {
   const r = s.run;
   s.run = undefined;
   if (!r) return;
   r.proc.kill('SIGKILL');
-  fs.rm(r.dir, { recursive: true, force: true }, () => undefined);
+  fs.rm(r.dir, GONE, () => undefined);
 }
 /** What's being made for this device, in words; '' for nothing. */
 export function converting(device: string): string {
@@ -135,7 +144,7 @@ export function stopConverting(device: string, key?: string) {
   if (!s || (key && s.key !== key)) return;
   sessions.delete(device);
   halt(s);
-  fs.rm(s.dir, { recursive: true, force: true }, () => undefined);
+  fs.rm(s.dir, GONE, () => undefined);
 }
 
 export function videoArgs(s: Source, l: Limits, gpu: string | null): { input: string[]; output: string[] } {
@@ -168,7 +177,7 @@ function begin(s: Session, from: number) {
   const v = videoArgs(s.source, s.limits, s.gpu);
   // temp_file: a part has its name only once it's whole.
   const hls = (t: string) => ['-muxdelay', '0', '-muxpreload', '0', '-output_ts_offset', String(from * PART), '-f', 'hls', '-hls_time', String(PART), '-hls_list_size', '2', '-hls_segment_type', 'mpegts', '-hls_flags', 'temp_file', '-start_number', String(from), '-hls_segment_filename', path.join(dir, `${t}-%d.ts`), path.join(dir, `${t}.m3u8`)];
-  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...v.input, '-ss', String(from * PART), '-i', s.source.url, '-map', '0:v:0', ...v.output, '-an', '-sn', '-dn', '-map_chapters', '-1', ...hls('v')];
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...v.input, ...EASY, '-ss', String(from * PART), '-i', s.source.url, '-map', '0:v:0', ...v.output, '-an', '-sn', '-dn', '-map_chapters', '-1', ...hls('v')];
   for (const a of soundOf(s.source)) args.push('-map', `0:a:${a.index}`, '-vn', '-sn', '-dn', '-map_chapters', '-1', '-af', 'aresample=async=1:first_pts=0', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k', ...hls(`a${a.index}`));
   for (const x of wordsOf(s.source)) args.push('-map', `0:s:${x.index}`, '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', path.join(dir, `s${x.index}.vtt`));
   const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -190,12 +199,22 @@ function begin(s: Session, from: number) {
   console.log(`[convert] from ${from * PART}s, ${f.height}p at up to ${f.kbps} kbit/s${s.gpu ? ' on GPU' : ' on CPU'}`);
 }
 
+/** Stops reading. What's made can still be watched: going on past it starts again from there. */
+function park(r: Run) {
+  r.ended = r.parked = true;
+  r.proc.kill('SIGKILL');
+}
+
 const here = (r: Run, track: string, n: number) => fs.existsSync(path.join(r.dir, `${track}-${n}.ts`));
 /** How far it has got, keeping it to a little way ahead and tidying up behind. */
 function look(s: Session) {
   const r = s.run;
   if (!r) return;
   while (here(r, 'v', s.made + 1)) s.made++;
+  if (NO_PAUSE) {
+    if (!r.ended && s.made >= s.want + AHEAD * 4) park(r);
+    return;
+  }
   const far = s.made >= s.want + AHEAD;
   if (!r.ended && far !== r.stopped && (far || s.made < s.want + AHEAD - 3)) {
     r.proc.kill(far ? 'SIGSTOP' : 'SIGCONT');
@@ -258,10 +277,6 @@ setInterval(() => {
     look(s);
     const idle = Date.now() - s.at;
     if (idle > GONE_MS) stopConverting(device);
-    else if (idle > IDLE_MS && s.run && !s.run.ended) {
-      // What's made can still be watched: going on past it starts again from there.
-      s.run.ended = s.run.parked = true;
-      s.run.proc.kill('SIGKILL');
-    }
+    else if (idle > IDLE_MS && s.run && !s.run.ended) park(s.run);
   }
 }, 1000).unref();

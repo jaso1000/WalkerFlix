@@ -14,6 +14,7 @@ import { watchRouter } from './watchRoutes';
 import { flushHistory, isHomeAddress } from './history';
 import { keepRouter } from './keepRoutes';
 import { startKeeper } from './services/keeper';
+import { startUpdates } from './selfUpdate';
 import { statsRouter } from './statsRoutes';
 import { franchiseRouter } from './franchiseRoutes';
 import { listRouter } from './listRoutes';
@@ -132,6 +133,7 @@ async function main() {
 
   startKeeper();
   startNotices();
+  startUpdates();
   app.listen(PORT, () => {
     console.log(`WalkerFlix server listening on port ${PORT}`);
   });

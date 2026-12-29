@@ -2,6 +2,20 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.87 (2026-12-30)
+
+### New
+
+- **Windows server (beta).** An installer for running the server without Docker, which updates itself from Settings > Admin. InfiniDysk still needs a Linux machine or NAS.
+
+### Fixed
+
+- **Voice search on a TV** hears you inside the app, and shows the words as you say them. Google's page could stay open until you pressed Back. It asks to use the microphone the first time.
+
+### Security
+
+- Updated the web app's packages, clearing every open alert.
+
 ## 0.3.86 (2026-12-30)
 
 ### Changed

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android TV search: results from WalkerFlix, and the intents that open them. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Voice search listens in the app (ui/Voice.kt) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application>
         <provider
             android:name="com.walkerflix.app.search.TitleSearchProvider"

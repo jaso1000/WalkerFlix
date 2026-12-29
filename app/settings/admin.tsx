@@ -2,14 +2,14 @@
 // what only the admin looks after. The native apps' is ui/AdminScreen.kt.
 import type { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { ActionSheet } from '../../src/components/ActionSheet';
 import { PromptModal } from '../../src/components/PromptModal';
 import { ActionButton, CardBlock, GroupLabel, Hint, ListRow, SettingsPage } from '../../src/components/SettingsKit';
 import { useAuth } from '../../src/context/AuthContext';
 import { useProfiles } from '../../src/context/ProfilesContext';
-import { AdminDevice, AdminState, changeDevice, DeviceChange, isKnown, isOld, loadAdmin, rulesText, seenText, signOutDevice, signOutOld } from '../../src/lib/admin';
+import { AdminDevice, AdminState, changeDevice, DeviceChange, isKnown, isOld, loadAdmin, lookForUpdate, rulesText, seenText, ServerUpdate, setAutoUpdate, signOutDevice, signOutOld, updateServer } from '../../src/lib/admin';
 import { alert } from '../../src/lib/alert';
 import { formatBytes } from '../../src/lib/format';
 import { LIMIT_HEIGHTS, LIMIT_MBPS } from '../../src/lib/users';
@@ -120,6 +120,43 @@ function Device({ d, onChanged, onDone }: { d: AdminDevice; onChanged: (l: Admin
   );
 }
 
+/** A Windows server updates itself from here. */
+function Server({ s, watching, onChanged }: { s: ServerUpdate; watching: number; onChanged: (s: ServerUpdate) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [asked, setAsked] = useState(false);
+  // The new version brings its own web app.
+  const [first] = useState(s.version);
+  useEffect(() => {
+    if (s.version !== first && typeof window !== 'undefined') window.location?.reload?.();
+  }, [s.version, first]);
+  const run = (go: Promise<ServerUpdate>) => {
+    setWaiting(true);
+    return go.then((n) => (onChanged(n), setError(null))).catch((e) => setError(why(e))).finally(() => setWaiting(false));
+  };
+  const start = () =>
+    alert(`Update to ${s.newest}?`, watching ? `${watching === 1 ? 'Someone is' : `${watching} people are`} watching, and it will stop for them.` : 'The server is away for a minute or two.', [
+      { text: 'Update', onPress: () => void run(updateServer()) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  const note = error ?? s.failed ?? s.wrong;
+  return (
+    <>
+      <GroupLabel>WINDOWS SERVER (BETA)</GroupLabel>
+      <CardBlock>
+        <ListRow label="Version" value={s.version} detail={s.newest ? `${s.newest} is out` : asked && !waiting && !note ? 'Up to date' : undefined} icon="logo-windows" tint={colors.brand} chevron={false} onPress={() => {}} />
+        <ListRow label="Update by itself" detail="At night, when nobody’s watching" toggle={s.auto} onPress={() => void run(setAutoUpdate(!s.auto))} />
+      </CardBlock>
+      {s.busy ? <Hint>{s.step === 'installing' ? 'Installing. This page comes back by itself.' : 'Downloading the update…'}</Hint> : note ? <Hint color={colors.danger}>{note}</Hint> : null}
+      {s.busy ? null : s.newest ? (
+        <ActionButton label={`Update to ${s.newest}`} icon="download-outline" onPress={start} />
+      ) : (
+        <ActionButton label={waiting ? 'Checking…' : 'Check for updates'} onPress={() => (setAsked(true), void run(lookForUpdate()))} />
+      )}
+    </>
+  );
+}
+
 export default function AdminScreen() {
   const { role } = useAuth();
   const { activeProfile } = useProfiles();
@@ -172,7 +209,7 @@ export default function AdminScreen() {
   const own = activeProfile.id === 'default';
   return (
     <SettingsPage key="list" title="Admin">
-      {error ? <Hint color={colors.danger}>{error}</Hint> : null}
+      {error && !state?.server?.busy ? <Hint color={colors.danger}>{error}</Hint> : null}
       {state ? (
         <>
           <GroupLabel>WATCHING NOW</GroupLabel>
@@ -243,6 +280,8 @@ export default function AdminScreen() {
           onPress={() => router.push('/settings/kept')}
         />
       </CardBlock>
+
+      {state?.server ? <Server s={state.server} watching={state.watching.length} onChanged={(server) => setState((x) => x && { ...x, server })} /> : null}
     </SettingsPage>
   );
 }

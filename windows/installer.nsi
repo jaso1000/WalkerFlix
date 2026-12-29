@@ -1,20 +1,22 @@
-; WalkerLab Server - Windows installer (NSIS 3). Built by
-; scripts/build-windows-installer.sh, which stages:
-;   ${STAGE}\app\               backend (dist\, node_modules\, package.json) + public\ (Expo web export)
-;   ${STAGE}\node\node.exe      bundled Node runtime - nothing needs to be preinstalled
-;   ${STAGE}\WalkerLabService.exe   WinSW service wrapper
+; WalkerFlix Server - Windows installer (NSIS 3), beta. Built by scripts/build-windows-installer.sh, which stages:
+;   ${STAGE}\app\                    the server (dist\, node_modules\, package.json) + public\ (the web app)
+;   ${STAGE}\node\node.exe           its own Node: nothing needs to be installed first
+;   ${STAGE}\ffmpeg\                 ffmpeg.exe, ffprobe.exe and their licence
+;   ${STAGE}\update\update.ps1       Settings > Admin > Update
+;   ${STAGE}\WalkerFlixService.exe    WinSW, which runs it as a service
 ;   ${STAGE}\LICENSE
 ;
-; Layout on the target machine:
-;   C:\Program Files\WalkerLab Server\   program files, replaced wholesale on upgrade
-;   C:\ProgramData\WalkerLab\            encrypted store + key + logs - never touched by
-;                                        upgrades, kept on uninstall unless the user opts in
+; On the computer:
+;   C:\Program Files\WalkerFlix Server\   the program, replaced whole by an update
+;   C:\ProgramData\WalkerFlix\            settings, key and logs: never touched by an update, and kept
+;                                         on uninstall unless asked
 ;
-; The data dir is locked to SYSTEM + Administrators: the server writes its key/store
-; with Unix mode 0600, which Windows ignores, so the ACL is what actually protects them.
+; The service runs as its own account (NT SERVICE\WalkerFlix), as it reads files from the internet: it can
+; write to its data folder and the folders chosen for "Keep on server", and nothing else. It can't change its
+; own program, so updating is a scheduled task that runs as SYSTEM, which it may start and nothing more.
 ;
-; Silent install:   WalkerLab-Server-Setup-x.y.z.exe /S [/PORT=3000] [/D=C:\path]   (/D must be last)
-; Silent uninstall: uninstall.exe /S [/PURGE]   (/PURGE also deletes the data dir)
+; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/MOVIES=D:\Movies] [/TV=D:\TV] [/D=C:\path]   (/D last)
+; Silent uninstall: uninstall.exe /S [/PURGE]   (/PURGE also deletes the data folder)
 
 Unicode true
 !include "MUI2.nsh"
@@ -22,6 +24,7 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
 
 !ifndef VERSION
   !error "Pass -DVERSION=x.y.z"
@@ -33,28 +36,36 @@ Unicode true
   !error "Pass -DOUTFILE=<installer path>"
 !endif
 
-!define APPNAME "WalkerLab Server"
-!define SERVICE_ID "WalkerLab"
-!define REGKEY "Software\WalkerLab Server"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WalkerLabServer"
-!define FWRULE "WalkerLab Server"
-!define DEFAULT_PORT "3000"
+!define APPNAME "WalkerFlix Server"
+!define SERVICE_ID "WalkerFlix"
+; NT SERVICE\WalkerFlix. Worked out from the name, so it's the same everywhere.
+!define SERVICE_SID "S-1-5-80-3529651446-3010604706-3626100938-2708697853-2246316186"
+!define TASK "WalkerFlix Server Update"
+!define REGKEY "Software\WalkerFlix Server"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WalkerFlixServer"
+!define FWRULE "WalkerFlix Server"
+!define DEFAULT_PORT "3001"
 
-Name "${APPNAME}"
+Name "${APPNAME} (beta)"
 OutFile "${OUTFILE}"
-InstallDir "$PROGRAMFILES64\WalkerLab Server"
-InstallDirRegKey HKLM "${REGKEY}" "InstallDir"
+InstallDir "$PROGRAMFILES64\WalkerFlix Server"
 RequestExecutionLevel admin
-SetCompressor /SOLID lzma
+!ifdef QUICK
+  SetCompressor zlib
+!else
+  SetCompressor /SOLID lzma
+!endif
+; A file that can't be replaced stops the install, rather than leaving half of each version.
+AllowSkipFiles off
 ManifestDPIAware true
-BrandingText "WalkerLab ${VERSION}"
+BrandingText "WalkerFlix ${VERSION} beta"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APPNAME} Setup"
-VIAddVersionKey "CompanyName" "WalkerLab"
+VIAddVersionKey "CompanyName" "WalkerFlix"
 VIAddVersionKey "LegalCopyright" "MIT License"
 
 !ifdef ICON
@@ -66,16 +77,21 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 Var Port
 Var PortField
 Var DataDir
+Var Movies
+Var TV
+Var MoviesField
+Var TVField
 Var PrevInstallDir
 
-!define MUI_WELCOMEPAGE_TEXT "This will install ${APPNAME} ${VERSION} as a Windows service.$\r$\n$\r$\nWalkerLab's web app and API run on this machine and talk to your Sonarr, Radarr, download clients and other services directly, so install it somewhere on the same network as them.$\r$\n$\r$\nIf ${APPNAME} is already installed it will be upgraded in place - your accounts and saved service settings are kept."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APPNAME} ${VERSION} as a Windows service.$\r$\n$\r$\nIt's a beta: the Docker version has had far more use.$\r$\n$\r$\nYou also need InfiniDysk, which doesn't run on Windows. It can be on another computer or NAS on your network.$\r$\n$\r$\nIf ${APPNAME} is already installed, it's updated and your settings are kept."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom PortPage PortPageLeave
+Page custom FoldersPage FoldersPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Open WalkerLab in your browser"
+!define MUI_FINISHPAGE_RUN_TEXT "Open WalkerFlix in your browser"
 !define MUI_FINISHPAGE_RUN_FUNCTION OpenBrowser
 !insertmacro MUI_PAGE_FINISH
 
@@ -92,8 +108,13 @@ Function .onInit
   ${EndIf}
   SetShellVarContext all
   SetRegView 64
-  StrCpy $DataDir "$APPDATA\WalkerLab"  ; $APPDATA = C:\ProgramData under SetShellVarContext all
+  StrCpy $DataDir "$APPDATA\WalkerFlix"  ; $APPDATA = C:\ProgramData under SetShellVarContext all
   ReadRegStr $PrevInstallDir HKLM "${REGKEY}" "InstallDir"
+  ; An update goes where it already is, unless /D= says otherwise. (InstallDirRegKey looks in the 32-bit registry.)
+  ${If} $PrevInstallDir != ""
+  ${AndIf} $INSTDIR == "$PROGRAMFILES64\WalkerFlix Server"
+    StrCpy $INSTDIR $PrevInstallDir
+  ${EndIf}
 
   ; Upgrades keep the previously chosen port unless /PORT= overrides it.
   ReadRegStr $Port HKLM "${REGKEY}" "Port"
@@ -112,6 +133,20 @@ Function .onInit
     MessageBox MB_ICONSTOP "Invalid port '$Port' - use a number from 1 to 65535." /SD IDOK
     SetErrorLevel 2
     Abort
+  ${EndIf}
+
+  ReadRegStr $Movies HKLM "${REGKEY}" "Movies"
+  ReadRegStr $TV HKLM "${REGKEY}" "TV"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/MOVIES=" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Movies $R1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/TV=" $R1
+  ${IfNot} ${Errors}
+    StrCpy $TV $R1
   ${EndIf}
 FunctionEnd
 
@@ -135,7 +170,7 @@ Function PortPage
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 48u "WalkerLab's web app and API are served over plain HTTP on this TCP port. A Windows Firewall rule will allow it from your local subnet only.$\r$\n$\r$\nFor HTTPS or access from outside your network, put a reverse proxy or tunnel in front of it."
+  ${NSD_CreateLabel} 0 0 100% 48u "Phones, TVs and browsers on your network connect to this port. Windows Firewall will let them in, and nobody from outside.$\r$\n$\r$\nTo use it away from home, put a reverse proxy with https in front of it."
   Pop $0
   ${NSD_CreateLabel} 0 58u 30u 12u "Port:"
   Pop $0
@@ -150,6 +185,82 @@ Function PortPageLeave
   Pop $0
   ${If} $0 != "ok"
     MessageBox MB_ICONEXCLAMATION "Enter a port number from 1 to 65535."
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; "Keep on server" saves here. Pushes "ok", or "bad" for a folder that isn't there or is a whole drive.
+Function CheckFolder
+  Exch $R8
+  ${If} $R8 == ""
+    StrCpy $R8 "ok"
+  ${Else}
+    StrLen $R9 $R8
+    ${If} $R9 > 3
+    ${AndIf} ${FileExists} "$R8\*.*"
+      StrCpy $R8 "ok"
+    ${Else}
+      StrCpy $R8 "bad"
+    ${EndIf}
+  ${EndIf}
+  Exch $R8
+FunctionEnd
+
+Function FoldersPage
+  !insertmacro MUI_HEADER_TEXT "Keep on server (optional)" "Folders for the movies and shows you choose to keep."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 34u "Leave these empty to only stream. If you use Sonarr and Radarr, choose the folders they use. They have to be on this computer, and WalkerFlix is given permission to save in them."
+  Pop $0
+  ${NSD_CreateLabel} 0 44u 40u 12u "Movies:"
+  Pop $0
+  ${NSD_CreateText} 42u 42u 190u 13u "$Movies"
+  Pop $MoviesField
+  ${NSD_CreateButton} 238u 41u 50u 15u "Browse..."
+  Pop $0
+  ${NSD_OnClick} $0 BrowseMovies
+  ${NSD_CreateLabel} 0 66u 40u 12u "TV shows:"
+  Pop $0
+  ${NSD_CreateText} 42u 64u 190u 13u "$TV"
+  Pop $TVField
+  ${NSD_CreateButton} 238u 63u 50u 15u "Browse..."
+  Pop $0
+  ${NSD_OnClick} $0 BrowseTV
+  nsDialogs::Show
+FunctionEnd
+
+Function BrowseMovies
+  Pop $0
+  nsDialogs::SelectFolderDialog "Where movies are kept" "$Movies"
+  Pop $0
+  ${If} $0 != error
+    ${NSD_SetText} $MoviesField $0
+  ${EndIf}
+FunctionEnd
+
+Function BrowseTV
+  Pop $0
+  nsDialogs::SelectFolderDialog "Where TV shows are kept" "$TV"
+  Pop $0
+  ${If} $0 != error
+    ${NSD_SetText} $TVField $0
+  ${EndIf}
+FunctionEnd
+
+Function FoldersPageLeave
+  ${NSD_GetText} $MoviesField $Movies
+  ${NSD_GetText} $TVField $TV
+  Push $Movies
+  Call CheckFolder
+  Pop $0
+  Push $TV
+  Call CheckFolder
+  Pop $1
+  ${If} "$0$1" != "okok"
+    MessageBox MB_ICONEXCLAMATION "Choose folders that already exist, not a whole drive, or leave them empty."
     Abort
   ${EndIf}
 FunctionEnd
@@ -169,68 +280,93 @@ Section "Install"
   ; previous install lived in a different folder, unregister that service too
   ; so it can be re-registered pointing at the new location below.
   ${If} $PrevInstallDir != ""
-  ${AndIf} ${FileExists} "$PrevInstallDir\WalkerLabService.exe"
+  ${AndIf} ${FileExists} "$PrevInstallDir\WalkerFlixService.exe"
     DetailPrint "Stopping the existing ${APPNAME} service..."
-    nsExec::ExecToLog '"$PrevInstallDir\WalkerLabService.exe" stopwait'
+    nsExec::ExecToLog '"$PrevInstallDir\WalkerFlixService.exe" stopwait'
     Pop $0
     ${If} $PrevInstallDir != $INSTDIR
-      nsExec::ExecToLog '"$PrevInstallDir\WalkerLabService.exe" uninstall'
+      nsExec::ExecToLog '"$PrevInstallDir\WalkerFlixService.exe" uninstall'
       Pop $0
     ${EndIf}
   ${EndIf}
 
   ; Replace program files wholesale so stale web bundles/deps never linger.
   ; Only ever removes our own subfolders, and only if this is our install.
-  ${If} ${FileExists} "$INSTDIR\WalkerLabService.exe"
+  ${If} ${FileExists} "$INSTDIR\WalkerFlixService.exe"
     RMDir /r "$INSTDIR\app"
     RMDir /r "$INSTDIR\node"
+    RMDir /r "$INSTDIR\ffmpeg"
   ${EndIf}
 
   SetOutPath "$INSTDIR"
+  ; Program Files is already safe. Anywhere else, other accounts mustn't be able to swap what SYSTEM runs.
+  StrLen $1 "$PROGRAMFILES64\"
+  StrCpy $0 $INSTDIR $1
+  ${If} $0 != "$PROGRAMFILES64\"
+    nsExec::ExecToLog 'icacls "$INSTDIR" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX /Q'
+    Pop $0
+    ${If} $0 != 0
+      MessageBox MB_ICONSTOP "Couldn't protect $INSTDIR (icacls exit code $0). Choose a folder in Program Files." /SD IDOK
+      SetErrorLevel 5
+      Abort
+    ${EndIf}
+  ${EndIf}
   File /r "${STAGE}\*"
 
-  ; Data dir: created before the service first runs, then locked to SYSTEM
-  ; (the service account) + Administrators, so the key/store it creates
-  ; inherit that. SIDs rather than names so this works on any OS language.
-  ; Set on the folder only - no /T. Windows propagates the folder's
-  ; inheritable entries down to existing files itself; /T instead stamps the
-  ; folder-style (OI)(CI) entries directly onto each file, which on an
-  ; upgrade left the existing key/store/logs unreadable even to SYSTEM and
-  ; the restarted service died before it could log anything.
+  ; The data folder is made before the service first runs and locked to it, SYSTEM and Administrators, so the
+  ; key and settings it saves are too (Windows ignores the mode 0600 the server asks for). SIDs rather than
+  ; names, to work in any language. On the folder only, without /T: Windows passes it down by itself, and /T
+  ; would put a folder's kind of entry on each file, which nobody could then read.
   CreateDirectory "$DataDir\logs"
-  DetailPrint "Restricting $DataDir to SYSTEM and Administrators..."
-  nsExec::ExecToLog 'icacls "$DataDir" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F /Q'
+  CreateDirectory "$DataDir\temp"
+  DetailPrint "Restricting $DataDir to the service and Administrators..."
+  nsExec::ExecToLog 'icacls "$DataDir" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *${SERVICE_SID}:(OI)(CI)M /Q'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "Couldn't restrict permissions on $DataDir (icacls exit code $0). Check that folder's permissions manually - it holds WalkerLab's encryption key." /SD IDOK
+    MessageBox MB_ICONEXCLAMATION "Couldn't restrict permissions on $DataDir (icacls exit code $0). Check that folder's permissions manually - it holds WalkerFlix's encryption key." /SD IDOK
   ${EndIf}
 
-  ; WinSW reads this next to WalkerLabService.exe every time the service starts.
-  FileOpen $0 "$INSTDIR\WalkerLabService.xml" w
-  FileWrite $0 '<service>$\r$\n'
-  FileWrite $0 '  <id>${SERVICE_ID}</id>$\r$\n'
-  FileWrite $0 '  <name>${APPNAME}</name>$\r$\n'
-  FileWrite $0 '  <description>WalkerLab self-hosted web app and API (port $Port).</description>$\r$\n'
-  FileWrite $0 '  <executable>$INSTDIR\node\node.exe</executable>$\r$\n'
-  FileWrite $0 '  <arguments>"$INSTDIR\app\dist\index.js"</arguments>$\r$\n'
-  FileWrite $0 '  <workingdirectory>$INSTDIR\app</workingdirectory>$\r$\n'
-  FileWrite $0 '  <env name="PORT" value="$Port"/>$\r$\n'
-  FileWrite $0 '  <env name="WALKERLAB_DATA_DIR" value="$DataDir"/>$\r$\n'
-  FileWrite $0 '  <env name="WALKERLAB_PUBLIC_DIR" value="$INSTDIR\app\public"/>$\r$\n'
+  ; "&" is allowed in a folder's name but not in XML.
+  ${WordReplace} "$INSTDIR" "&" "&amp;" "+" $R1
+  ${WordReplace} "$DataDir" "&" "&amp;" "+" $R2
+  ${WordReplace} "$Movies" "&" "&amp;" "+" $R3
+  ${WordReplace} "$TV" "&" "&amp;" "+" $R4
+
+  ; WinSW reads this next to WalkerFlixService.exe every time the service starts.
+  FileOpen $0 "$INSTDIR\WalkerFlixService.xml" w
+  ; UTF-16, so any letters in a folder's name survive.
+  FileWriteUTF16LE /BOM $0 '<?xml version="1.0" encoding="UTF-16"?>$\r$\n'
+  FileWriteUTF16LE $0 '<service>$\r$\n'
+  FileWriteUTF16LE $0 '  <id>${SERVICE_ID}</id>$\r$\n'
+  FileWriteUTF16LE $0 '  <name>${APPNAME}</name>$\r$\n'
+  FileWriteUTF16LE $0 '  <description>WalkerFlix server (port $Port).</description>$\r$\n'
+  FileWriteUTF16LE $0 '  <executable>$R1\node\node.exe</executable>$\r$\n'
+  FileWriteUTF16LE $0 '  <arguments>"$R1\app\dist\index.js"</arguments>$\r$\n'
+  FileWriteUTF16LE $0 '  <workingdirectory>$R1\app</workingdirectory>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="PORT" value="$Port"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="WALKERLAB_DATA_DIR" value="$R2"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="WALKERLAB_PUBLIC_DIR" value="$R1\app\public"/>$\r$\n'
   ; LAN clients reach this port directly, so only believe X-Forwarded-For from
   ; a proxy on this same machine (IIS, cloudflared) - see server/src/index.ts.
-  FileWrite $0 '  <env name="WALKERLAB_TRUST_PROXY" value="loopback"/>$\r$\n'
-  FileWrite $0 '  <startmode>Automatic</startmode>$\r$\n'
-  FileWrite $0 '  <onfailure action="restart" delay="10 sec"/>$\r$\n'
-  FileWrite $0 '  <onfailure action="restart" delay="30 sec"/>$\r$\n'
-  FileWrite $0 '  <resetfailure>1 hour</resetfailure>$\r$\n'
-  FileWrite $0 '  <stoptimeout>15 sec</stoptimeout>$\r$\n'
-  FileWrite $0 '  <logpath>$DataDir\logs</logpath>$\r$\n'
-  FileWrite $0 '  <log mode="roll-by-size">$\r$\n'
-  FileWrite $0 '    <sizeThreshold>10240</sizeThreshold>$\r$\n'
-  FileWrite $0 '    <keepFiles>5</keepFiles>$\r$\n'
-  FileWrite $0 '  </log>$\r$\n'
-  FileWrite $0 '</service>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="WALKERLAB_TRUST_PROXY" value="loopback"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="PATH" value="$R1\ffmpeg;$SYSDIR;$WINDIR"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="TEMP" value="$R2\temp"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="TMP" value="$R2\temp"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="WALKERFLIX_UPDATE_DIR" value="$R1\update"/>$\r$\n'
+  ; Without these it would look for C:\media, as in Docker.
+  FileWriteUTF16LE $0 '  <env name="WALKERFLIX_MOVIES_DIR" value="$R3"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="WALKERFLIX_TV_DIR" value="$R4"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <startmode>Automatic</startmode>$\r$\n'
+  FileWriteUTF16LE $0 '  <onfailure action="restart" delay="10 sec"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <onfailure action="restart" delay="30 sec"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <resetfailure>1 hour</resetfailure>$\r$\n'
+  FileWriteUTF16LE $0 '  <stoptimeout>15 sec</stoptimeout>$\r$\n'
+  FileWriteUTF16LE $0 '  <logpath>$R2\logs</logpath>$\r$\n'
+  FileWriteUTF16LE $0 '  <log mode="roll-by-size">$\r$\n'
+  FileWriteUTF16LE $0 '    <sizeThreshold>10240</sizeThreshold>$\r$\n'
+  FileWriteUTF16LE $0 '    <keepFiles>5</keepFiles>$\r$\n'
+  FileWriteUTF16LE $0 '  </log>$\r$\n'
+  FileWriteUTF16LE $0 '</service>$\r$\n'
   FileClose $0
 
   ; Register the service only if it isn't already (sc query exits 1060 when missing).
@@ -238,13 +374,48 @@ Section "Install"
   Pop $0
   ${If} $0 != 0
     DetailPrint "Registering the ${APPNAME} service..."
-    nsExec::ExecToLog '"$INSTDIR\WalkerLabService.exe" install'
+    nsExec::ExecToLog '"$INSTDIR\WalkerFlixService.exe" install'
     Pop $0
     ${If} $0 != 0
       MessageBox MB_ICONSTOP "Couldn't register the ${APPNAME} Windows service (exit code $0)." /SD IDOK
       SetErrorLevel 3
       Abort
     ${EndIf}
+  ${EndIf}
+
+  ; Its own account, with no password and no rights but the ones given here.
+  nsExec::ExecToLog 'sc.exe config ${SERVICE_ID} obj= "NT SERVICE\${SERVICE_ID}"'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP "Couldn't set the account for the ${APPNAME} service (exit code $0)." /SD IDOK
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
+  ${If} $Movies != ""
+    nsExec::ExecToLog 'icacls "$Movies" /grant *${SERVICE_SID}:(OI)(CI)M /Q'
+    Pop $0
+  ${EndIf}
+  ${If} $TV != ""
+    nsExec::ExecToLog 'icacls "$TV" /grant *${SERVICE_SID}:(OI)(CI)M /Q'
+    Pop $0
+  ${EndIf}
+
+  ; The updater: runs as SYSTEM, and the service may read and start it (FRFX) but not change it.
+  DetailPrint "Adding the updater..."
+  InitPluginsDir
+  ${WordReplace} "$INSTDIR" "&" "&amp;" "+" $R1
+  FileOpen $0 "$PLUGINSDIR\task.xml" w
+  FileWriteUTF16LE /BOM $0 '<?xml version="1.0" encoding="UTF-16"?>$\r$\n'
+  FileWriteUTF16LE $0 '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">$\r$\n'
+  FileWriteUTF16LE $0 '<RegistrationInfo><Description>Updates WalkerFlix Server when asked to from Settings, Admin.</Description><SecurityDescriptor>D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;${SERVICE_SID})</SecurityDescriptor></RegistrationInfo>$\r$\n'
+  FileWriteUTF16LE $0 '<Triggers/><Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>$\r$\n'
+  FileWriteUTF16LE $0 '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT1H</ExecutionTimeLimit></Settings>$\r$\n'
+  FileWriteUTF16LE $0 '<Actions Context="Author"><Exec><Command>$SYSDIR\WindowsPowerShell\v1.0\powershell.exe</Command><Arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$R1\update\update.ps1"</Arguments></Exec></Actions></Task>$\r$\n'
+  FileClose $0
+  nsExec::ExecToLog 'schtasks.exe /create /f /tn "${TASK}" /xml "$PLUGINSDIR\task.xml"'
+  Pop $0
+  ${If} $0 != 0
+    DetailPrint "Couldn't add the updater ($0): new versions will have to be installed by hand."
   ${EndIf}
 
   DetailPrint "Adding Windows Firewall rule for TCP $Port (local subnet)..."
@@ -257,9 +428,11 @@ Section "Install"
   WriteRegStr HKLM "${REGKEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "${REGKEY}" "Port" "$Port"
   WriteRegStr HKLM "${REGKEY}" "Version" "${VERSION}"
-  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME}"
+  WriteRegStr HKLM "${REGKEY}" "Movies" "$Movies"
+  WriteRegStr HKLM "${REGKEY}" "TV" "$TV"
+  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME} (beta)"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "WalkerLab"
+  WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "WalkerFlix"
   WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\uninstall.exe"
   WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -270,12 +443,12 @@ Section "Install"
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKLM "${UNINSTKEY}" "EstimatedSize" "$0"
 
-  CreateDirectory "$SMPROGRAMS\WalkerLab Server"
-  WriteINIStr "$SMPROGRAMS\WalkerLab Server\Open WalkerLab.url" "InternetShortcut" "URL" "http://localhost:$Port/"
-  CreateShortcut "$SMPROGRAMS\WalkerLab Server\Uninstall WalkerLab Server.lnk" "$INSTDIR\uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\WalkerFlix Server"
+  WriteINIStr "$SMPROGRAMS\WalkerFlix Server\Open WalkerFlix.url" "InternetShortcut" "URL" "http://localhost:$Port/"
+  CreateShortcut "$SMPROGRAMS\WalkerFlix Server\Uninstall WalkerFlix Server.lnk" "$INSTDIR\uninstall.exe"
 
   DetailPrint "Starting the ${APPNAME} service..."
-  nsExec::ExecToLog '"$INSTDIR\WalkerLabService.exe" start'
+  nsExec::ExecToLog '"$INSTDIR\WalkerFlixService.exe" start'
   Pop $0
   ${If} $0 != 0
     MessageBox MB_ICONEXCLAMATION "${APPNAME} was installed but the service didn't start (exit code $0). Check the logs in $DataDir\logs - another program may already be using port $Port." /SD IDOK
@@ -287,7 +460,7 @@ SectionEnd
 Function un.onInit
   SetShellVarContext all
   SetRegView 64
-  StrCpy $DataDir "$APPDATA\WalkerLab"  ; $APPDATA = C:\ProgramData under SetShellVarContext all
+  StrCpy $DataDir "$APPDATA\WalkerFlix"  ; $APPDATA = C:\ProgramData under SetShellVarContext all
 FunctionEnd
 
 Section "Uninstall"
@@ -295,25 +468,39 @@ Section "Uninstall"
   SetRegView 64
 
   DetailPrint "Stopping and removing the ${APPNAME} service..."
-  nsExec::ExecToLog '"$INSTDIR\WalkerLabService.exe" stopwait'
+  nsExec::ExecToLog '"$INSTDIR\WalkerFlixService.exe" stopwait'
   Pop $0
-  nsExec::ExecToLog '"$INSTDIR\WalkerLabService.exe" uninstall'
+  nsExec::ExecToLog '"$INSTDIR\WalkerFlixService.exe" uninstall'
   Pop $0
   nsExec::Exec 'netsh advfirewall firewall delete rule name="${FWRULE}"'
   Pop $0
+  nsExec::Exec 'schtasks.exe /delete /f /tn "${TASK}"'
+  Pop $0
+  ReadRegStr $Movies HKLM "${REGKEY}" "Movies"
+  ReadRegStr $TV HKLM "${REGKEY}" "TV"
+  ${If} $Movies != ""
+    nsExec::Exec 'icacls "$Movies" /remove:g *${SERVICE_SID} /Q'
+    Pop $0
+  ${EndIf}
+  ${If} $TV != ""
+    nsExec::Exec 'icacls "$TV" /remove:g *${SERVICE_SID} /Q'
+    Pop $0
+  ${EndIf}
   Sleep 1000
 
   ; Explicit paths only - never RMDir /r $INSTDIR itself, in case someone
   ; installed into a folder that also holds other things.
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\node"
-  Delete "$INSTDIR\WalkerLabService.exe"
-  Delete "$INSTDIR\WalkerLabService.xml"
-  Delete "$INSTDIR\WalkerLabService.*.log"
+  RMDir /r "$INSTDIR\ffmpeg"
+  RMDir /r "$INSTDIR\update"
+  Delete "$INSTDIR\WalkerFlixService.exe"
+  Delete "$INSTDIR\WalkerFlixService.xml"
+  Delete "$INSTDIR\WalkerFlixService.*.log"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
-  RMDir /r "$SMPROGRAMS\WalkerLab Server"
+  RMDir /r "$SMPROGRAMS\WalkerFlix Server"
   DeleteRegKey HKLM "${UNINSTKEY}"
   DeleteRegKey HKLM "${REGKEY}"
 
@@ -323,7 +510,7 @@ Section "Uninstall"
   ${IfNot} ${Errors}
     RMDir /r "$DataDir"
   ${Else}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete WalkerLab's data in $DataDir?$\r$\n$\r$\nThis permanently deletes every user account and saved service setting, and can't be undone. Choose No to keep it for a future reinstall." /SD IDNO IDNO keepData
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete WalkerFlix's data in $DataDir?$\r$\n$\r$\nThis permanently deletes every account, list and setting, and can't be undone. Choose No to keep it for a future reinstall." /SD IDNO IDNO keepData
       RMDir /r "$DataDir"
     keepData:
   ${EndIf}

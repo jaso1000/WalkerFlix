@@ -1554,6 +1554,25 @@ class TvScreensTest : Screens() {
         key(Key.DirectionCenter); settle(3500); see("Choose release")
     }
 
+    /** The TV listens by itself: words show as they're said, with no page of Google's to close. */
+    @Test fun tvHears() {
+        assumeTrue(BuildConfig.TV)
+        open(TV)
+        val ctx = ApplicationProvider.getApplicationContext<WalkerFlixApp>()
+        shadowOf(ctx).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val service = android.content.ComponentName("google", "google.Listen")
+        shadowOf(ctx.packageManager).apply { addServiceIfNotPresent(service); addIntentFilterForService(service, android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE)) }
+        fun heard(vararg w: String) = android.os.Bundle().apply { putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(*w)) }
+        fun ear() = shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        ctx.state.external.value = com.walkerflix.app.ui.Screen.Search(voice = true); settle(1500); see("Listening…"); shot("voice")
+        ear().triggerOnPartialResults(heard("har")); settle(300); see("har"); see("Listening…")
+        ear().triggerOnResults(heard("harry potter", "hairy potter")); settle(1500); see("harry potter"); check(!found("Listening…")); shot("voice-heard")
+        // Nothing heard leaves what was there, and it can be stopped by pressing it again.
+        key(Key.DirectionCenter); settle(500); see("Listening…"); ear().triggerOnError(android.speech.SpeechRecognizer.ERROR_NO_MATCH); settle(300); check(!found("Listening…")); see("harry potter")
+        key(Key.DirectionCenter); settle(500); see("Listening…"); key(Key.DirectionCenter); settle(500); check(!found("Listening…"))
+        check(shadowOf(ctx).nextStartedActivity?.action != android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH) { "opened Google's page" }
+    }
+
     /** The profile that was in use has a PIN: it's wanted again. */
     @Test fun tvAsksPin() {
         assumeTrue(BuildConfig.TV)

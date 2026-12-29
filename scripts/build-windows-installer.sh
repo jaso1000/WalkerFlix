@@ -1,43 +1,29 @@
 #!/usr/bin/env bash
-# Builds the Windows Server installer (WalkerLab-Server-Setup-<version>.exe):
-# the same Node backend + Expo web export the Docker image ships (see
-# Dockerfile - this mirrors its three stages), plus a bundled node.exe and
-# a WinSW service wrapper, packed by NSIS (windows/installer.nsi). The
-# target machine needs nothing preinstalled - no Node, no Docker.
+# Builds the Windows server's installer, WalkerFlix-Server-Setup.exe (beta): the same server and web app as
+# the Docker image, with its own Node, ffmpeg and a WinSW service wrapper, packed by NSIS
+# (windows/installer.nsi). Nothing has to be installed first.
 #
-# Why not Docker on Windows Server: Windows Server's own Docker only runs
-# Windows containers, and this image is Linux (node:alpine). The backend is
-# plain Node with no native modules, so it runs natively on Windows as-is;
-# only the data dir needs pointing somewhere Windows-shaped (the server
-# defaults WALKERLAB_DATA_DIR to /data - the installer sets it explicitly).
-#
-# Always builds from a committed git ref (`git archive`), never the working
-# tree, so uncommitted work-in-progress can't leak into a release build.
-#
-# Runs on Linux. Needs node/npm, git, curl, unzip, makensis (Debian/Ubuntu:
-# `apt install nsis`; the CI workflow .github/workflows/windows-installer.yml
-# does exactly that), and optionally ImageMagick for the installer icon.
+# Builds from a commit (`git archive`), never from uncommitted work. Runs on Linux with node/npm, git, curl,
+# unzip, makensis and optionally ImageMagick for the icon; .github/workflows/windows-installer.yml does that,
+# and tests the result on Windows.
 #
 # Usage:
-#   scripts/build-windows-installer.sh <version> [git-ref]   # e.g. 2.11.0
-#   STAGE_ONLY=1 scripts/build-windows-installer.sh <version> # stop before makensis
+#   scripts/build-windows-installer.sh [git-ref]
+#   TEST_SETUPS=1 ...   also makes a newer one and a broken newer one in dist-windows/test/, to try updating with
 set -euo pipefail
 
-VERSION="${1:-}"
-REF="${2:-HEAD}"
-if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Usage: $0 <version x.y.z> [git-ref]" >&2
-  exit 1
-fi
+REF="${1:-HEAD}"
 
 # Pinned downloads, verified by SHA-256 before use. Bump both together.
 NODE_VERSION="24.24.0"
 NODE_SHA256="97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
 # WinSW .NET Framework 4.6.1 build: ~650 KB, and every supported Windows
-# Server (2016+) ships .NET Framework 4.6+ in-box - the self-contained
-# WinSW-x64.exe is 18 MB for no practical gain here.
+# Server (2016+) ships .NET Framework 4.6+ in-box.
 WINSW_VERSION="2.12.0"
 WINSW_SHA256="b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f"
+# A build with x264 and everything the server converts with. GPL v3: a separate program, sent with its licence.
+FFMPEG_VERSION="9.1"
+FFMPEG_SHA256="b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$REPO_DIR/dist-windows"
@@ -46,15 +32,17 @@ trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/src"
 STAGE="$WORK/stage"
 DL="$WORK/dl"
-mkdir -p "$SRC" "$STAGE/app" "$STAGE/node" "$DL" "$OUT_DIR"
+mkdir -p "$SRC" "$STAGE/app" "$STAGE/node" "$STAGE/ffmpeg" "$STAGE/update" "$DL" "$OUT_DIR"
 
-if [[ -z "${STAGE_ONLY:-}" ]] && ! command -v makensis >/dev/null; then
-  echo "makensis not found - install NSIS (apt install nsis) or run with STAGE_ONLY=1." >&2
+if ! command -v makensis >/dev/null; then
+  echo "makensis not found - install NSIS (apt install nsis)." >&2
   exit 1
 fi
 
 echo "== Exporting $REF from git =="
 git -C "$REPO_DIR" archive --format=tar "$REF" | tar -x -C "$SRC"
+VERSION="$(node -p "require('$SRC/server/package.json').version")"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Odd version: $VERSION" >&2; exit 1; }
 
 echo "== Expo web export =="
 (cd "$SRC" && npm ci --no-audit --no-fund && npx expo export -p web)
@@ -73,30 +61,42 @@ if find "$STAGE/app/node_modules" -name '*.node' | grep -q .; then
 fi
 cp -r "$SRC/dist" "$STAGE/app/public"
 
-echo "== Fetching Node $NODE_VERSION (win-x64) and WinSW $WINSW_VERSION =="
+echo "== Fetching Node $NODE_VERSION, ffmpeg $FFMPEG_VERSION and WinSW $WINSW_VERSION =="
 NODE_ZIP="node-v$NODE_VERSION-win-x64.zip"
 curl -fsSL -o "$DL/$NODE_ZIP" "https://nodejs.org/dist/v$NODE_VERSION/$NODE_ZIP"
 curl -fsSL -o "$DL/winsw.exe" "https://github.com/winsw/winsw/releases/download/v$WINSW_VERSION/WinSW.NET461.exe"
-(cd "$DL" && printf '%s  %s\n%s  %s\n' "$NODE_SHA256" "$NODE_ZIP" "$WINSW_SHA256" winsw.exe | sha256sum -c --quiet)
+FFMPEG_DIR="ffmpeg-$FFMPEG_VERSION-essentials_build"
+curl -fsSL -o "$DL/ffmpeg.zip" "https://github.com/GyanD/codexffmpeg/releases/download/$FFMPEG_VERSION/$FFMPEG_DIR.zip"
+(cd "$DL" && printf '%s  %s\n' "$NODE_SHA256" "$NODE_ZIP" "$WINSW_SHA256" winsw.exe "$FFMPEG_SHA256" ffmpeg.zip | sha256sum -c --quiet)
 unzip -q -j "$DL/$NODE_ZIP" "node-v$NODE_VERSION-win-x64/node.exe" "node-v$NODE_VERSION-win-x64/LICENSE" -d "$STAGE/node"
-cp "$DL/winsw.exe" "$STAGE/WalkerLabService.exe"
+unzip -q -j "$DL/ffmpeg.zip" "$FFMPEG_DIR/bin/ffmpeg.exe" "$FFMPEG_DIR/bin/ffprobe.exe" "$FFMPEG_DIR/LICENSE" "$FFMPEG_DIR/README.txt" -d "$STAGE/ffmpeg"
+cp "$SRC/windows/update.ps1" "$STAGE/update/"
+cp "$DL/winsw.exe" "$STAGE/WalkerFlixService.exe"
 cp "$SRC/LICENSE" "$STAGE/LICENSE"
 
-if [[ -n "${STAGE_ONLY:-}" ]]; then
-  rm -rf "$OUT_DIR/stage"
-  cp -r "$STAGE" "$OUT_DIR/stage"
-  echo "== Staged (no installer built): $OUT_DIR/stage =="
-  exit 0
-fi
-
-NSIS_ARGS=(-V2 -WX -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUTFILE="$OUT_DIR/WalkerLab-Server-Setup-$VERSION.exe")
 MAGICK="$(command -v magick || command -v convert || true)"
+ICON=()
 if [[ -n "$MAGICK" ]]; then
-  "$MAGICK" "$SRC/assets/walkerlab-icon.png" -define icon:auto-resize=128,64,48,32,16 "$WORK/walkerlab.ico"
-  NSIS_ARGS+=(-DICON="$WORK/walkerlab.ico")
+  "$MAGICK" "$SRC/assets/walkerflix-icon.png" -define icon:auto-resize=128,64,48,32,16 "$WORK/icon.ico"
+  ICON=(-DICON="$WORK/icon.ico")
 fi
+# pack <version> <file> [more makensis options]
+pack() {
+  local version="$1" file="$2"
+  shift 2
+  makensis -V2 -WX -DVERSION="$version" -DSTAGE="$STAGE" -DOUTFILE="$file" "${ICON[@]}" "$@" "$SRC/windows/installer.nsi"
+}
 
-echo "== Building installer =="
-makensis "${NSIS_ARGS[@]}" "$SRC/windows/installer.nsi"
-(cd "$OUT_DIR" && sha256sum "WalkerLab-Server-Setup-$VERSION.exe" | tee "WalkerLab-Server-Setup-$VERSION.exe.sha256")
-echo "== Done: $OUT_DIR/WalkerLab-Server-Setup-$VERSION.exe =="
+echo "== Building the installer for $VERSION =="
+pack "$VERSION" "$OUT_DIR/WalkerFlix-Server-Setup.exe"
+sha256sum "$OUT_DIR/WalkerFlix-Server-Setup.exe"
+
+if [[ -n "${TEST_SETUPS:-}" ]]; then
+  echo "== And the ones for testing updates =="
+  mkdir -p "$OUT_DIR/test"
+  sed -i 's/"version": "[^"]*"/"version": "99.0.0"/' "$STAGE/app/package.json"
+  pack 99.0.0 "$OUT_DIR/test/newer.exe" -DQUICK
+  sed -i 's/"version": "[^"]*"/"version": "99.0.1"/' "$STAGE/app/package.json"
+  echo 'throw new Error("broken on purpose");' > "$STAGE/app/dist/index.js"
+  pack 99.0.1 "$OUT_DIR/test/broken.exe" -DQUICK
+fi

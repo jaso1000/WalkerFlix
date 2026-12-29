@@ -34,7 +34,8 @@ manages the whole arr stack from one app.
 
 ## What you need
 
-- A 64-bit Intel or AMD computer with [Docker](https://docs.docker.com/engine/install/)
+- A 64-bit Intel or AMD computer with [Docker](https://docs.docker.com/engine/install/).
+  No Docker? There's a [Windows version](#windows-without-docker-beta), in beta
 - [InfiniDysk](https://github.com/infinidysk/infinidysk) version 2, with a Usenet provider
 - One to three Newznab indexers
 - A free [TMDB API key](https://www.themoviedb.org/settings/api)
@@ -87,6 +88,23 @@ docker compose up -d
 
 Sign in with `http://192.168.1.10:3001` and your username and password.
 
+## Windows without Docker (beta)
+
+This runs the server as a Windows service. It works, but has had far less use than Docker, so please
+[report problems](../../issues).
+
+InfiniDysk doesn't run on Windows. Put it on a NAS, Raspberry Pi or other Linux machine on your network first.
+
+1. Download `WalkerFlix-Server-Setup.exe` from the [latest release](../../releases/latest) and run it.
+   It isn't signed, so Windows may warn you: choose More info > Run anyway.
+2. Keep port `3001`, and pick your movie and TV folders if you want [Keep on server](#keep-on-server).
+3. Open `http://localhost:3001` and carry on from step 4 above.
+
+- **Updating:** Settings > Admin > Update, or turn on "Update by itself". If a new version won't start, the old one is put back.
+- **Converting video** uses the processor only, not the graphics card.
+- **Your data** is in `C:\ProgramData\WalkerFlix`, with logs. Uninstalling keeps it unless you say otherwise.
+- **Https:** run the reverse proxy on the same computer.
+
 ## Away from home
 
 Put WalkerFlix behind a reverse proxy with https, for example
@@ -104,6 +122,7 @@ in a browser. Don't expose InfiniDysk to the internet.
 ## Updating
 
 - **Server:** `docker compose pull && docker compose up -d`
+- **Windows server:** Settings > Admin
 - **Android:** Settings > App Updates
 
 What's new in each version is in the [changelog](CHANGELOG.md).
