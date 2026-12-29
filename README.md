@@ -83,6 +83,8 @@ in a browser. Don't expose InfiniDysk to the internet.
 - **Server:** `docker compose pull && docker compose up -d`
 - **Android:** Settings > App Updates
 
+What's new in each version is in the [changelog](CHANGELOG.md).
+
 Back up the whole `data` folder. It holds your settings, history and the key that unlocks them.
 
 ## Problems
