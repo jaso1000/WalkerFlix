@@ -18,7 +18,6 @@ export interface SortChoice {
   label: string;
 }
 
-// Same 8 options Seerr's own DiscoverMovies/DiscoverTv screens expose
 // (Popularity/Release-or-Air-Date/Rating/Title x Ascending/Descending) - one
 // generic list here since the UI doesn't distinguish movie vs TV, the actual
 // TMDB field name is resolved per media type in `sortByParam` below.
@@ -72,8 +71,7 @@ export interface DiscoverFilters {
   watchRegion?: TmdbWatchRegion;
   // Movie-only. TMDB's certification filter only supports one exact value
   // or a contiguous gte/lte range ordered by /certification/movie/list's
-  // own `order` field (same constraint Seerr's own `certificationMode:
-  // 'exact' | 'range'` works around) - the filter sheet picks these from a
+  // own `order` field - the filter sheet picks these from a
   // chip row by selecting a contiguous span, not an arbitrary multi-select.
   // Equal gte/lte (or only one set) means an exact match.
   certificationGte?: string;

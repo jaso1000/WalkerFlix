@@ -1,7 +1,6 @@
 // The full Discover Movies/TV filter panel, opened from the Filters button
 // on `app/discover/category/[category].tsx` (Trending/Popular/Upcoming,
-// single-media-type only) - every filter dimension seerr-team/seerr exposes
-// on its own general-purpose Discover Movies/TV browse page: sort, release-
+// single-media-type only): sort, release-
 // date range, genres, keyword include/exclude, studio (movie) or network
 // (tv), original language, runtime/rating/vote-count ranges, watch provider
 // + region, and (movie-only) content rating. Edits buffer in local `draft`
@@ -645,7 +644,7 @@ function ActorSection({
 
 // Movie-only studio picker - same debounced-search shape as keywords, but
 // single-select (TMDB's `with_companies` filter here only ever carries one
-// studio id, matching Seerr's own single-studio `CompanySelector`).
+// studio id).
 function StudioSection({
   config,
   selected,

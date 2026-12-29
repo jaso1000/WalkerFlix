@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +35,7 @@ object Dl { const val WAITING = "waiting"; const val FINDING = "finding"; const 
 /** The bit rate to look for at each quality, Mbps: the same as Keep on server uses. */
 val DOWNLOAD_RATE = mapOf(1080 to 10, 720 to 4)
 
-/** A film or episode saved on this phone, or on its way. It belongs to the profile that asked for it. */
+/** A film or episode saved on this device, or on its way. It belongs to the profile that asked for it. */
 @Serializable
 data class Download(
     val id: String,
@@ -76,7 +75,7 @@ data class Download(
 }
 
 /**
- * Downloads: whole files copied to this phone through the server (/api/stream/…/file), so account
+ * Downloads: whole files copied to this device through the server (/api/stream/…/file), so account
  * limits apply and it works away from home too. One at a time, carrying on where it stopped. The
  * list is a small file; the videos are in the app's own folder, which Android deletes with the app.
  */
@@ -128,7 +127,7 @@ class Downloads(private val app: AppState) {
         return StreamReady(Uri.fromFile(f).toString(), d.release?.title ?: d.title, d.size, "", (d.release ?: Release("disk", title = d.title, link = "")).copy(service = "disk", link = "", guid = ""), d)
     }
 
-    /** The next one on this phone, for when there's no asking the server what comes next. */
+    /** The next one on this device, for when there's no asking the server what comes next. */
     fun after(d: Download): Download? = _list.value.filter { it.state == Dl.READY && it.account == d.account && it.profile == d.profile && it.type == "tv" && it.tmdbId == d.tmdbId && (it.season == d.season && it.episode == (d.episode ?: 0) + 1 || it.season == (d.season ?: 0) + 1 && it.episode == 1) }.minByOrNull { (it.season ?: 0) * 10_000 + (it.episode ?: 0) }
 
     fun add(items: List<Pair<PlayRequest, String?>>, quality: Int) {
@@ -227,7 +226,7 @@ class Downloads(private val app: AppState) {
         hold.value = null
     }
 
-    private class NoRoom : Exception("Not enough space on this phone")
+    private class NoRoom : Exception("Not enough space on this device")
 
     private suspend fun fetch(id: String) {
         var d = get(id) ?: return

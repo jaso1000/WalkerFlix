@@ -39,19 +39,8 @@ export function SectionNamesProvider({ children }: { children: React.ReactNode }
   // defaults.
   const latestRequestRef = useRef(activeProfileId);
 
-  // Re-loads overrides whenever the active profile changes. Deliberately
-  // read-only - this used to also persist whatever it loaded straight back
-  // to storage (gated on a `loading` flag), which meant *merely opening
-  // the app* wrote data, not just an explicit rename. That's a real bug
-  // beyond the in-tab race the guard above covers: with two tabs/devices
-  // open on the same profile, one tab's already-in-memory (now stale)
-  // snapshot could get written back later for no reason a user ever took
-  // an action for, silently reverting a change made somewhere else -
-  // confirmed live for the sibling ServiceEnabledContext bug this was
-  // copied from (a disabled service kept reverting across a phone and a
-  // desktop browser even after the in-tab race alone was fixed). `setName`/
-  // `resetName` below now persist directly, exactly once, exactly when the
-  // user actually changes something - loading never writes anything.
+  // Only reads. Saving is up to setName and resetName: writing back whatever was loaded would undo a
+  // change made meanwhile on another device.
   useEffect(() => {
     latestRequestRef.current = activeProfileId;
     setLoading(true);

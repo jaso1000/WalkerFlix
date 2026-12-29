@@ -8,18 +8,8 @@ import { useNavChrome } from './navChrome';
 // Phone width's FloatingPill is absolutely positioned and reserves nothing,
 // so sidebarWidth is 0 there and content width equals the full window.
 //
-// Every screen with a swipeable tab pager (movies.tsx, index.tsx,
-// downloads.tsx, torrents.tsx, overseerr.tsx, tautulli.tsx, containers.tsx,
-// discover.tsx) MUST size its pages off this, not raw `useWindowDimensions()`
-// width - the pager is a horizontal ScrollView, so a page sized to the full
-// window width (wider than the actual visible content area next to a pinned
-// sidebar) doesn't get clipped, it becomes a real scrollable overflow: the
-// grid inside renders correctly proportioned for that oversized page, but
-// the page itself needs a horizontal scroll to see all of it. Confirmed
-// live as the actual bug behind "3-column grid needs scrolling to see the
-// third column" - `useColumns()`'s own content-width reduction was already
-// correct, but callers using raw window width for the page container itself
-// were still wrong regardless of how many columns were chosen to fill it.
+// Screens with pages to swipe between MUST size them by this and not by the window: next to a sidebar
+// a page as wide as the window has to be scrolled sideways to see all of it.
 export function useContentWidth(): number {
   const { width } = useWindowDimensions();
   const { sidebarWidth } = useNavChrome();

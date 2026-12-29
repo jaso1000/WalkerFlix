@@ -1,8 +1,7 @@
-// Provides the active profile's configured service credentials (Sonarr/
-// Radarr/SABnzbd/etc connection details) app-wide, so any screen can check
+// Provides the active profile's services (TMDB, InfiniDysk, the indexers) app-wide, so any screen can check
 // "is this service configured" and read its config without threading props
 // through the navigation tree. Re-loads whenever the active profile changes.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ServiceConfig, ServiceName } from '../api/types';
 import { getServiceConfig, setServiceConfig as persistServiceConfig } from '../lib/storage';
 import { useProfiles } from './ProfilesContext';
@@ -43,13 +42,17 @@ export function ServersProvider({ children }: { children: React.ReactNode }) {
   // the `await` (rather than reading the closed-over dependency again
   // afterward) so `loadedProfileId` always reflects the profile this
   // specific load was actually *for*, not whatever's active by the time it
-  // finishes.
+  // finishes. A load for a profile that isn't the one wanted any more (or the
+  // placeholder from before the profiles are known) is dropped.
+  const wanted = useRef(activeProfileId);
+  wanted.current = activeProfileId;
   const refresh = useCallback(async () => {
     setLoading(true);
     const profileIdAtStart = activeProfileId;
     const entries = await Promise.all(
       SERVICE_NAMES.map(async (name) => [name, await getServiceConfig(profileIdAtStart, name)] as const)
     );
+    if (wanted.current !== profileIdAtStart) return;
     const next: ServersState = {};
     for (const [name, config] of entries) {
       if (config) next[name] = config;

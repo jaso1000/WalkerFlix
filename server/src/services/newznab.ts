@@ -160,8 +160,18 @@ export function hideKey(text: string, apiKey: string): string {
   return apiKey ? text.split(apiKey).join(KEY_PLACEHOLDER).split(encodeURIComponent(apiKey)).join(KEY_PLACEHOLDER) : text;
 }
 
+/** Anyone can have a name under these, so sharing one says nothing about who runs it. */
+const SHARED_BY_ALL = /(^|\.)((com?|net|org|edu|gov|ac)\.[a-z]{2}|duckdns\.org|ddns\.net|no-ip\.(org|com|biz)|dynu\.net|synology\.me|myqnapcloud\.com|ts\.net|trycloudflare\.com|ngrok\.(io|app)|github\.io|workers\.dev|pages\.dev)$/;
+/** Who a host belongs to: api.example.com and dl.example.com are both example.com. Undefined for a bare name or an IP address. */
+function siteOf(host: string): string | undefined {
+  const parts = host.split('.');
+  if (parts.length < 2 || /^[\d.]+$/.test(host) || host.includes(':')) return undefined;
+  const two = parts.slice(-2).join('.');
+  return SHARED_BY_ALL.test(two) ? parts.slice(-3).join('.') : two;
+}
+
 /**
- * The real NZB URL for a link from a search result - only if it points at the indexer's own host
+ * The real NZB URL for a link from a search result - only if it points at the indexer's own host or site
  * (so a crafted link can't make the server send the key, or fetch, anywhere else).
  */
 export function revealLink(link: string, config: ServiceConfig): string | null {
@@ -174,9 +184,7 @@ export function revealLink(link: string, config: ServiceConfig): string | null {
     return null;
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-  const root = (h: string) => h.toLowerCase().split('.').slice(-2).join('.');
-  // Same host, or the same registered domain (api.example.com links to dl.example.com).
-  if (url.hostname.toLowerCase() !== base.hostname.toLowerCase() && root(url.hostname) !== root(base.hostname)) return null;
+  if (url.hostname !== base.hostname && (!siteOf(base.hostname) || siteOf(url.hostname) !== siteOf(base.hostname))) return null;
   return link.split(KEY_PLACEHOLDER).join(encodeURIComponent(config.apiKey));
 }
 

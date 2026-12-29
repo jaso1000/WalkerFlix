@@ -23,6 +23,9 @@ const IDLE_MS = 90_000;
 const GONE_MS = 15 * 60_000;
 const ROOT = path.join(os.tmpdir(), 'walkerflix-parts');
 
+/** Source codecs the GPU decodes too (UHD 630 era); anything else is decoded on the CPU and uploaded. */
+export const GPU_DECODES = new Set(['h264', 'hevc', 'mpeg2video', 'vc1', 'vp9']);
+
 export interface Source {
   url: string;
   duration: number;
@@ -144,7 +147,7 @@ export function videoArgs(s: Source, l: Limits, gpu: string | null): { input: st
   // Within the box, never bigger than it was, and even both ways.
   const by = Math.min(1, wide / w, height / h);
   const size = [Math.round((w * by) / 2) * 2, Math.round((h * by) / 2) * 2];
-  const decodes = gpu && ['h264', 'hevc', 'mpeg2video', 'vc1', 'vp9'].includes(s.video?.codec ?? '');
+  const decodes = gpu && GPU_DECODES.has(s.video?.codec ?? '');
   if (gpu)
     return {
       input: decodes ? ['-hwaccel', 'vaapi', '-hwaccel_output_format', 'vaapi', '-hwaccel_device', gpu] : ['-vaapi_device', gpu],

@@ -77,17 +77,6 @@ function RootStack() {
   const ready = useStartupRedirect(profilesLoading, activeProfileId);
   useEffect(() => onNoticePressed((url) => router.push(url as '/settings')), []);
 
-  // Native-only (web keeps real push, delivered independently of app
-  // launches - see src/lib/notificationPolling.ts's header comment for the
-  // full native-vs-web split). Runs once per launch, independent of
-  // whichever profile is currently active - polling has its own saved
-  // target profileId (see notificationPrefs.ts, v1 scope is one profile,
-  // not "whatever's active"). Re-registering the background task on every
-  // launch is idempotent (just updates its interval); the immediate check
-  // means opening the app surfaces anything that arrived since the last
-  // background run, not just whatever the next scheduled check turns up. A
-  // no-op if notifications were never configured (getPollingPrefs()
-  // returns null, checkForNewContent() itself no-ops on no prefs).
   return (
     <AdaptiveNav>
       {/* Keyed by profile: switching (e.g. to a kids profile) reloads every screen, so nothing loaded
@@ -131,17 +120,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 }
 
 export default function RootLayout() {
-  // Expo's web template never sets a background-color on <html>/<body>, so
-  // it defaults to white. That's invisible almost everywhere since #root
-  // covers the full viewport - except Chrome on Android's overscroll/
-  // rubber-band bounce at the top/bottom of the page briefly reveals
-  // whatever's behind the app's own content, i.e. that white default.
-  // Firefox on Android and desktop browsers don't exhibit the same
-  // bounce-reveal (confirmed by the user: white flash only on Chrome
-  // mobile, fine on Firefox mobile and desktop), which is why this never
-  // showed up until real phone testing. Setting it here keeps the fix in
-  // already-`Platform.OS === 'web'`-gated app code rather than fighting
-  // Expo's web HTML template mechanism for one CSS property.
+  // Expo's web page has a white background, which Chrome on Android shows for a moment when you pull
+  // past the top or bottom of a page.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     document.documentElement.style.backgroundColor = colors.background;

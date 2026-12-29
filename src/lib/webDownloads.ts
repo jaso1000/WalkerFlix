@@ -74,7 +74,7 @@ let lib: Promise<Lib> | null = null;
 const load = (): Promise<Lib> =>
   (lib ??= new Promise((yes, no) => {
     const s = document.createElement('script');
-    s.src = '/offline-lib.js?v=41'; // see the note in public/offline.html
+    s.src = '/offline-lib.js?v=42'; // see the note in public/offline.html
     s.onload = () => yes((window as unknown as { WF: Lib }).WF);
     s.onerror = () => {
       lib = null;

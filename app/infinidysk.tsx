@@ -1,7 +1,6 @@
-// InfiniDysk - the Usenet streaming server (see src/api/infinidysk.ts). Same
-// shape as the Stats (Tautulli) screen: SwipeTabBar over a paged ScrollView.
-// Now polls every 3s while it's the active tab, like Tautulli's Activity, so
-// stream speed and progress update live.
+// InfiniDysk - the Usenet streaming server (see src/api/infinidysk.ts): a
+// SwipeTabBar over a paged ScrollView. Now is asked for every 3s while it's the
+// tab showing, so stream speed and progress update live.
 //   Now:    streams being read right now, download speed, connections in use
 //   Recent: streams played in the last 24 hours (InfiniDysk's own activity
 //           feed - its download history empties once Radarr/Sonarr import)

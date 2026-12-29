@@ -70,9 +70,9 @@ class AppState(ctx: Context) {
     /** Whose server and sign-in things kept on this device belong to. */
     val account get() = sessionHash("${session.server}|${session.username}").take(12)
     val watch = WatchStore(api, disk, { account }) { SyncJob.plan(context) }
-    /** Films and episodes saved on this phone. */
+    /** Films and episodes saved on this device. */
     val downloads = Downloads(this)
-    /** Started with no way to reach the server: only what's on this phone works. */
+    /** Started with no way to reach the server: only what's on this device works. */
     val offline = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var telling: kotlinx.coroutines.Job? = null
@@ -150,6 +150,7 @@ class AppState(ctx: Context) {
 
     fun forget() {
         if (casting.state.value.request != null) casting.stop()
+        watch.close()
         session.token = null
         session.activeProfile = null
         _profile.value = null
@@ -207,8 +208,7 @@ class AppState(ctx: Context) {
             watch.load(p.id)
             val file = "sections-$account-${p.id}"
             _sections.value = try { server.loadSections().also { s -> if (!BuildConfig.TV) disk.write(file) { s } } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-                if (!offline.value) throw e
-                disk.read<Sections>(file) ?: Sections()
+                disk.read<Sections>(file) ?: if (offline.value) Sections() else throw e
             }
         }
         downloads.resume()
@@ -281,13 +281,13 @@ class AppState(ctx: Context) {
 
     /** Starts Play on the server and follows it, reporting each step, until there's a stream or an error. */
     suspend fun play(r: PlayRequest, retry: Boolean = false, onStep: (PlayJob) -> Unit): StreamReady {
-        // On this phone already, unless another release was picked by hand.
+        // On this device already, unless another release was picked by hand.
         if (!r.chosen) downloads.ready(r)?.let { return it }
         player.refresh()
         return follow(services, playBody(r, retry), onStep)
     }
 
-    /** One to cast: found on the server, even with a copy on this phone. */
+    /** One to cast: found on the server, even with a copy on this device. */
     suspend fun find(r: PlayRequest): StreamReady { player.refresh(); return follow(services, playBody(r)) {} }
 
     /** What a download asks for: the quality picked for it rather than the one for watching. */

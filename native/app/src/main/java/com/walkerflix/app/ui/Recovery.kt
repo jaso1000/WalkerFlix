@@ -18,6 +18,8 @@ import kotlin.math.abs
  * spot only hits it again. So step over it, further each time. A dropped connection is asked for again
  * where it was. Only something that keeps failing reaches the error page - back where it broke.
  *
+ * Sound the device's own decoder breaks on starts again on the spot with FFmpeg's (BrokenSound).
+ *
  * It also gets going again when it's stuck: a decoder can go quiet after a skip (Skip intro, +30 s), and
  * ExoPlayer then sits at "buffering" with plenty loaded for ten minutes before it calls that an error.
  */
@@ -57,6 +59,7 @@ class Recovery(private val player: ExoPlayer, private val onRetry: () -> Unit, p
 
     override fun onPlayerError(e: PlaybackException) {
         val now = player.currentPosition
+        if (BrokenSound.note(e)) { onRetry(); restart(now); return }
         if ((e as? ExoPlaybackException)?.type == ExoPlaybackException.TYPE_RENDERER && (e.cause is DolbyVision.Unreadable || !started) && hdr10()) { onRetry(); restart(now); return }
         // Somewhere new (played on well past the last break, or jumped away): start counting afresh.
         if (tries == 0 || abs(now - brokeAt) > 60_000) { tries = 0; brokeAt = now }

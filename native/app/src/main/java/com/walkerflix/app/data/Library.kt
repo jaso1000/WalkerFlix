@@ -1,7 +1,5 @@
 package com.walkerflix.app.data
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -96,8 +94,9 @@ class Library(private val tmdb: Tmdb, private val disk: DiskCache, private val r
                     }.awaitAll()
                 }
                 _version.value++
+                // Each time, so closing the app half-way doesn't mean starting over.
+                disk.write("titles") { info.toMap() }
             }
-            disk.write("titles") { info.toMap() }
         }
     }
 

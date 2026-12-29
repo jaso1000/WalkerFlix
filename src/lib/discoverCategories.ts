@@ -20,11 +20,8 @@ export const CATEGORY_LABELS: Record<DiscoverCategory, string> = {
   recent: 'Recently Released',
 };
 
-// "Recently Released" is movie-only - Radarr/TMDB track a theatrical/
-// digital/physical release triptych for movies (see ReleaseTriptych), but
-// TV has no equivalent concept, only per-episode air dates. Kept separate
-// from the shared CATEGORIES list in discover.tsx for that reason, same
-// pattern as "Browse by Network" being TV-only.
+// "Recently Released" is movie-only: movies have theatrical, digital and physical release dates (see
+// ReleaseTriptych), shows only have air dates.
 export const RELEASE_TYPE_FILTERS = [
   { key: 'theatrical', label: 'Theatrical', types: [2, 3] },
   { key: 'digital', label: 'Digital', types: [4] },

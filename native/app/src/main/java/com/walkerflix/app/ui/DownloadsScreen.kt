@@ -91,7 +91,7 @@ internal fun DownloadQuality(app: AppState, items: Wanted, close: () -> Unit, st
     val minutes = items.sumOf { it.first.runtimeMinutes ?: if (it.first.type == "movie") 115 else 45 }
     Menu(if (items.size == 1) "Download" else "Download ${items.size} episodes", close) {
         DOWNLOAD_RATE.forEach { (h, mbps) -> MenuItem("${h}p", "Up to ${gigabytes(minutes * 60.0 * mbps * 125_000)}", icon = Ion.downloadOutline) { close(); start(items, h) } }
-        Text("${gigabytes(app.downloads.free.toDouble())} free on this phone" + if (app.downloads.wifiOnly.collectAsState().value) ". Downloads wait for Wi-Fi." else "", color = C.textMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+        Text("${gigabytes(app.downloads.free.toDouble())} free on this device" + if (app.downloads.wifiOnly.collectAsState().value) ". Downloads wait for Wi-Fi." else "", color = C.textMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
     }
 }
 
@@ -112,7 +112,7 @@ internal fun DownloadMenu(app: AppState, d: Download, close: () -> Unit, play: (
 
 private fun resume(d: Download, w: WatchState): PlayRequest = d.request.copy(startAt = w.progress[d.key]?.takeIf { !it.watched }?.position ?: 0.0)
 
-/** Everything this profile has on this phone. Works with no connection. */
+/** Everything this profile has on this device. Works with no connection. */
 @Composable
 fun DownloadsScreen(app: AppState, nav: Nav) {
     val all by app.downloads.list.collectAsState()
@@ -156,7 +156,7 @@ fun DownloadsScreen(app: AppState, nav: Nav) {
         }
     }
     menu?.let { id -> mine.find { it.id == id }?.let { d -> DownloadMenu(app, d, { menu = null }) { play(d) } } }
-    clearing?.let { (title, l) -> Confirm(title, "${l.size} ${if (l.size == 1) "download" else "downloads"}, ${gigabytes(l.sumOf { maxOf(it.size, it.done) }.toDouble())}. This only removes them from this phone.", "Delete", { clearing = null }) { app.downloads.remove(l.map { it.id }) } }
+    clearing?.let { (title, l) -> Confirm(title, "${l.size} ${if (l.size == 1) "download" else "downloads"}, ${gigabytes(l.sumOf { maxOf(it.size, it.done) }.toDouble())}. This only removes them from this device.", "Delete", { clearing = null }) { app.downloads.remove(l.map { it.id }) } }
 }
 
 @Composable

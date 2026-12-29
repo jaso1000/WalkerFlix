@@ -8,11 +8,8 @@
 // clients...) branch on `usesServer()` below instead of `Platform.OS ===
 // 'web'`; purely visual web checks (sidebar, switches) stay on Platform.OS.
 //
-// What's kept on the device: the server URL, the session id the login
-// returned (replayed as `Authorization: Bearer`, see server/src/auth.ts) and
-// an image token (see server/src/auth.ts's imageTokenFor - `<Image>` URLs
-// can't carry a header, and putting the full session id in a URL would leak
-// a credential that can do anything). All three live in expo-secure-store.
+// What's kept on the device, in expo-secure-store: the server URL, the session id the login returned
+// (replayed as `Authorization: Bearer`, see server/src/auth.ts) and an image token no longer used.
 // Standalone data is never touched by server mode, so disconnecting brings
 // the device's own profiles back exactly as they were.
 //
@@ -94,24 +91,6 @@ export function serverAuthHeaders(): Record<string, string> {
   return { Authorization: `Bearer ${session.sessionId}` };
 }
 
-/**
- * URL for a server GET route an `<Image>` points at directly (the image proxy). On web it's same-origin
- * and the cookie authenticates it; on native it carries the image token, which the server accepts on the
- * image proxy only.
- */
-export function serverImageUrl(path: string, params: Record<string, string>): string | undefined {
-  let url: URL;
-  if (Platform.OS === 'web') {
-    url = new URL(path, window.location.origin);
-  } else {
-    if (!session?.imageToken) return undefined;
-    url = new URL(session.url + path);
-    url.searchParams.set('token', session.imageToken);
-  }
-  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-  return url.toString();
-}
-
 // In-memory first, so a burst of parallel 401s only reports the expiry once.
 async function persist(next: ServerSession | null) {
   session = next;
@@ -133,7 +112,7 @@ export function reportSessionExpired() {
     .finally(() => emit('logged-out'));
 }
 
-/** Accepts `server:3300`, `http://192.168.1.50:3000/`, `https://walkerlab.example.com` etc. */
+/** Accepts `server:3300`, `http://192.168.1.50:3000/`, `https://walkerflix.example.com` etc. */
 export function normalizeServerUrl(input: string): string {
   let url = input.trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(url)) {

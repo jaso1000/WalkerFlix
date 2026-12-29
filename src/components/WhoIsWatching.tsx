@@ -5,7 +5,7 @@
 // profiles; switching to a PIN-locked profile asks for its PIN.
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Platform, Pressable, PressableStateCallbackType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useProfiles } from '../context/ProfilesContext';
 import { alert, menu } from '../lib/alert';

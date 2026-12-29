@@ -261,7 +261,6 @@ export function stateOf(t: Pick<Title, 'type' | 'year'>, f: Facts | undefined, r
 
 const range = (s: number[]) => (s.length === 1 ? `Season ${s[0]}` : `Seasons ${s[0]}–${s[s.length - 1]}`);
 
-/** Everything, in one answer: `titles` once each, and the orders that point at them. Null until there's something to show. */
 /** "Season 2", "Seasons 3–5", "S3 E1–8" or "S5 E8". */
 function partOf(i: Item, f: Facts | undefined): string | undefined {
   if (!i.seasons) return undefined;
@@ -270,6 +269,7 @@ function partOf(i: Item, f: Facts | undefined): string | undefined {
   return `S${i.seasons[0]} E${i.from}${!last ? ' on' : last > i.from ? `–${last}` : ''}`;
 }
 
+/** Everything, in one answer: `titles` once each, and the orders that point at them. */
 export async function franchisesFor(apiKey: string, region: string, today: string) {
   const sweep = refresh(apiKey);
   // The very first time, wait for it. After that what's known goes out now.

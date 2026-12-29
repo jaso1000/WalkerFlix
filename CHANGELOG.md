@@ -2,6 +2,29 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.85 (2026-12-30)
+
+### Fixed
+
+- **"Playback stopped" on some phones.** When the device's own decoder breaks on a file's sound, the app now decodes the sound itself and carries on from the same spot.
+- **Closing a video while it was loading** could leave the server converting it, taking up a place in your streams.
+- **Signing in as someone else** after being signed out could show the last account's list for a moment, and send them its unsent changes. The web app could do the same between profiles.
+- **Losing the connection** could put your section names and order back to the defaults.
+- **Switching seasons quickly** could show "No episodes listed", or another season's episodes on the web.
+- **The Notifications page** says when Android is blocking them.
+- Older search results no longer replace newer ones in the web app.
+
+### Changed
+
+- **Quicker to open** a profile in the phone and TV apps.
+- **Less battery** while downloads wait for Wi-Fi.
+- Tablets say "this device" instead of "this phone".
+
+### Security
+
+- An indexer's key is only ever sent to that indexer's own site.
+- Changing a password is limited to 10 tries in 15 minutes.
+
 ## 0.3.84 (2026-12-30)
 
 ### Added

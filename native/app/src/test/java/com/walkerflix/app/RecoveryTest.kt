@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -17,8 +18,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.test.core.app.ApplicationProvider
+import com.walkerflix.app.ui.BrokenSound
 import com.walkerflix.app.ui.Recovery
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,7 +39,7 @@ import java.time.Duration
 @Config(sdk = [35])
 class RecoveryTest {
     /** Takes samples as they come due, like a decoder would. */
-    private class Sink(type: Int, private val jams: Boolean = false, private val dead: Boolean = false) : BaseRenderer(type) {
+    private open class Sink(type: Int, private val jams: Boolean = false, private val dead: Boolean = false) : BaseRenderer(type) {
         private var jammed = false
         /** Goes quiet after a skip, until it's let go of. */
         private val buffer = DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL)
@@ -128,6 +132,37 @@ class RecoveryTest {
         assertEquals(Player.STATE_ENDED, state)
         assertTrue("retries ${at.second}", at.second in 1..3)
         assertTrue("ended at ${at.first}", at.first > 38_000)
+    }
+
+    /** The device's sound decoder, which breaks two seconds in, for as long as the app still uses it. */
+    private class BreakingSound(private val decoder: MediaCodecInfo) : Sink(C.TRACK_TYPE_AUDIO) {
+        override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+            if (positionUs - START > 2_000_000 && BrokenSound.without(listOf(decoder)).isNotEmpty())
+                throw createRendererException(MediaCodecDecoderException(IllegalStateException("Error 0x80000000"), decoder), Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3).build(), PlaybackException.ERROR_CODE_DECODING_FAILED)
+            super.render(positionUs, elapsedRealtimeUs)
+        }
+        private companion object { const val START = 1_000_000_000_000L } // where ExoPlayer's own clock begins
+    }
+
+    /** It carries on where it was, without the decoder that broke. */
+    @Test fun brokenSoundDecoderIsDropped() {
+        BrokenSound.forget()
+        val decoder = MediaCodecInfo.newInstance("c2.dolby.eac3.decoder.eac3", MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3, null, true, false, true, false, false)
+        val f = File.createTempFile("sound", ".mkv").apply { writeBytes(RecoveryTest::class.java.getResource("/hole.mkv")!!.readBytes()); deleteOnExit() }
+        val player = ExoPlayer.Builder(ApplicationProvider.getApplicationContext(), RenderersFactory { _, _, _, _, _ -> arrayOf<Renderer>(Sink(C.TRACK_TYPE_VIDEO), BreakingSound(decoder)) })
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(10_000, 10_000, 1_000, 1_000).build()).build()
+        var retries = 0
+        val recovery = Recovery(player, { retries++ }, { fail("stuck") }) { fail("$it") }.also { player.addListener(it) }
+        player.setMediaSource(source(f)); player.prepare(); player.play()
+        var from = 0L; var ms = 0
+        while (player.currentPosition < 5_000 && ms < 30_000) { val was = player.currentPosition; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)); Thread.sleep(1); ms += 20; if (retries == 1 && from == 0L) from = was }
+        val at = player.currentPosition
+        recovery.release(); player.release()
+        assertEquals(1, retries); assertTrue("carried on from $from", from in 1_500..3_000); assertTrue("got to $at", at >= 5_000)
+        assertTrue(BrokenSound.without(listOf(decoder)).isEmpty())
+        // Only sound, and only once.
+        assertFalse(BrokenSound.note(PlaybackException("x", null, PlaybackException.ERROR_CODE_DECODING_FAILED)))
+        BrokenSound.forget()
     }
 
     @Test fun givesUpWhenItKeepsFailing() {

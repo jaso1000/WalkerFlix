@@ -17,7 +17,7 @@ import { Response, Router } from 'express';
 import { requestSessionId, validateIdParam } from './auth';
 import { castFor, deviceFrom, endCast, isSmartDisplay, startCast } from './castStore';
 import { handOver, limitsOf, mayOpen, paceFor, startStream, tighter, tooMany, serviceFor } from './limits';
-import { countParts, master, part, playlist, soundOf, stopConverting, wordsOf } from './convert';
+import { countParts, GPU_DECODES, master, part, playlist, soundOf, stopConverting, wordsOf } from './convert';
 import { mayPlay } from './devices';
 import { hold, used } from './hold';
 import { pickQuality, tallOf, typeOf, VideoInfo } from './webVideo';
@@ -44,8 +44,6 @@ const gpuReady: Promise<boolean> =
           resolve(code === 0);
         });
       });
-// Source codecs the GPU decodes too (UHD 630 era); anything else is decoded on the CPU and uploaded.
-const GPU_DECODE = new Set(['h264', 'hevc', 'mpeg2video', 'vc1', 'vp9']);
 streamRouter.param('profileId', validateIdParam);
 
 interface Probe {
@@ -54,8 +52,8 @@ interface Probe {
   bitrate: number;
   video?: VideoInfo;
   audio: { index: number; codec: string; channels?: number; language?: string; title?: string; default: boolean }[];
-  /** Subtitle tracks. `image` ones (Blu-ray PGS, DVD) can only be burned into the picture. */
   chapters?: { start: number; end: number; title: string }[];
+  /** Subtitle tracks. `image` ones (Blu-ray PGS, DVD) can only be burned into the picture. */
   subs: { index: number; codec: string; language?: string; title?: string; default: boolean; forced: boolean; image: boolean }[];
 }
 
@@ -108,7 +106,8 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
     let out = '';
     let err = '';
     const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs);
-    proc.stdout!.on('data', (d) => (out += d));
+    // As text here, so a letter split between two pieces stays whole.
+    proc.stdout!.setEncoding('utf8').on('data', (d) => (out += d));
     proc.stderr!.on('data', (d) => (err += d));
     proc.on('error', (e) => {
       clearTimeout(timer);
@@ -295,6 +294,7 @@ async function sendHls(who: Asked, name: string, res: Response, how: string) {
     if (m[4] === 'm3u8') return void res.type('application/vnd.apple.mpegurl').send(m[1] ? master(source, limits, who) : playlist(track, info.duration));
     const n = Number(m[3]);
     if (!m[3] || n >= countParts(info.duration)) return void res.status(404).json({ error: 'No such part.' });
+    if (res.closed) return; // left meanwhile: nothing would say when it's done
     const done = startStream(userId, device);
     if (!done) throw Object.assign(new Error(tooMany(userId)), { status: 429 });
     res.on('close', done);
@@ -370,8 +370,8 @@ streamRouter.delete('/:profileId/hls/:file', (req, res) => {
 
 // Seek preview thumbnails: one small JPEG of the nearest keyframe at ?t= (rounded to 10 s), made on
 // demand while you scrub (reading a few MB around that point - making a full set up front would read
-// the whole file from Usenet). ~2-3 s each for parts InfiniDysk has to fetch first. Cached in memory; one at a time per user, a newer request replaces an
-// older one still running.
+// the whole file from Usenet). ~2-3 s each for parts InfiniDysk has to fetch first. Cached in memory;
+// one at a time per device, a newer request replaces an older one still running.
 const thumbCache = new Map<string, Buffer>();
 const thumbBusy = new Map<string, ChildProcess>();
 streamRouter.get('/:profileId/thumb', async (req, res) => {
@@ -389,18 +389,20 @@ streamRouter.get('/:profileId/thumb', async (req, res) => {
     const hit = thumbCache.get(ck);
     if (hit) return send(hit);
     const entry = await linkFor(idysk, key, path);
-    thumbBusy.get(req.userId!)?.kill('SIGKILL');
+    if (res.closed) return;
+    thumbBusy.get(req.device!)?.kill('SIGKILL');
     const proc = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-probesize', '1000000', '-analyzeduration', '0', '-noaccurate_seek', '-skip_frame', 'nokey', '-ss', String(t), '-i', entry.url, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=320:-2', '-c:v', 'mjpeg', '-q:v', '6', '-f', 'image2', 'pipe:1'], {
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    thumbBusy.set(req.userId!, proc);
+    thumbBusy.set(req.device!, proc);
     const parts: Buffer[] = [];
     proc.stdout!.on('data', (d: Buffer) => parts.push(d));
     const timer = setTimeout(() => proc.kill('SIGKILL'), 10_000);
-    req.on('close', () => !res.writableEnded && proc.kill('SIGKILL'));
+    res.on('close', () => proc.kill('SIGKILL'));
+    proc.on('error', (e) => fail(res, e));
     proc.on('close', (code) => {
       clearTimeout(timer);
-      if (thumbBusy.get(req.userId!) === proc) thumbBusy.delete(req.userId!);
+      if (thumbBusy.get(req.device!) === proc) thumbBusy.delete(req.device!);
       const img = Buffer.concat(parts);
       if (code !== 0 || !img.length) {
         if (!res.headersSent) res.status(404).end();
@@ -447,8 +449,9 @@ streamRouter.get('/:profileId/subs', (req, res) => {
 
 // One live conversion per device: jumping in the timeline (or switching audio) starts a new one,
 // so the old one is stopped straight away instead of reading on in the background.
-// Keyed by device (people on one account can watch at the same time); remembers which request it's serving so the browser asking again for the same
-// stream (some mobile browsers open it twice) doesn't kill the copy that's playing.
+// Keyed by device (people on one account can watch at the same time); remembers which request it's
+// serving so the browser asking again for the same stream (some mobile browsers open it twice)
+// doesn't kill the copy that's playing.
 const running = new Map<string, { proc: ChildProcess; want: string }>();
 
 // The keyframe at or before `t`. A copied video can only start on one, and the fragmented MP4 starts
@@ -516,7 +519,7 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     const rate = ['-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.25)}k`, '-bufsize', `${kbps * 2}k`];
     // GPU path (not used for burned-in picture subtitles, which are drawn on the CPU).
     const gpu = quality !== 'original' && !sub?.image && (await gpuReady);
-    const gpuDecode = gpu && GPU_DECODE.has(info?.video?.codec ?? '');
+    const gpuDecode = gpu && GPU_DECODES.has(info?.video?.codec ?? '');
     const inputArgs = gpu
       ? gpuDecode
         ? ['-hwaccel', 'vaapi', '-hwaccel_output_format', 'vaapi', '-hwaccel_device', RENDER_NODE]
@@ -559,6 +562,9 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     const zeroAt = begin - 0.5 - Math.max(0, -delayS);
     const want = `${key}|${start}|${audio}|${quality}|${subIndex}|${adelay}`;
     const textSub = sub && !sub.image && sid ? sub : undefined;
+    // Closed, or jumped again, while this was getting ready. Going on would stop the newer one, and leave
+    // ffmpeg and this device's place in the count behind for good.
+    if (res.closed) return;
     // Saving it in the browser to watch offline isn't watching: it has its own place.
     const saving = req.query.save === '1';
     const device = saving ? `${req.device}|save` : req.device!;
@@ -592,8 +598,9 @@ streamRouter.get('/:profileId/play', async (req, res) => {
       const session: SubSession = { userId: req.userId!, text: '', done: false, at: Date.now() };
       subSessions.set(sid, session);
       const subOut = proc.stdio[3] as NodeJS.ReadableStream;
-      subOut.on('data', (d: Buffer) => {
-        if (session.text.length < 3_000_000) session.text += d.toString('utf8');
+      subOut.setEncoding('utf8');
+      subOut.on('data', (d: string) => {
+        if (session.text.length < 3_000_000) session.text += d;
       });
       subOut.on('end', () => (session.done = true));
       subOut.on('error', () => (session.done = true));

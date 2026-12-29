@@ -134,7 +134,7 @@ class Notices(private val ctx: Context, private val app: AppState) {
         val art = withContext(Dispatchers.IO) { runCatching { Img.poster(n.poster)?.let { u -> Http.client.newCall(Request.Builder().url(u).build()).execute().use { r -> BitmapFactory.decodeStream(r.body!!.byteStream()) } } }.getOrNull() }
         post("${n.type}:${n.tmdbId}", 2, n.title, n.body, Intent(ctx, MainActivity::class.java).setAction(OPEN_TITLE).setData(Uri.parse("walkerplay://discover/${n.type}/${n.tmdbId}")), art)
     }
-    fun test() = post("test", 3, "WalkerFlix", "Notifications are working on this phone.", Intent(ctx, MainActivity::class.java))
+    fun test() = post("test", 3, "WalkerFlix", "Notifications are working on this device.", Intent(ctx, MainActivity::class.java))
 
     private fun post(tag: String, id: Int, title: String, text: String, open: Intent, art: Bitmap? = null) {
         val m = NotificationManagerCompat.from(ctx)

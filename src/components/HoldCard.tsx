@@ -1,5 +1,4 @@
 // A card that opens on a press and shows a menu when it's held, or right-clicked with a mouse.
-import React from 'react';
 import { TouchableOpacity, TouchableOpacityProps, View } from 'react-native';
 
 export function HoldCard({ onHold, ...props }: Omit<TouchableOpacityProps, 'onLongPress'> & { onHold: () => void }) {

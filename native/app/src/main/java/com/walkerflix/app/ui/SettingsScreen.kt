@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,7 +71,7 @@ fun SettingsScreen(app: AppState, nav: Nav) {
             val newer by app.updates.newer.collectAsState()
             CardBlock {
                 ListRow("Connection", if (atHome) "Local address" else app.session.server, icon = Ion.serverOutline, chevron = true, divider = false) { nav.go(Screen.Settings("connection")) }
-                if (!BuildConfig.TV) ListRow("Downloads", "Saved on this phone", icon = Ion.downloadOutline, tint = C.green, chevron = true) { nav.section("downloads") }
+                if (!BuildConfig.TV) ListRow("Downloads", "Saved on this device", icon = Ion.downloadOutline, tint = C.green, chevron = true) { nav.section("downloads") }
                 ListRow("App Updates", newer?.let { "${it.version} is ready to install" } ?: "You have ${BuildConfig.VERSION_NAME}", icon = Ion.arrowDownCircle, tint = if (newer != null) C.accent else C.textSecondary, chevron = true) { nav.go(Screen.Settings("updates")) }
             }
             if (me?.role == "admin") {

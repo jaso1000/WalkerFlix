@@ -4,9 +4,10 @@
 // (Trending / Popular / Upcoming, streaming services, studios - src/lib/homeDiscover.ts); its search
 // looks in your list first, then all of TMDB. Voice search via the mic (src/lib/voiceSearch.ts).
 // The TV Shows / Movies sections (app/shows.tsx, app/movies.tsx, `only`) are just a wall of posters:
-// every title of that type A to Z with the alphabet down the right (LetterStrip), search, a sort toggle, and a Filters sheet (watched status, new
-// out, genre, decade, show running/ended, movie length - genres etc. come from recentReleases). Built as one virtualised list of header and poster-row items so a
-// library of hundreds of titles (an import from Radarr/Sonarr) stays smooth.
+// every title of that type A to Z with the alphabet down the right (LetterStrip), search, a sort
+// toggle, and a Filters sheet (watched status, new out, genre, decade, show running/ended, movie
+// length - genres etc. come from recentReleases). Built as one virtualised list of header and
+// poster-row items so a library of hundreds of titles (an import from Radarr/Sonarr) stays smooth.
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
@@ -36,7 +37,7 @@ import { enterFullscreen } from '../lib/fullscreen';
 import { PlayRequest, setPlayRequest } from '../lib/playSession';
 import { SECTION_META } from '../lib/sectionMeta';
 import { useTabBarClearance } from '../lib/tabBarClearance';
-import { clearProgress, continueWatching, continueLabel, formatRemaining, ListItem, Progress, progressKey, toggleList, useWatchState } from '../lib/watchState';
+import { clearProgress, continueWatching, continueLabel, ListItem, Progress, progressKey, toggleList, useWatchState } from '../lib/watchState';
 import { colors } from '../theme/colors';
 
 /** A wide picture for a wide card. The poster (cropped) only when there isn't one, not while it's looked up. */
@@ -159,10 +160,8 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
   // Home's search: your list (instant) plus TMDB, 350 ms after typing stops.
   const [results, setResults] = useState<ListItem[]>([]);
   const [searching, setSearching] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!home) return;
-    if (timer.current) clearTimeout(timer.current);
     const q = query.trim();
     if (!q || !servers.tmdb) {
       setResults([]);
@@ -171,13 +170,22 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     }
     setSearching(true);
     const cfg = servers.tmdb;
-    timer.current = setTimeout(() => {
+    let gone = false; // typed on since: a slow answer to the old search mustn't replace the new one's
+    const timer = setTimeout(() => {
       tmdbApi
         .searchMulti(cfg, q)
-        .then((res) => setResults(res.results.filter((x) => x.media_type === 'movie' || x.media_type === 'tv').map((x) => fromTmdb(x))))
-        .catch(() => setResults([]))
-        .finally(() => setSearching(false));
+        .then((res) => res.results.filter((x) => x.media_type === 'movie' || x.media_type === 'tv').map((x) => fromTmdb(x)))
+        .catch(() => [])
+        .then((found) => {
+          if (gone) return;
+          setResults(found);
+          setSearching(false);
+        });
     }, 350);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, [home, query, servers.tmdb]);
   useSectionReset('/library', () => setQuery(''));
 

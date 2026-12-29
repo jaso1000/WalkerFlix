@@ -22,21 +22,25 @@ export interface Segments {
 
 const cache = new Map<string, { at: number; value: Segments }>();
 const DAY = 24 * 3600_000;
+/** One of them couldn't be reached: ask again sooner. */
+const AGAIN = 10 * 60_000;
 const int = (v: unknown) => (typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : undefined);
 
 type MsRange = { start_ms?: number | null; end_ms?: number | null };
 const fromMs = (r?: MsRange | null): Segment | undefined =>
   r && (r.start_ms != null || r.end_ms != null) ? { start: (r.start_ms ?? 0) / 1000, end: r.end_ms == null ? null : r.end_ms / 1000 } : undefined;
 
+/** Null when they don't have it. Throws when they couldn't say. */
 async function getJson(url: string): Promise<unknown> {
   const res = await fetch(url, { headers: { 'User-Agent': 'WalkerFlix', Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
+  if (res.status >= 400 && res.status < 500 && res.status !== 429) return null;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
 async function theIntroDb(q: URLSearchParams): Promise<Segments | undefined> {
-  const j = (await getJson(`https://api.theintrodb.org/v4/media?${q}`)) as { intro?: MsRange[]; recap?: MsRange[]; credits?: MsRange[] };
-  const s: Segments = { intro: fromMs(j.intro?.[0]), recap: fromMs(j.recap?.[0]), credits: fromMs(j.credits?.[0]) };
+  const j = (await getJson(`https://api.theintrodb.org/v4/media?${q}`)) as { intro?: MsRange[]; recap?: MsRange[]; credits?: MsRange[] } | null;
+  const s: Segments = { intro: fromMs(j?.intro?.[0]), recap: fromMs(j?.recap?.[0]), credits: fromMs(j?.credits?.[0]) };
   return s.intro || s.recap || s.credits ? { ...s, source: 'TheIntroDB' } : undefined;
 }
 
@@ -46,8 +50,8 @@ async function introDb(imdb: string, season?: number, episode?: number): Promise
     q.set('season', String(season));
     q.set('episode', String(episode));
   } else q.set('is_movie', 'true');
-  const j = (await getJson(`https://api.introdb.app/segments?${q}`)) as { intro?: MsRange | null; recap?: MsRange | null; outro?: MsRange | null };
-  const s: Segments = { intro: fromMs(j.intro), recap: fromMs(j.recap), credits: fromMs(j.outro) };
+  const j = (await getJson(`https://api.introdb.app/segments?${q}`)) as { intro?: MsRange | null; recap?: MsRange | null; outro?: MsRange | null } | null;
+  const s: Segments = { intro: fromMs(j?.intro), recap: fromMs(j?.recap), credits: fromMs(j?.outro) };
   return s.intro || s.recap || s.credits ? { ...s, source: 'IntroDB' } : undefined;
 }
 
@@ -69,24 +73,21 @@ segmentsRouter.get('/', async (req, res) => {
     res.json(hit.value);
     return;
   }
-  let value: Segments = {};
-  try {
-    const q = new URLSearchParams();
-    // TMDB ids aren't unique across movies and shows, so movies go by IMDb id when there is one.
-    if (tvdb && tv) q.set('tvdb_id', String(tvdb));
-    else if (imdb && !tv) q.set('imdb_id', imdb);
-    else if (tmdb) q.set('tmdb_id', String(tmdb));
-    else if (imdb) q.set('imdb_id', imdb);
-    if (tv) {
-      q.set('season', String(season));
-      q.set('episode', String(episode));
-    }
-    if (durationMs) q.set('duration_ms', String(durationMs));
-    value = (await theIntroDb(q).catch(() => undefined)) ?? (imdb ? await introDb(imdb, season, episode).catch(() => undefined) : undefined) ?? {};
-  } catch {
-    value = {};
+  const q = new URLSearchParams();
+  // TMDB ids aren't unique across movies and shows, so movies go by IMDb id when there is one.
+  if (tvdb && tv) q.set('tvdb_id', String(tvdb));
+  else if (imdb && !tv) q.set('imdb_id', imdb);
+  else if (tmdb) q.set('tmdb_id', String(tmdb));
+  else if (imdb) q.set('imdb_id', imdb);
+  if (tv) {
+    q.set('season', String(season));
+    q.set('episode', String(episode));
   }
+  if (durationMs) q.set('duration_ms', String(durationMs));
+  let unsure = false;
+  const ask = (p: Promise<Segments | undefined>) => p.catch(() => void (unsure = true));
+  const value: Segments = (await ask(theIntroDb(q))) || (imdb && (await ask(introDb(imdb, season, episode)))) || {};
   if (cache.size > 5000) cache.clear();
-  cache.set(key, { at: Date.now(), value });
+  cache.set(key, { at: Date.now() - (unsure && !value.source ? DAY - AGAIN : 0), value });
   res.json(value);
 });

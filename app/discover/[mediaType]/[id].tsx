@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ImageBackground, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { omdbApi, OmdbRatings } from '../../../src/api/omdb';
 import {
@@ -58,7 +58,6 @@ import { colors } from '../../../src/theme/colors';
 // My List - and for shows, the season picker and episode list. One route
 // handles both media types via the `mediaType` param.
 type MediaType = 'movie' | 'tv';
-
 
 function InfoRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value?: string | number }) {
   if (value === undefined || value === null || value === '') return null;
@@ -155,10 +154,14 @@ export default function DiscoverDetailScreen() {
   useEffect(() => {
     if (mediaType !== 'tv' || !tmdbConfig || season === null) return;
     setEpisodes(null);
+    let gone = false; // another season picked meanwhile
     tmdbApi
       .tvSeason(tmdbConfig, tmdbId, season)
-      .then((s) => setEpisodes(s.episodes))
-      .catch(() => setEpisodes([]));
+      .then((s) => !gone && setEpisodes(s.episodes))
+      .catch(() => !gone && setEpisodes([]));
+    return () => {
+      gone = true;
+    };
   }, [mediaType, tmdbConfig, tmdbId, season]);
 
   // Asked for a season: straight to its episodes, once they're there to go to.
@@ -265,7 +268,7 @@ export default function DiscoverDetailScreen() {
     };
   };
   const movieProgress = mediaType === 'movie' ? watch.progress[progressKey('movie', tmdbId)] : undefined;
-  const listed = inList(mediaType, tmdbId) && watch.list.length >= 0;
+  const listed = inList(mediaType, tmdbId);
   const playLabel =
     mediaType === 'movie'
       ? movieProgress && !movieProgress.watched

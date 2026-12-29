@@ -3,12 +3,13 @@ package com.walkerflix.app.data
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -171,8 +172,8 @@ data class AdminState(val watching: List<AdminWatching> = emptyList(), val kept:
 
 @Serializable
 data class ImportResult(
-    val movies: Int = 0, val shows: Int = 0, val plexTitles: Int = 0, val watched: Int = 0, val inProgress: Int = 0, val onDeck: Int = 0,
-    val fromHistory: Int = 0, val addedToList: Int = 0, val progressUpdated: Int = 0, val warnings: List<String> = emptyList(),
+    val movies: Int = 0, val shows: Int = 0, val plexTitles: Int = 0, val watched: Int = 0, val inProgress: Int = 0,
+    val addedToList: Int = 0, val progressUpdated: Int = 0, val warnings: List<String> = emptyList(),
 )
 
 /** Rotten Tomatoes / IMDb / Metacritic, out of 100, 10 and 100. */
@@ -180,15 +181,15 @@ data class EpisodeRatings(val rated: String? = null, val imdb: Double? = null)
 data class Ratings(val tomatoes: Int? = null, val imdb: Double? = null, val metacritic: Int? = null)
 
 // ---- InfiniDysk (read-only status through the proxy) ----
-@Serializable data class DyskRead(val id: String? = null, val path: String = "", val bps: Double = 0.0, val position: Double = 0.0, val size: Double = 0.0, val seeks: Int = 0, val stalls: Int = 0)
+@Serializable data class DyskRead(val id: String? = null, val path: String = "", val bps: Double = 0.0, val position: Double = 0.0, val size: Double = 0.0, val stalls: Int = 0)
 @Serializable data class DyskProviderLive(val key: String = "", val name: String = "", val live: Int = 0, @SerialName("max_connections") val max: Int = 0, val bps: Double = 0.0, val failures: Int = 0)
 @Serializable data class DyskImport(val id: String = "", val name: String? = null, val percent: Double? = null, val step: String? = null)
 @Serializable data class DyskLive(@SerialName("fetch_bps") val fetchBps: Double = 0.0, val reads: List<DyskRead> = emptyList(), val providers: List<DyskProviderLive> = emptyList(), val imports: List<DyskImport> = emptyList())
 @Serializable data class DyskTotals(
-    val served: Double = 0.0, val fetched: Double = 0.0, val reads: Int = 0, val stalls: Int = 0, @SerialName("stall_ms") val stallMs: Double = 0.0,
+    val served: Double = 0.0, val fetched: Double = 0.0, val reads: Int = 0, val stalls: Int = 0,
     @SerialName("first_byte_ms_avg") val firstByteMs: Double? = null, @SerialName("peak_fetch_bps") val peakBps: Double = 0.0, val imports: Int = 0, @SerialName("import_failures") val importFailures: Int = 0,
 )
-@Serializable data class DyskPastRead(val path: String = "", @SerialName("opened_at") val openedAt: JsonElement = JsonNull, val served: Double = 0.0, val stalls: Int = 0, @SerialName("first_byte_ms") val firstByteMs: Double? = null)
+@Serializable data class DyskPastRead(val path: String = "", val served: Double = 0.0, val stalls: Int = 0, @SerialName("first_byte_ms") val firstByteMs: Double? = null)
 @Serializable data class DyskOverview(val totals: DyskTotals? = null, val lifetime: DyskTotals? = null, val reads: List<DyskPastRead> = emptyList())
 @Serializable data class DyskQueueItem(val id: String = "", val name: String = "", val status: String = "", @SerialName("total_bytes") val totalBytes: Double = 0.0, @SerialName("last_error") val lastError: String? = null)
 @Serializable data class DyskHealthCount(val state: String = "", val files: Int = 0)
@@ -199,7 +200,7 @@ data class Ratings(val tomatoes: Int? = null, val imdb: Double? = null, val meta
 @Serializable data class DyskUpdate(val version: String? = null)
 @Serializable data class DyskStatus(
     val version: String = "", @SerialName("started_ms") val startedMs: Double = 0.0, val mount: DyskMount? = null, @SerialName("disk_cache") val cache: DyskCache? = null,
-    val update: DyskUpdate? = null, @SerialName("backup_warning") val backupWarning: JsonElement = JsonNull,
+    val update: DyskUpdate? = null,
 )
 @Serializable data class DyskProviderStatus(val id: String = "", val name: String? = null, val state: String = "", val error: String? = null)
 
@@ -237,16 +238,23 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
         }
     }
 
-    /** What the admin turned on for this profile. */
-    private suspend fun allows(what: String, profile: String) = runCatching { profile in api.get<Access>("/api/$what/access").profiles }.getOrDefault(false)
+    /** What the server says, or [otherwise] from one that can't. No connection still throws, so it isn't taken for an answer. */
+    private suspend fun <T> ask(otherwise: T, go: suspend () -> T): T =
+        try { go() } catch (e: java.io.IOException) { throw e } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { otherwise }
 
-    suspend fun loadSections(): Sections {
+    /** What the admin turned on for this profile. */
+    private suspend fun allows(what: String, profile: String) = ask(false) { profile in api.get<Access>("/api/$what/access").profiles }
+
+    /** The profile's sections, all asked for at once: the app waits for these to open. */
+    suspend fun loadSections(): Sections = coroutineScope {
         val p = profileId()
-        val names = runCatching { api.get<Map<String, String>>("/api/section-names/$p") }.getOrDefault(emptyMap())
-        val enabled = runCatching { api.get<Map<String, Boolean>>("/api/service-enabled/$p") }.getOrDefault(emptyMap())
-        val order = runCatching { api.raw("GET", "/api/tab-order/$p").jsonObject["order"]?.let { json.decodeFromJsonElement<List<String>>(it) } }.getOrNull().orEmpty()
-        val start = runCatching { api.raw("GET", "/api/startup-screen/$p").jsonObject["id"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-        return Sections(normaliseOrder(order), names, start?.takeIf { it in DEFAULT_ORDER } ?: "library", enabled, allows("stats", p), allows("lists", p))
+        val names = async { ask(emptyMap()) { api.get<Map<String, String>>("/api/section-names/$p") } }
+        val enabled = async { ask(emptyMap()) { api.get<Map<String, Boolean>>("/api/service-enabled/$p") } }
+        val order = async { ask(emptyList()) { api.raw("GET", "/api/tab-order/$p").jsonObject["order"]?.let { json.decodeFromJsonElement<List<String>>(it) }.orEmpty() } }
+        val start = async { ask(null) { api.raw("GET", "/api/startup-screen/$p").jsonObject["id"]?.jsonPrimitive?.contentOrNull } }
+        val stats = async { allows("stats", p) }
+        val lists = async { allows("lists", p) }
+        Sections(normaliseOrder(order.await()), names.await(), start.await()?.takeIf { it in DEFAULT_ORDER } ?: "library", enabled.await(), stats.await(), lists.await())
     }
 
     suspend fun saveSections(old: Sections, new: Sections) {

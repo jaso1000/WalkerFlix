@@ -1,20 +1,7 @@
-// Persistent app navigation, rendered once in the root layout around every
-// screen (see app/_layout.tsx) - so unlike the Drawer/Tabs navigator this
-// replaced, it's mounted for the whole app's lifetime, not just for the 9
-// top-level sections. Screen width alone decides the layout (see
-// src/lib/navChrome.ts for the exact breakpoints): phone width gets the
-// floating pill bar overlaying content; both tablet tiers get a persistent
-// sidebar that toggles between the full labeled Sidebar and the narrower
-// icon-only CompactSidebar via each component's own expand/collapse button
-// - defaulting to compact at tabletMedium (there's less room to spare) and
-// expanded at tabletLarge (there's plenty), but the user can flip either one
-// at will. Nothing is ever fully hidden/off-canvas at either tier (an
-// earlier version used an off-canvas sidebar at medium width, matching
-// Seerr's own web app, but the user asked for something persistent there
-// instead, closer to a reference "compact icon rail" screenshot they
-// shared). There is no OTHER user-facing choice between tiers - see
-// PLAN.md's "Current status" for why the old per-profile Drawer/Tabs
-// preference was removed rather than kept alongside this.
+// The app's navigation, drawn once in the root layout around every screen (app/_layout.tsx). Screen
+// width alone decides which (src/lib/navChrome.ts): the floating pill bar over the page on phones,
+// and a sidebar on anything wider. The sidebar is either the full one or a narrow one with only
+// icons; it starts narrow on a small tablet, and its own button changes it (remembered on the web).
 import { useEffect, useRef, useState } from 'react';
 import { hiddenSections } from './KidsGuard';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';

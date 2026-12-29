@@ -5,16 +5,9 @@
 // and read by anything that needs to know how nav chrome is currently laid
 // out (CompactSidebar, Sidebar, useColumns()/useContentWidth()).
 //
-// Breakpoints match Seerr's (github.com/seerr-team/seerr) own layout -
-// confirmed by reading their actual source (Layout/Sidebar/MobileMenu),
-// which uses Tailwind's default `sm`/`lg` (640/1024), not this app's older
-// 600/900 grid breakpoints - though the tabletMedium tier's own nav treatment
-// deliberately diverges from Seerr's (their off-canvas toggle) per the
-// user's own request for something persistent instead, see CompactSidebar.tsx:
-//   < 640          -> phone floating pill
-//   640 - 1024     -> persistent sidebar, icon-only by default with an
-//                     expand toggle to the full labeled one (CompactSidebar.tsx/Sidebar.tsx)
-//   >= 1024        -> full labeled sidebar, permanently pinned, no toggle
+//   < 640          -> phone: floating pill
+//   640 - 1024     -> sidebar, only icons to begin with
+//   >= 1024        -> sidebar, the full one to begin with
 import { createContext, useContext } from 'react';
 
 export type NavTier = 'phone' | 'tabletMedium' | 'tabletLarge';

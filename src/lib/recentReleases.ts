@@ -225,6 +225,17 @@ export interface WatchSummary {
   left?: number;
 }
 
+// Watched episodes of each show, counted once per change instead of once per poster.
+const counted = new WeakMap<WatchStateValue['progress'], Map<number, number>>();
+function watchedEpisodes(progress: WatchStateValue['progress'], tmdbId: number): number {
+  let shows = counted.get(progress);
+  if (!shows) {
+    counted.set(progress, (shows = new Map()));
+    for (const p of Object.values(progress)) if (p.type === 'tv' && p.watched && (p.season ?? 0) > 0) shows.set(p.tmdbId, (shows.get(p.tmdbId) ?? 0) + 1);
+  }
+  return shows.get(tmdbId) ?? 0;
+}
+
 /** How much of a title you've watched - from this app's progress, which includes the Plex import. */
 export function watchSummary(watch: WatchStateValue, item: Pick<ListItem, 'type' | 'tmdbId'>): WatchSummary {
   if (item.type === 'movie') {
@@ -237,9 +248,7 @@ export function watchSummary(watch: WatchStateValue, item: Pick<ListItem, 'type'
     }
     return { done: false };
   }
-  let count = 0;
-  const prefix = `tv:${item.tmdbId}:`;
-  for (const [k, p] of Object.entries(watch.progress)) if (p.watched && k.startsWith(prefix) && (p.season ?? 0) > 0) count++;
+  const count = watchedEpisodes(watch.progress, item.tmdbId);
   const aired = titleInfo(item)?.aired;
   if (!count) return { done: false, left: aired };
   if (!aired) return { done: false, label: `${count} watched` };

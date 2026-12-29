@@ -3,7 +3,7 @@
 // routes only look things up here.
 import fs from 'fs';
 import path from 'path';
-import { getUserById, openFromDisk, sealForDisk, STORE_DIR, writeFileAtomic } from './store';
+import { getUserById, openFromDisk, sealForDisk, setAside, STORE_DIR, writeFileAtomic } from './store';
 import { parseRelease } from './shared/releaseParse';
 import type { NzbRelease, SearchTarget } from './services/newznab';
 
@@ -73,7 +73,7 @@ export function kept(): Data {
   } catch {
     // Kept aside rather than written over: it says which files are ours.
     console.error('[keep] the list of kept titles is unreadable, starting afresh');
-    try { fs.renameSync(FILE(), `${FILE()}.unreadable`); } catch { /* leave it */ }
+    setAside(FILE());
     data = { titles: {}, items: {} };
   }
   return data;

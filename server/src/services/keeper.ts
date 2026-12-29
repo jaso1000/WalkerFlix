@@ -12,7 +12,6 @@ import { failedOf, failedReleases, markFailed } from '../failedReleases';
 import { watchingNow } from '../history';
 import { itemsOf, kept, KeptItem, KeptTitle, saveKept } from '../keepStore';
 import { anyStreams, Pace, serviceFor } from '../limits';
-import { parseRelease } from '../shared/releaseParse';
 import type { DeviceCaps } from '../shared/deviceCaps';
 import type { NzbRelease, SearchTarget } from './newznab';
 import { openUrl } from './openUrl';
@@ -499,4 +498,3 @@ export function retryTitle(key: string) {
   saveKept();
   void work();
 }
-export const qualityOfFile = (i: KeptItem) => parseRelease(i.release ?? '').resolution;

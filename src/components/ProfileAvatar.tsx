@@ -1,7 +1,6 @@
 // A profile's picture: its uploaded photo, else its default picture (an emoji) on its colour, else
 // its initial on its colour. Used by the Who's watching screen, the sidebar and the TV rail.
 import { Image } from 'expo-image';
-import React from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Profile, profileColor } from '../lib/profiles';
 

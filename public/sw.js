@@ -1,7 +1,7 @@
 // Opens the Downloads page (offline.html) when WalkerFlix itself can't be reached, and sends what was
 // watched offline once it can. Only installed after the first download in this browser. It keeps no
 // other page: with a connection everything comes from the server as usual.
-importScripts('/offline-lib.js?v=41');
+importScripts('/offline-lib.js?v=42');
 const CACHE = 'wf-offline';
 const FILES = ['/offline.html', '/offline-lib.js', '/dl-worker.js', '/icon-192.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

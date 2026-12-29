@@ -4,7 +4,7 @@
 // screen) reads `activeProfileId` from here and re-fetches its own
 // profile-scoped data whenever it changes, which is what makes switching
 // profiles feel like a live app-wide reload without an actual restart.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { restrictionIsKnown, setContentRestriction } from '../lib/contentRating';
 import {
   getActiveProfileId,
@@ -43,6 +43,9 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
   // Default state mirrors `DEFAULT_PROFILES` in `lib/profiles.ts` so the app
   // has something sane to render before the real async load finishes.
   const [profiles, setProfilesState] = useState<Profile[]>([{ id: 'default', name: 'Home Lab' }]);
+  // The list as last changed. The changes below work from this rather than from `profiles`, which is
+  // only up to date after the next render: Restore adds a profile and renames it straight away.
+  const latest = useRef(profiles);
   const [activeProfileId, setActiveProfileIdState] = useState('default');
   const [loading, setLoading] = useState(true);
 
@@ -56,6 +59,7 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const [loadedProfiles, loadedActiveId] = await Promise.all([getProfiles(), getActiveProfileId()]);
+        latest.current = loadedProfiles;
         setProfilesState(loadedProfiles);
         void tellOwn();
         setActiveProfileIdState(loadedProfiles.some((p) => p.id === loadedActiveId) ? loadedActiveId : loadedProfiles[0].id);
@@ -79,97 +83,72 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
     await persistActiveProfileId(id);
   }, []);
 
-  // These three all read `profiles` via the functional setState form (not
-  // the closed-over `profiles` variable) and persist whatever that produces.
-  // Callers like the restore flow call addProfile immediately followed by
-  // renameProfile in the same handler, before React has re-rendered with the
-  // new list - closing over `profiles` directly meant renameProfile's `next`
-  // was computed from a stale (pre-add) snapshot, silently dropping the
-  // just-added profile when it persisted.
-  // Creates a new profile and immediately switches to it (used by both
-  // "New Profile" and the restore-from-backup flow, which calls this then
-  // `renameProfile` right after - see the stale-closure note above).
+  /** Changes the list on screen and saves it. */
+  const changeList = useCallback(async (change: (list: Profile[]) => Profile[]) => {
+    latest.current = change(latest.current);
+    setProfilesState(latest.current);
+    await persistProfiles(latest.current);
+  }, []);
+
+  // Creates a new profile and, unless told not to, switches to it.
   const addProfile = useCallback(
     async (name: string, extra: Partial<Omit<Profile, 'id' | 'name'>> = {}, opts: { switchTo?: boolean } = {}) => {
       const id = newProfileId();
-      let next: Profile[] = [];
-      setProfilesState((prev) => {
-        next = [...prev, { ...extra, color: extra.color ?? prev.length, id, name: name.trim() || 'New Profile' }];
-        return next;
-      });
-      await persistProfiles(next);
+      await changeList((list) => [...list, { ...extra, color: extra.color ?? list.length, id, name: name.trim() || 'New Profile' }]);
       if (opts.switchTo !== false) await switchProfile(id);
       return id;
     },
-    [switchProfile]
+    [changeList, switchProfile]
   );
 
-  const updateProfile = useCallback(async (id: string, patch: Partial<Omit<Profile, 'id'>>) => {
-    let next: Profile[] = [];
-    setProfilesState((prev) => {
-      next = prev.map((p) => {
-        if (p.id !== id) return p;
-        const merged: Profile = { ...p, ...patch };
-        // undefined in the patch means "remove it"
-        (Object.keys(patch) as (keyof typeof patch)[]).forEach((k) => patch[k] === undefined && delete merged[k]);
-        return merged;
-      });
-      return next;
-    });
-    await persistProfiles(next);
-  }, []);
+  const updateProfile = useCallback(
+    (id: string, patch: Partial<Omit<Profile, 'id'>>) =>
+      changeList((list) =>
+        list.map((p) => {
+          if (p.id !== id) return p;
+          const merged: Profile = { ...p, ...patch };
+          // undefined in the patch means "remove it"
+          (Object.keys(patch) as (keyof typeof patch)[]).forEach((k) => patch[k] === undefined && delete merged[k]);
+          return merged;
+        })
+      ),
+    [changeList]
+  );
 
-  // Renames an existing profile in place; a blank/whitespace-only name is
-  // silently ignored rather than saved.
-  const renameProfile = useCallback(async (id: string, name: string) => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    let next: Profile[] = [];
-    setProfilesState((prev) => {
-      next = prev.map((p) => (p.id === id ? { ...p, name: trimmed } : p));
-      return next;
-    });
-    await persistProfiles(next);
-  }, []);
+  // A blank name is ignored.
+  const renameProfile = useCallback(
+    async (id: string, name: string) => {
+      const trimmed = name.trim();
+      if (trimmed) await changeList((list) => list.map((p) => (p.id === id ? { ...p, name: trimmed } : p)));
+    },
+    [changeList]
+  );
 
-  const moveProfile = useCallback(async (id: string, to: number) => {
-    let next: Profile[] = [];
-    setProfilesState((prev) => {
-      // A profile without a colour of its own gets one from its place in the list: keep the one it has.
-      const fixed = prev.map((p, i) => ({ ...p, color: p.color ?? i }));
-      next = fixed.filter((p) => p.id !== id);
-      next.splice(to, 0, ...fixed.filter((p) => p.id === id));
-      return next;
-    });
-    await persistProfiles(next);
-  }, []);
+  const moveProfile = useCallback(
+    (id: string, to: number) =>
+      changeList((list) => {
+        // A profile without a colour of its own gets one from its place in the list: keep the one it has.
+        const fixed = list.map((p, i) => ({ ...p, color: p.color ?? i }));
+        const next = fixed.filter((p) => p.id !== id);
+        next.splice(to, 0, ...fixed.filter((p) => p.id === id));
+        return next;
+      }),
+    [changeList]
+  );
 
-  // Deletes a profile, refusing to delete the last remaining one (the app
-  // always needs at least one profile to function). If the deleted profile
-  // was the active one, switches to whichever profile is now first in line.
+  // Deletes a profile, but never the last one. If it was the active one, switches to the first left.
   const deleteProfile = useCallback(
     async (id: string) => {
-      let next: Profile[] = [];
-      let skipped = false;
-      setProfilesState((prev) => {
-        if (prev.length <= 1) {
-          skipped = true;
-          return prev;
-        }
-        // Profiles that used this one's services keep working: they take over its services' owner
-        // (a copy isn't possible here), so point them at the first remaining full profile.
-        const rest = prev.filter((p) => p.id !== id);
+      if (latest.current.length <= 1) return;
+      await changeList((list) => {
+        // Profiles that used this one's services get the first remaining full profile's instead.
+        const rest = list.filter((p) => p.id !== id);
         const owner = rest.find((p) => !p.servicesFrom) ?? rest[0];
-        next = rest.map((p) => (p.servicesFrom === id ? { ...p, servicesFrom: owner.id === p.id ? undefined : owner.id } : p));
-        return next;
+        return rest.map((p) => (p.servicesFrom === id ? { ...p, servicesFrom: owner.id === p.id ? undefined : owner.id } : p));
       });
-      if (skipped) return;
-      await persistProfiles(next);
-      if (activeProfileId === id) {
-        await switchProfile(next[0].id);
-      }
+      if (activeProfileId === id) await switchProfile(latest.current[0].id);
     },
-    [activeProfileId, switchProfile]
+    [activeProfileId, changeList, switchProfile]
   );
 
   // Falls back to the first profile if `activeProfileId` briefly points to

@@ -1,7 +1,4 @@
-// Shared three-column Theatrical/Digital/Physical release-date display for
-// movie detail pages (Radarr's own detail page and Discover's) - Sonarr/TV
-// has no equivalent since it only has per-episode air dates, not a release
-// triptych.
+// A film's Theatrical/Digital/Physical release dates, in three columns. (Shows only have air dates.)
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';

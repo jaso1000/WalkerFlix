@@ -81,7 +81,7 @@ self.WF = (() => {
     if (typeof Worker === 'undefined' || worker) return;
     if (!(await films()).some((f) => ACTIVE.includes(f.state))) return;
     if (worker) return;
-    worker = new Worker('/dl-worker.js?v=41');
+    worker = new Worker('/dl-worker.js?v=42');
     worker.onmessage = () => { worker?.terminate(); worker = null; }; // nothing left
     worker.onerror = () => { worker = null; };
   };

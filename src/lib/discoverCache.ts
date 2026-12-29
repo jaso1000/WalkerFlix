@@ -1,16 +1,5 @@
-// Persistent cache for Discover's Streaming Service/Studios rows
-// (`app/discover.tsx`). Added after the user reported Discover feeling
-// noticeably slower once those rows shipped - root cause: the "All" tab's
-// own load function re-fetches on *every* focus (pre-existing behavior for
-// Trending/Popular/Upcoming, but now also re-fetching watch-providers for
-// both movie and tv every single time, e.g. every back-navigation from a
-// detail page), and Studios resolves 14 real TMDB `/company/{id}` calls the
-// first time it loads. Both are genuinely slow-changing data (a studio's
-// logo essentially never changes; a region's streaming catalog shifts
-// occasionally, not by the minute), so caching them in AsyncStorage with a
-// generous TTL trades a small amount of staleness for skipping the network
-// round-trip entirely on a cache hit - including across app restarts, which
-// an in-memory-only cache (e.g. a ref) wouldn't cover.
+// Keeps the Streaming Services and Studios rows on the device: they hardly ever change, and the studios
+// alone are 14 requests to TMDB.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LogoRowItem } from '../components/LogoRow';
 

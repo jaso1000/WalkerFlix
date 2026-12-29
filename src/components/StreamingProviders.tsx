@@ -23,14 +23,8 @@ export function streamingProviders(region: TmdbWatchProvidersRegion | undefined)
   return combined.filter((p) => (seen.has(p.provider_id) ? false : (seen.add(p.provider_id), true)));
 }
 
-// Renders as a sub-section *inside* the caller's own Details card, styled
-// to match that card's `InfoRow` list (same icon + grey label + top
-// hairline divider, label on the left with the "value" - here a logo strip
-// instead of plain text - pushed to the row's right edge) rather than
-// looking like a bolted-on separate widget. `tint` should match whichever
-// color that page's own InfoRow icons already use (colors.accent on the
-// Radarr movie page, colors.sonarr on the Sonarr series page, colors.
-// sectionGreen on Discover) so this row doesn't stand out as off-theme.
+// A row of the page's own Details card, like its InfoRows, with logos in place of the value. `tint` is
+// the colour of that page's icons.
 export function StreamingProviders({
   providers,
   link,

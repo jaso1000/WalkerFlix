@@ -9,7 +9,7 @@ import { colors } from '../theme/colors';
 import { LogoRowItem } from '../components/LogoRow';
 import { getCachedProviders, setCachedProviders } from './discoverCache';
 import { MediaKind, resolveMediaKind } from './discoverCategories';
-import { continueLabel, formatRemaining, ListItem, Progress } from './watchState';
+import { ListItem, Progress } from './watchState';
 
 export const PREVIEW_COUNT = 15;
 export const PROVIDER_PREVIEW_COUNT = 20;
@@ -31,17 +31,6 @@ export function watchBadges(list: ListItem[], progress: Record<string, Progress>
 
 export function toListCardItems(list: ListItem[]): DiscoverCardItem[] {
   return list.slice(0, PREVIEW_COUNT).map((i) => ({ id: i.tmdbId, title: i.title, posterUrl: i.poster ?? undefined, mediaType: i.type }));
-}
-
-export function toContinueCardItems(items: Progress[]): DiscoverCardItem[] {
-  return items.slice(0, PREVIEW_COUNT).map((p) => ({
-    id: p.tmdbId,
-    title: p.title,
-    posterUrl: p.poster ?? undefined,
-    mediaType: p.type,
-    progress: p.duration ? p.position / p.duration : undefined,
-    subtitle: continueLabel(p),
-  }));
 }
 
 // Movies/TV Shows tabs - a single-type array, same shape as before this

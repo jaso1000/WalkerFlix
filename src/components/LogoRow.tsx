@@ -37,8 +37,7 @@ export function LogoRow({
   // opaque, already high-contrast against anything. Studio logos are plain
   // flat artwork (often black ink, transparent background) meant to sit on
   // a light page background, the way they'd appear on a studio's own site -
-  // against this app's default dark tile they were nearly invisible
-  // (confirmed live: Disney/Pixar/Lucasfilm's logos all but disappeared).
+  // against this app's default dark tile they're nearly invisible.
   // Rather than lighten the tile to match, callers with that kind of logo
   // can pass a solid tint instead: expo-image's `tintColor` treats the
   // source as an alpha mask and recolors every opaque pixel to this color,

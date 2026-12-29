@@ -1,6 +1,5 @@
 // "Saved on the server" on a title's or episode's page, above Play. Pressing it opens the keep menu.
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { serverNote } from '../lib/keep';
 import { colors } from '../theme/colors';

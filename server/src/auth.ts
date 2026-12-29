@@ -23,7 +23,6 @@ import {
   getUserByUsername,
   hasAnyUsers,
   findSessionByHash,
-  findSessionIdByImageToken,
   getProfiles,
   rulesOf,
   sessionLock,
@@ -114,8 +113,9 @@ export function authState(req: Request, res: Response): AuthState {
   if (!user) return { state: 'needs-login' };
   const lock = sessionLock(requestSessionId(req)!);
   const limits = limitsOf(user.id, deviceOf(requestSessionId(req)!));
+  // Asked for whenever the web app opens. The browser forgets the cookie on the day it was told, so it's told a later one.
+  if (req.cookies?.[SESSION_COOKIE] === requestSessionId(req)) setCookie(req, res, req.cookies[SESSION_COOKIE], lock ? LOCKED_DURATION_MS : SESSION_DURATION_MS);
   if (lock) {
-    if (req.cookies?.[SESSION_COOKIE]) setCookie(req, res, req.cookies[SESSION_COOKIE], LOCKED_DURATION_MS);
     return { state: 'authenticated', username: user.username, role: 'user', shared: true, limits, lock: { id: lock, name: getProfiles(user.id).find((p) => p.id === lock)?.name ?? '' } };
   }
   return { state: 'authenticated', username: user.username, role: user.role, limits, ...(user.role === 'admin' ? {} : { shared: user.shared === true }) };
@@ -162,8 +162,11 @@ export function clearSession(req: Request, res: Response) {
   res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
-export async function createUserAccount(username: string, password: string, role: 'admin' | 'user', extra: Pick<UserRecord, 'shared' | 'limits'> = {}): Promise<UserRecord> {
+/** Undefined when the name is taken, or there's an admin already. */
+export async function createUserAccount(username: string, password: string, role: 'admin' | 'user', extra: Pick<UserRecord, 'shared' | 'limits'> = {}): Promise<UserRecord | undefined> {
   const passwordHash = await hashPassword(password);
+  // After the hash, which takes a moment: two asking at once mustn't both get one.
+  if (getUserByUsername(username) || (role === 'admin' && hasAnyUsers())) return undefined;
   const user: UserRecord = { id: newUserId(), username, passwordHash, role, createdAt: new Date().toISOString(), ...extra };
   createUser(user);
   return user;
@@ -235,9 +238,9 @@ function rejectUnauthenticated(res: Response) {
   res.status(401).json({ error: 'Not authenticated.' });
 }
 
-// Express middleware for every /api/config, /api/proxy, /api/image-proxy
-// route - rejects with 401 unless a valid session cookie is present, and
-// attaches the authenticated user's id/role for every downstream handler.
+// In front of everything under /api but signing in and casting (index.ts):
+// rejects with 401 unless there's a valid session, and attaches the user's
+// id/role and the device for every handler after it.
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   const user = getAuthenticatedUser(req);
   if (!user) {
@@ -260,27 +263,6 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-// The image proxy only (/api/image-proxy): a normal session (cookie/Bearer),
-// or the native app's image token in `?token=` - see store.ts's
-// imageTokenForSession for why images get their own, narrower credential.
-// The token is removed from req.query so it's never forwarded upstream.
-export function requireImageAuth(req: Request, res: Response, next: NextFunction) {
-  let user = getAuthenticatedUser(req);
-  const token = req.query.token;
-  if (!user && typeof token === 'string' && token) {
-    const sessionId = findSessionIdByImageToken(token);
-    if (sessionId) user = userForSession(sessionId);
-  }
-  delete req.query.token;
-  if (!user) {
-    rejectUnauthenticated(res);
-    return;
-  }
-  req.userId = user.id;
-  req.userRole = user.role;
-  next();
-}
-
 // `router.param()` handler for every `:profileId`/`:userId` URL param - see
 // types.ts's isSafeId for why (prototype pollution through store.ts's maps).
 // 404 rather than 400 so an unknown/odd id looks the same as a missing one.
@@ -292,8 +274,7 @@ export function validateIdParam(_req: Request, res: Response, next: NextFunction
   next();
 }
 
-// Chains after requireAuth on the user-management routes (create/list/
-// delete other users) - those are the only admin-only surface in the app.
+// Chains after requireAuth on what only the admin may do.
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.userRole !== 'admin') {
     res.status(403).json({ error: 'Admin access required.' });

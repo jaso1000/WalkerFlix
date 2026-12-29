@@ -1,23 +1,9 @@
-// Full-screen, swipeable poster/photo viewer - a real routed screen
-// (`presentation: 'transparentModal'`, keeps the screen underneath
-// visually mounted behind it), not a plain `<Modal>`. Two prior attempts
-// at making a non-routed `<Modal>` version correctly close (not navigate
-// the screen behind it) on Android system back both failed, confirmed
-// identical on web too - ruling out anything JS-level (`BackHandler`,
-// `navigation.addListener('beforeRemove', ...)`) as ever having been the
-// real interception point, since `react-native-screens`' native-stack
-// handles back for the *routed screen underneath* structurally, below
-// where either could ever intercept it. As a real route, system back just
-// natively pops this one stack entry - the same reliable mechanism every
-// other screen in this app already depends on, no back-handling code
-// needed here at all.
+// Full-screen, swipeable poster/photo viewer. A real screen (`presentation: 'transparentModal'`, with
+// the page underneath still there behind it) and not a `<Modal>`: system back then just closes it,
+// where with a `<Modal>` it took the page behind it away too.
 //
-// Opened via `router.push({ pathname: '/gallery', params: {...} })` from
-// movie/series/discover-detail/person-detail pages (TMDB-based) or the
-// Lidarr artist page (hero photo + each album cover) - callers only pass
-// identifiers, everything else is re-fetched here from `useServers()`,
-// same as any other detail screen in this app fetching fresh off its own
-// `useLocalSearchParams` id rather than being handed pre-fetched data.
+// Opened with router.push({ pathname: '/gallery', params }) from title and person pages. They only
+// pass ids; the pictures are fetched here.
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';

@@ -5,7 +5,7 @@
 // debounced. Shapes mirror the client's ListItem / Progress.
 import fs from 'fs';
 import path from 'path';
-import { openFromDisk, sealForDisk, STORE_DIR, writeFileAtomic } from './store';
+import { openFromDisk, sealForDisk, setAside, STORE_DIR, writeFileAtomic } from './store';
 import { isSafeId } from './types';
 
 export type MediaType = 'movie' | 'tv';
@@ -59,21 +59,32 @@ function load(userId: string): Record<string, WatchState> {
     if (fs.existsSync(fileFor(userId))) hit = JSON.parse(openFromDisk(fs.readFileSync(fileFor(userId), 'utf8'))) as Record<string, WatchState>;
   } catch (e) {
     console.error('[watch] could not read watch state for a user - starting empty', e);
+    setAside(fileFor(userId));
   }
   cache.set(userId, hit);
   return hit;
 }
 
-function persistSoon(userId: string) {
+function persistSoon(userId: string, wait = 1500) {
   if (timers.has(userId)) return;
   timers.set(
     userId,
     setTimeout(() => {
       timers.delete(userId);
-      const all = cache.get(userId);
-      if (all) writeFileAtomic(fileFor(userId), sealForDisk(JSON.stringify(all)));
-    }, 1500)
+      // It's still in memory, so a full disk only means trying again.
+      if (!persist(userId)) persistSoon(userId, 30_000);
+    }, wait)
   );
+}
+function persist(userId: string): boolean {
+  const all = cache.get(userId);
+  try {
+    if (all) writeFileAtomic(fileFor(userId), sealForDisk(JSON.stringify(all)));
+    return true;
+  } catch (e) {
+    console.error('[watch] could not save', e instanceof Error ? e.message : e);
+    return false;
+  }
 }
 
 export function getWatchState(userId: string, profileId: string): WatchState {
@@ -329,8 +340,7 @@ export function deleteWatchProfile(userId: string, profileId: string) {
 export function flushWatchState() {
   for (const [userId, timer] of timers) {
     clearTimeout(timer);
-    const all = cache.get(userId);
-    if (all) writeFileAtomic(fileFor(userId), sealForDisk(JSON.stringify(all)));
+    persist(userId);
   }
   timers.clear();
 }

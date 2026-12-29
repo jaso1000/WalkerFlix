@@ -52,7 +52,7 @@ class DownloadsTest : Screens() {
     @Test fun season() {
         start("w344dp-h780dp-port-xhdpi"); page(Screen.Detail("tv", 200)); see("Download Season 1"); shot("dl-season-card"); tap("Download Season 1"); settle(500); shot("dl-season"); tap("The next 3"); see("Download 3 episodes"); shot("dl-season-quality"); tap("1080p")
         until("three") { app.downloads.list.value.let { l -> l.size == 3 && l.all { it.state == Dl.READY } } }
-        see("3 saved"); shot("dl-season-done"); tap("3 saved"); see("3 of 3 on this phone"); tap("Cancel"); settle()
+        see("3 saved"); shot("dl-season-done"); tap("3 saved"); see("3 of 3 on this device"); tap("Cancel"); settle()
         val (a, b, c) = app.downloads.list.value; check(app.downloads.after(a)?.id == b.id && app.downloads.after(c) == null)
         page(Screen.Section("downloads")); shot("dl-season-page")
         // Another profile has its own.

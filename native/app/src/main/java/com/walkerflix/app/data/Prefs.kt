@@ -247,11 +247,11 @@ fun sameLang(a: String?, b: String?): Boolean {
 /** Takes the other file's place. Windows, where the tests run, won't rename over one. */
 fun File.replaces(old: File): Boolean = renameTo(old) || (old.delete() && renameTo(old))
 
-/** Small JSON files kept on the device, written a moment after the last change. */
 /** Where the device is, by its time zone: plenty of phones here are set to English (United States), and kids profiles go by this region's ratings. */
 fun homeRegion(zone: String = java.util.TimeZone.getDefault().id): String =
     runCatching { android.icu.util.TimeZone.getRegion(zone) }.getOrNull()?.takeIf { it.length == 2 } ?: Locale.getDefault().country.ifEmpty { "US" }
 
+/** Small JSON files kept on the device, written a moment after the last change. */
 class DiskCache(ctx: Context) {
     val dir = File(ctx.filesDir, "cache").apply { mkdirs() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

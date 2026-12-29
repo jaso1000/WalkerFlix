@@ -60,7 +60,7 @@ export const restrictionKnown = () => known;
 export const restrictionIsKnown = () => nowKnown();
 export const maxRestrictionAge = () => maxAge ?? 99;
 
-// --- rating cache: "AU:movie:123" -> age (or -1 = no rating found) ---
+// --- rating cache: "AU:movie:123" -> age (or -1 = no rating found, until the app is opened again) ---
 const CACHE_KEY = 'walkerflix_rating_ages2';
 let cache: Record<string, number> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -68,6 +68,7 @@ async function loadCache() {
   if (cache) return cache;
   try {
     cache = JSON.parse((await AsyncStorage.getItem(CACHE_KEY)) ?? '{}') as Record<string, number>;
+    for (const k in cache) if (cache[k] < 0) delete cache[k];
   } catch {
     cache = {};
   }
@@ -76,7 +77,8 @@ async function loadCache() {
 function saveSoon() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const c = cache ?? {};
+    // Ones without a rating aren't kept: they may have one by next time.
+    const c = Object.fromEntries(Object.entries(cache ?? {}).filter(([, age]) => age >= 0));
     const keys = Object.keys(c);
     if (keys.length > 8000) keys.slice(0, keys.length - 8000).forEach((k) => delete c[k]);
     void AsyncStorage.setItem(CACHE_KEY, JSON.stringify(c));

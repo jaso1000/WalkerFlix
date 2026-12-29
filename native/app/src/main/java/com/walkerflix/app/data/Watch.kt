@@ -37,7 +37,8 @@ class WatchStore(private val api: Api, private val disk: DiskCache, private val 
     /** Loads a profile, sending any unsent changes of the last one first. */
     suspend fun load(profile: String) {
         flush()
-        if (profile != profileId) {
+        // Waits for anything still being sent, which belongs to whoever was here before.
+        if (profile != profileId) sending.withLock {
             pending.clear()
             profileId = profile
             _state.value = WatchState()
@@ -45,13 +46,21 @@ class WatchStore(private val api: Api, private val disk: DiskCache, private val 
         }
         flush()
         val s = try { api.get<WatchState>("/api/watch/$profile") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-            // No connection: carry on from what this phone knows, for its downloads.
+            // No connection: carry on from what this device knows, for its downloads.
             _state.value = copyOf(profile) ?: throw e
             return
         }
         if (profileId != profile) return
         _state.value = if (pending.isEmpty()) s else copyOf(profile) ?: s
         saveCopy()
+    }
+
+    /** Signed out. Every account's first profile has the same id, so the next one mustn't find this one's list still here. What wasn't sent is on disk, by account. */
+    fun close() {
+        flushJob?.cancel()
+        pending.clear()
+        profileId = null
+        _state.value = WatchState()
     }
 
     // What this device knows, on disk: changes that couldn't be sent, and (phones, for watching
@@ -66,9 +75,9 @@ class WatchStore(private val api: Api, private val disk: DiskCache, private val 
         val s = _state.value
         disk.write(copyFile(p)) { s }
     }
-    private fun saveUnsent(profile: String, ops: List<JsonObject>) {
+    private fun saveUnsent(profile: String, ops: List<JsonObject>, file: String = unsentFile(profile)) {
         val l = ops.toList()
-        disk.write(unsentFile(profile)) { l }
+        disk.write(file) { l }
     }
 
     /** Picks up changes made on other devices, unless something here still has to be sent. */
@@ -100,6 +109,7 @@ class WatchStore(private val api: Api, private val disk: DiskCache, private val 
     private val sending = kotlinx.coroutines.sync.Mutex()
     suspend fun flush() {
         val p = profileId ?: return
+        val file = unsentFile(p) // now: by the time it's sent, someone else may be signed in
         withContext(kotlinx.coroutines.NonCancellable) {
             sending.lock()
             try {
@@ -108,7 +118,8 @@ class WatchStore(private val api: Api, private val disk: DiskCache, private val 
                 while (pending.isNotEmpty() && profileId == p) {
                     val batch = pending.take(BATCH)
                     pending.subList(0, batch.size).clear()
-                    if (!send(p, batch, late)) { if (profileId == p) pending.addAll(0, batch) else saveUnsent(p, batch); break }
+                    val rest = pending.toList()
+                    if (!send(p, batch, late)) { if (profileId == p) pending.addAll(0, batch) else saveUnsent(p, batch + rest, file); break }
                 }
                 if (profileId == p) { saveUnsent(p, pending); saveCopy(); if (pending.isNotEmpty()) stuck() }
             } finally {
@@ -237,8 +248,12 @@ private const val DAY = 86_400_000L
  * the web app's src/lib/watchState.ts and continueNextUp.ts.
  */
 fun continueWatching(s: WatchState, shows: (Int) -> TitleInfo?, hidden: Set<String> = emptySet()): List<Progress> {
-    val furthest = mutableMapOf<Int, Int>()
-    s.progress.values.filter { it.type == "tv" && it.watched }.forEach { furthest[it.tmdbId] = maxOf(furthest[it.tmdbId] ?: 0, order(it.season, it.episode)) }
+    val furthest = HashMap<Int, Int>() // the last episode watched of each show
+    val touched = HashMap<Int, Long>() // when each show was last played
+    for (p in s.progress.values) if (p.type == "tv") {
+        touched[p.tmdbId] = maxOf(touched[p.tmdbId] ?: 0, p.updatedAt)
+        if (p.watched) furthest[p.tmdbId] = maxOf(furthest[p.tmdbId] ?: 0, order(p.season, p.episode))
+    }
     val latest = linkedMapOf<String, Progress>()
     for (p in s.progress.values) {
         if (p.watched) continue
@@ -262,7 +277,7 @@ fun continueWatching(s: WatchState, shows: (Int) -> TitleInfo?, hidden: Set<Stri
         val out = info.last ?: continue
         if (order(season, episode) > order(out.season, out.episode)) continue // not out yet
         if ("$id:$season:$episode" in hidden) { if (part != null) latest.remove("tv:$id"); continue }
-        val lastAt = maxOf(last.updatedAt, s.progress.values.filter { it.type == "tv" && it.tmdbId == id }.maxOf { it.updatedAt })
+        val lastAt = touched.getValue(id)
         val airAt = air?.let { runCatching { java.time.LocalDate.parse(it).toEpochDay() * DAY }.getOrNull() } ?: 0L
         val premiered = episode == 1 && season != from.season && airAt > lastAt && now - airAt < 120 * DAY
         if (now - lastAt >= 60 * DAY && !premiered) continue
@@ -273,9 +288,8 @@ fun continueWatching(s: WatchState, shows: (Int) -> TitleInfo?, hidden: Set<Stri
             ?: from.copy(season = season, episode = episode, episodeTitle = null, release = null, position = 0.0, duration = 0.0, watched = false, updatedAt = at)
     }
     // A show in My List that has just started, and that you haven't: its first episode, for 30 days.
-    val begun = s.progress.values.filter { it.type == "tv" }.mapTo(HashSet()) { it.tmdbId }
     for (i in s.list) {
-        if (i.type != "tv" || i.tmdbId in begun || "${i.tmdbId}:1:1" in hidden) continue
+        if (i.type != "tv" || i.tmdbId in touched || "${i.tmdbId}:1:1" in hidden) continue
         val info = shows(i.tmdbId) ?: continue
         if (info.last?.season != 1) continue // nothing out yet, or it's well past its first season
         val at = info.first?.let { runCatching { java.time.LocalDate.parse(it).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull() } ?: continue // from midnight here, as on the web

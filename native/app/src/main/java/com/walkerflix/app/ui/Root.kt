@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.sp
 import com.walkerflix.app.data.ApiError
 import com.walkerflix.app.data.AppState
 import com.walkerflix.app.data.Filters
-import com.walkerflix.app.data.Named
 import com.walkerflix.app.data.PlayRequest
 import kotlinx.coroutines.launch
 

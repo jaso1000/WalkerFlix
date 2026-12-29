@@ -47,9 +47,9 @@ fun NoticesPage(app: AppState, back: () -> Unit) {
     Page("Notifications", back) {
         Body {
             Hint("Hear when something on ${profile?.name}’s My List comes out.")
-            GroupLabel("THIS PHONE")
+            GroupLabel("THIS DEVICE")
             CardBlock {
-                ListRow("Notifications on this phone", "Checked about once an hour", toggle = on, divider = false, initial = true) {
+                ListRow("Notifications on this device", "Checked about once an hour", toggle = on, divider = false, initial = true) {
                     if (on) work { notices.turnOff(id); on = false }
                     else if (notices.allowed) turnOn()
                     else if (Build.VERSION.SDK_INT >= 33) runCatching { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -60,7 +60,7 @@ fun NoticesPage(app: AppState, back: () -> Unit) {
                     runCatching { ctx.startActivity(if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName) else Intent(Settings.ACTION_SETTINGS)) }
                 }
             }
-            if (on)            said?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
+            said?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
             val p = prefs ?: return@Body
             GroupLabel("TELL ME ABOUT")
             CardBlock {

@@ -63,7 +63,7 @@ private class Title(
     /** Holding a title under More Like This. */
     val openCard: (CardMenuFor) -> Unit = {},
     val keep: KeepInfo? = null, val openKeep: () -> Unit = {},
-    /** What this phone has of it, by season and episode. */
+    /** What this device has of it, by season and episode. */
     val here: Map<Pair<Int?, Int?>, Download> = emptyMap(), val openDownload: (Episode?) -> Unit = {}, val openOthers: () -> Unit = {}, val openHide: () -> Unit = {}, val openMore: () -> Unit = {}, val openLists: () -> Unit = {}, val holdPlay: () -> Unit = {},
 ) {
     /** Only a grown-up admin decides what's kept. */
@@ -126,8 +126,8 @@ private class Title(
     val cast = credits.cast.distinctBy { it.id }.take(20)
     val streaming = d.watchProviders?.results?.get(region)?.let { it.flatrate + it.free + it.ads }.orEmpty().distinctBy { it.id }
     val keywords = d.keywords?.let { it.keywords + it.results }.orEmpty().map { it.name }
-    /** Something you can't watch at home yet. */
     val contentRating = contentRating(d, region)
+    /** Something you can't watch at home yet. */
     val notice = cinemaNotice(d, movie, region, streaming.isNotEmpty())
 }
 
@@ -183,7 +183,10 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
         launch { runCatching { related = app.tmdb.recommendations(type, id).filter { it.posterPath != null }.take(20) } }
         if (app.sections.value.isOn("omdb")) (detail?.imdbId ?: detail?.externalIds?.imdbId)?.let { imdb -> launch { ratings = app.server.ratings(imdb) } }
     }
-    LaunchedEffect(season) { season?.let { s -> if (s !in episodes) episodes[s] = runCatching { app.tmdb.season(id, s).episodes }.getOrDefault(emptyList()) } }
+    LaunchedEffect(season) { season?.let { s ->
+        // One that failed is asked for again when you come back to it.
+        if (episodes[s].isNullOrEmpty()) episodes[s] = try { app.tmdb.season(id, s).episodes } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+    } }
 
     val d = detail
     if (d == null) {
@@ -226,18 +229,18 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
             MenuItem("Episode details", icon = Ion.informationCircleOutline) { epMenu = null; t.openEpisode(e) }
             MenuItem("Choose release", icon = Ion.list) { epMenu = null; t.choose(t.request(e.season, e.episode, e)) }
             if (p != null && !watched && p.position > 0) MenuItem("Play from the start", icon = Ion.play) { epMenu = null; t.play(t.request(e.season, e.episode, e).copy(startAt = 0.0)) }
-            if (!LocalTv.current && isOut(e, d.lastEpisode, t.today)) t.downloadOf(e).let { x -> MenuItem(if (x == null) "Download" else "On this phone", x?.let { downloadText(it) }, icon = Ion.downloadOutline, tint = downloadTint(x)) { epMenu = null; t.openDownload(e) } }
+            if (!LocalTv.current && isOut(e, d.lastEpisode, t.today)) t.downloadOf(e).let { x -> MenuItem(if (x == null) "Download" else "On this device", x?.let { downloadText(it) }, icon = Ion.downloadOutline, tint = downloadTint(x)) { epMenu = null; t.openDownload(e) } }
             MenuItem(if (watched) "Mark unwatched" else "Mark watched", icon = if (watched) Ion.eyeOutline else Ion.eye, feel = if (watched) Haptics::tap else Haptics::done) { app.watch.markWatched(base, !watched); epMenu = null }
             if (t.canKeep) MenuItem("Keep on server", t.keptItem(e)?.let { itemText(it) } ?: "Saves this episode to your drive", icon = Ion.serverOutline, tint = if (t.isSaved(e)) C.success else C.textSecondary) { epMenu = null; keepOne = e }
             if (e.episode > 1) MenuItem("Mark all up to here watched", icon = Ion.checkmark, feel = Haptics::done) {
-                t.episodes.orEmpty().filter { it.episode <= e.episode && t.progressOf(it.season, it.episode)?.watched != true }.forEach { x -> app.watch.markWatched(t.request(x.season, x.episode, x).copy(release = null).progressBase, true) }
+                app.watch.markAllWatched(t.episodes.orEmpty().filter { it.episode <= e.episode }.map { x -> t.request(x.season, x.episode, x).progressBase })
                 epMenu = null
             }
         }
     }
 }
 
-/** This title's downloads on this phone, by season and episode. */
+/** This title's downloads on this device, by season and episode. */
 @Composable
 private fun rememberHere(app: AppState, type: String, id: Int): Map<Pair<Int?, Int?>, Download> {
     val profile = app.profile.value?.id
@@ -264,13 +267,13 @@ private fun DownloadFor(t: Title, e: Episode?, close: () -> Unit) {
     val rest = eps.filter { isOut(it, t.d.lastEpisode, t.today) && t.downloadOf(it) == null }
     val fresh = rest.filter { t.progressOf(it.season, it.episode)?.watched != true }
     Menu("Download ${seasonName(s)}", close) {
-        if (here.isNotEmpty()) Text("${here.count { it.state == Dl.READY }} of ${here.size} on this phone" + (here.find { it.state == Dl.GOING }?.let { " · E${it.episode} ${it.percent}%" } ?: ""), color = C.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
+        if (here.isNotEmpty()) Text("${here.count { it.state == Dl.READY }} of ${here.size} on this device" + (here.find { it.state == Dl.GOING }?.let { " · E${it.episode} ${it.percent}%" } ?: ""), color = C.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
         if (fresh.isNotEmpty() && fresh.size < rest.size) MenuItem("Not watched yet", episodeCount(fresh.size), icon = Ion.downloadOutline) { picked = fresh.map { wanted(it) } }
         if (rest.isNotEmpty()) MenuItem(if (here.isEmpty()) "Every episode" else "The rest", episodeCount(rest.size), icon = Ion.downloadOutline) { picked = rest.map { wanted(it) } }
         if (fresh.size > 3) MenuItem("The next 3", "S${fresh[0].season} E${fresh[0].episode} to E${fresh[2].episode}", icon = Ion.downloadOutline) { picked = fresh.take(3).map { wanted(it) } }
         if (here.any { it.active }) MenuItem("Pause", icon = Ion.pause) { t.app.downloads.pause(here.map { it.id }); close() }
         if (here.any { it.state == Dl.PAUSED || it.state == Dl.FAILED }) MenuItem("Carry on", icon = Ion.play) { t.app.downloads.start(here.map { it.id }); close() }
-        if (here.isNotEmpty()) MenuItem("Delete from this phone", "${episodeCount(here.size)}, ${gigabytes(here.sumOf { if (it.state == Dl.READY) it.size else it.done }.toDouble())}", icon = Ion.trashOutline, danger = true) { t.app.downloads.remove(here.map { it.id }); close() }
+        if (here.isNotEmpty()) MenuItem("Delete from this device", "${episodeCount(here.size)}, ${gigabytes(here.sumOf { if (it.state == Dl.READY) it.size else it.done }.toDouble())}", icon = Ion.trashOutline, danger = true) { t.app.downloads.remove(here.map { it.id }); close() }
         if (rest.isEmpty() && here.isEmpty()) Text("Nothing is out yet.", color = C.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(14.dp))
     }
 }
@@ -295,7 +298,7 @@ private suspend fun markSeasons(t: Title, seasons: List<SeasonSummary>) {
 private fun seasonName(s: SeasonSummary) = if (s.number == 0) "Specials" else "Season ${s.number}"
 private fun episodeCount(n: Int) = if (n == 1) "1 episode" else "$n episodes"
 
-private fun seasonDone(t: Title, s: SeasonSummary): Boolean = s.episodeCount > 0 && t.watch.progress.values.count { it.type == "tv" && it.tmdbId == t.id && it.season == s.number && it.watched } >= s.episodeCount
+private fun seasonDone(t: Title, s: SeasonSummary): Boolean = s.episodeCount > 0 && t.seenIn(s) >= s.episodeCount
 
 @Composable
 private fun SeasonTabs(t: Title) {
@@ -499,14 +502,14 @@ private fun Block(title: String?, content: @Composable ColumnScope.() -> Unit) =
     content()
 }
 
-/**
- * The small buttons under Play, one row of them. On a phone the icon goes above a short label, so all
- * five fit; `full` is what it's called where there's room, and what's read aloud.
- */
 /** Holding Play. A menu, so the OK still being held can't press something on the next page. */
 @Composable
 private fun PlayMenu(title: String, onDismiss: () -> Unit, onChoose: () -> Unit) = Menu(title, onDismiss) { MenuItem("Choose release", icon = Ion.list) { onDismiss(); onChoose() } }
 
+/**
+ * The small buttons under Play, one row of them. On a phone the icon goes above a short label, so all
+ * five fit; `full` is what it's called where there's room, and what's read aloud.
+ */
 @Composable
 private fun PageButton(label: String, icon: String, modifier: Modifier, iconTint: Color? = null, busy: Boolean = false, full: String = label, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val width = LocalConfiguration.current.screenWidthDp
@@ -687,7 +690,7 @@ private fun PhoneEpisode(t: Title, e: Episode) {
                 Text("${e.episode}. ${e.name}", color = if (watched) C.textSecondary else C.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val facts = listOfNotNull(airs(e, aired), minutes(e.runtime)).joinToString(" · ")
-                    t.downloadOf(e)?.let { x -> if (x.state == Dl.READY || x.percent == 0) Icon(Ion.downloadOutline, 13.dp, downloadTint(x), Modifier.padding(end = 5.dp), label = if (x.state == Dl.READY) "On this phone" else "Downloading") else Text("${x.percent}% · ", color = downloadTint(x), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    t.downloadOf(e)?.let { x -> if (x.state == Dl.READY || x.percent == 0) Icon(Ion.downloadOutline, 13.dp, downloadTint(x), Modifier.padding(end = 5.dp), label = if (x.state == Dl.READY) "On this device" else "Downloading") else Text("${x.percent}% · ", color = downloadTint(x), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     if (t.isSaved(e)) { Icon(Ion.serverOutline, 12.dp, C.success, Modifier.padding(end = 4.dp), label = "On the server"); Text("Saved · ", color = C.success, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     if (watched) Text(if (facts.isNotEmpty()) "Watched · " else "Watched", color = C.success, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(facts, color = C.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -20,17 +20,9 @@ interface ReviewItem {
   url?: string;
 }
 
-// Standalone ratings strip, separate from the movie/series/Discover detail
-// panel by design - see PLAN.md item 23. Only shows sources we can actually
-// get for free: Radarr/OMDb/TMDB. No RT audience score (Popcornmeter) - that
-// needs RT's own paid API, which this app doesn't have.
-//
-// This is now the *only* ratings display on a title's detail page (the
-// compact hero RatingBadges chip was removed to avoid showing the same
-// IMDb/RT numbers twice). Each item links out to that source: IMDb/TMDB
-// link straight to the title's page (we have stable ids for those); RT and
-// Metacritic have no such id available from OMDb, so they link to a search
-// on that site instead.
+// A title's ratings, from what's free to get: OMDb and TMDB. (Rotten Tomatoes' audience score isn't.)
+// Each links to its source: IMDb and TMDB to the title's own page, Rotten Tomatoes and Metacritic to a
+// search there, as OMDb doesn't give their ids.
 export function ReviewSources({
   imdb,
   rottenTomatoes,

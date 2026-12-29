@@ -6,9 +6,6 @@ import { ServiceName } from '../api/types';
 import { getServiceEnabledOverrides, setServiceEnabledOverrides } from '../lib/serviceEnabled';
 import { useProfiles } from './ProfilesContext';
 
-// Services that start switched off (see isEnabled below).
-const DEFAULT_OFF = new Set<ServiceName>([]);
-
 type Overrides = Partial<Record<ServiceName, boolean>>;
 
 interface ServiceEnabledContextValue {
@@ -32,18 +29,8 @@ export function ServiceEnabledProvider({ children }: { children: React.ReactNode
   // overrides would overwrite the real, just-loaded state in memory.
   const latestRequestRef = useRef(activeProfileId);
 
-  // Re-loads overrides whenever the active profile changes. Deliberately
-  // read-only - this used to also persist whatever it loaded straight back
-  // to storage (gated on a `loaded` flag), which meant *merely opening the
-  // app* wrote data, not just an explicit toggle. That's a real bug on its
-  // own beyond the in-tab race the guard above already covers: with two
-  // tabs/devices open on the same profile, one tab's already-in-memory
-  // (now stale) snapshot could get written back later for no reason a user
-  // ever took an action for, silently reverting a disable made somewhere
-  // else - confirmed live, the toggle kept reverting across both a phone
-  // and a desktop browser even after the in-tab race was fixed. `setEnabled`
-  // below now persists directly, exactly once, exactly when the user
-  // actually changes something - loading never writes anything.
+  // Only reads. Saving is up to setEnabled: writing back whatever was loaded would undo a change made
+  // meanwhile on another device.
   useEffect(() => {
     latestRequestRef.current = activeProfileId;
     (async () => {
@@ -53,23 +40,15 @@ export function ServiceEnabledProvider({ children }: { children: React.ReactNode
     })();
   }, [activeProfileId]);
 
-  // Absent from `overrides` means enabled - only an explicit `false` counts
-  // as disabled, so existing profiles default to everything on. The
-  // exception is DEFAULT_OFF: niche services most people don't run start
-  // hidden and need an explicit `true`.
-  const isEnabled = useCallback((name: ServiceName) => overrides[name] ?? !DEFAULT_OFF.has(name), [overrides]);
+  // Everything's on unless it was switched off, so only an explicit `false` is kept.
+  const isEnabled = useCallback((name: ServiceName) => overrides[name] ?? true, [overrides]);
 
-  // Enabling a service just clears its override (back to the "absent means
-  // enabled" default) rather than storing an explicit `true`. Persists
-  // immediately, from this exact action, against this exact profileId -
-  // not via a generic "state changed, save it" effect (see the load
-  // effect's own comment for why that was the real bug).
   const setEnabled = useCallback(
     (name: ServiceName, enabled: boolean) => {
       setOverrides((prev) => {
         const next = { ...prev };
-        if (enabled === !DEFAULT_OFF.has(name)) delete next[name];
-        else next[name] = enabled;
+        if (enabled) delete next[name];
+        else next[name] = false;
         setServiceEnabledOverrides(activeProfileId, next);
         return next;
       });

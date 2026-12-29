@@ -17,12 +17,14 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.walkerflix.app.data.Dl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -31,7 +33,9 @@ import kotlinx.coroutines.launch
 /** Keeps downloads going (data/Downloads.kt does the work) with the app in the background, and shows how far they are. Phones only. */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var locks: () -> Unit = {}
+    private var watching: Job? = null
+    /** Lets the phone sleep again. Null when it already can. */
+    private var release: (() -> Unit)? = null
     private val downloads get() = (application as WalkerFlixApp).state.downloads
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -40,9 +44,15 @@ class DownloadService : Service() {
         val shown = runCatching { ServiceCompat.startForeground(this, NOTE, note(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0) }.isSuccess
         if (!shown) { stopSelf(); return START_NOT_STICKY }
         if (intent?.action == PAUSE) downloads.pause(downloads.list.value.map { it.id })
-        scope.launch {
-            hold()
-            while (downloads.waiting) { getSystemService(NotificationManager::class.java).notify(NOTE, note()); delay(1500) }
+        if (watching?.isActive != true) watching = scope.launch {
+            var stuckSince = 0L
+            while (downloads.waiting) {
+                // Waiting for Wi-Fi can take all day: after a while the phone may sleep. A short gap doesn't count.
+                val now = SystemClock.elapsedRealtime()
+                if (downloads.hold.value == null) { stuckSince = 0; hold() } else if (stuckSince == 0L) stuckSince = now else if (now - stuckSince > PATIENCE) release?.invoke()
+                getSystemService(NotificationManager::class.java).notify(NOTE, note())
+                delay(1500)
+            }
             stopSelf()
         }
         return START_NOT_STICKY
@@ -51,10 +61,10 @@ class DownloadService : Service() {
     /** Asleep in a pocket, the phone would otherwise stop halfway. */
     @Suppress("DEPRECATION")
     private fun hold() {
-        locks()
+        if (release != null) return
         val cpu = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WalkerFlix:download").apply { setReferenceCounted(false); acquire(6 * 3_600_000L) }
         val wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "WalkerFlix:download")?.apply { setReferenceCounted(false); acquire() }
-        locks = { runCatching { cpu.release() }; runCatching { wifi?.release() }; locks = {} }
+        release = { runCatching { cpu.release() }; runCatching { wifi?.release() }; release = null }
     }
 
     private fun note(): Notification {
@@ -73,12 +83,13 @@ class DownloadService : Service() {
     // Android allows six hours a day in the background; opening the app carries on.
     override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
 
-    override fun onDestroy() { locks(); scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { release?.invoke(); scope.cancel(); super.onDestroy() }
 
     companion object {
         const val OPEN_DOWNLOADS = "com.walkerflix.app.DOWNLOADS"
         private const val PAUSE = "com.walkerflix.app.PAUSE"
         private const val NOTE = 7
+        private const val PATIENCE = 10 * 60_000L
         /** Not allowed from the background: the copying itself still goes on while Android lets the app live. */
         fun start(ctx: Context) { runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, DownloadService::class.java)) } }
     }

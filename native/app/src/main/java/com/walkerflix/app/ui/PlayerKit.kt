@@ -21,11 +21,13 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -130,6 +132,24 @@ class Track(val group: Tracks.Group, val index: Int) {
 val Format.isDts get() = sampleMimeType?.startsWith("audio/vnd.dts") == true
 
 /**
+ * The device's sound decoders that broke while playing (a Pixel's Dolby Digital+ one does on some files). They
+ * aren't used again until the app restarts, so FFmpeg plays that sound instead, in the next episode too.
+ */
+@OptIn(UnstableApi::class)
+object BrokenSound {
+    private val names = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Notes the decoder behind this error. False when it wasn't one, or it's been noted before. */
+    fun note(e: PlaybackException): Boolean {
+        if ((e as? ExoPlaybackException)?.type != ExoPlaybackException.TYPE_RENDERER || !MimeTypes.isAudio(e.rendererFormat?.sampleMimeType)) return false
+        return names.add((e.cause as? MediaCodecDecoderException)?.codecInfo?.name ?: return false)
+    }
+
+    fun without(decoders: List<MediaCodecInfo>) = if (names.isEmpty()) decoders else decoders.filter { it.name !in names }
+    fun forget() = names.clear()
+}
+
+/**
  * The device's own decoders and HDMI passthrough first, then FFmpeg for audio neither can take. With
  * `noDts`, DTS always goes to FFmpeg: the TV would pass it on to a soundbar that can't play it.
  */
@@ -155,8 +175,8 @@ fun renderers(ctx: android.content.Context, noDts: Boolean, dolby: DolbyVision.U
         super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
         out.forEach { (it as? TextRenderer)?.experimentalSetLegacyDecodingEnabled(true) }
     }
-}.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true).apply {
-    if (noDts) setMediaCodecSelector { mime, secure, tunneling -> if (mime.startsWith("audio/vnd.dts")) emptyList() else MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling) }
+}.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true).setMediaCodecSelector { mime, secure, tunneling ->
+    if (noDts && mime.startsWith("audio/vnd.dts")) emptyList() else BrokenSound.without(MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling))
 }
 
 /**

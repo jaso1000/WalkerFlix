@@ -1,5 +1,4 @@
-// Shared "Tags" card for movie/series/Discover detail pages - renders TMDB
-// keywords (or Radarr/Sonarr tags, depending on caller) as a wrapping row of
+// The "Tags" card on a title's page: TMDB's keywords as a wrapping row of
 // pill chips. Renders nothing when there are no tags to show.
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';

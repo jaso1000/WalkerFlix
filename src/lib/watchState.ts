@@ -165,6 +165,9 @@ export function loadWatchState(profileId: string): Promise<void> {
 async function load(profileId: string, wanted: () => boolean): Promise<void> {
   const raw = await AsyncStorage.getItem(keyFor(profileId));
   if (!wanted()) return; // switched to someone else meanwhile
+  // What the last profile did just now still has to go to the server, as theirs.
+  const left = pending;
+  if (loadedFor && left.length) void apiFetch(`/api/watch/${loadedFor}/ops`, { method: 'POST', body: { ops: left } }).catch(() => {});
   state = raw ? { ...EMPTY, ...(JSON.parse(raw) as State) } : EMPTY;
   loadedFor = profileId;
   pending = [];
@@ -245,17 +248,6 @@ export function unmarkSeasons(tmdbId: number, seasons: number[], only: (episode:
   set({ ...state, progress }, ...gone.map((key) => ({ op: 'progress-remove', key }) as Op));
 }
 
-export function getProgress(type: MediaType, tmdbId: number, season?: number, episode?: number): Progress | undefined {
-  return state.progress[progressKey(type, tmdbId, season, episode)];
-}
-
-/** Where to resume, in seconds - 0 when not started or already watched. */
-export function resumePosition(type: MediaType, tmdbId: number, season?: number, episode?: number): number {
-  const p = getProgress(type, tmdbId, season, episode);
-  return p && !p.watched ? p.position : 0;
-}
-
-// Started-but-unfinished, newest first; one entry per show (its latest episode).
 // Season/episode as one sortable number.
 const epOrder = (p: Progress) => (p.season ?? 0) * 10_000 + (p.episode ?? 0);
 
@@ -271,6 +263,7 @@ export function touchWatchState(): void {
   notify();
 }
 
+/** Started but not finished, newest first; one entry per show (its latest episode). */
 export function continueWatching(s: State = state): Progress[] {
   // A part-watched episode from before the furthest one you've finished is a stale leftover (Plex
   // keeps the position of an episode you sampled years ago) - it isn't where you're up to.

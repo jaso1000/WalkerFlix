@@ -29,6 +29,9 @@ const PORT = Number(process.env.PORT ?? 3000);
 // manually-run `expo export -p web`.
 const PUBLIC_DIR = process.env.WALKERLAB_PUBLIC_DIR ?? path.join(__dirname, '..', 'public');
 
+/** Expo's own files: /_expo/static/js/web/entry-<hash>.js, /assets/.../Ionicons.<hash>.ttf */
+const HASHED = /^\/(_expo\/static\/.*-[0-9a-f]{32}\.\w+|assets\/.*\.[0-9a-f]{32}\.\w+)$/;
+
 // How many/which proxies in front of this process to believe about the real
 // client IP (X-Forwarded-For) and scheme (X-Forwarded-Proto). Default `1`
 // fits the documented setup (one tunnel/reverse proxy in front). With NO
@@ -62,7 +65,7 @@ async function main() {
   app.set('trust proxy', trustProxySetting());
 
   // CSP left off deliberately: the Expo web export and its poster/backdrop
-  // images (TMDB, OMDb, Tautulli's pms_image_proxy) span enough external
+  // images (TMDB, OMDb) span enough external
   // origins that a correct policy needs a real audit first, and a wrong one
   // silently breaks images/fonts rather than failing loudly. COEP also left
   // off - TMDB's image CDN doesn't send a Cross-Origin-Resource-Policy
@@ -76,34 +79,25 @@ async function main() {
   app.use(express.json({ limit: '2mb' }));
 
   app.use('/api/auth', authRouter);
-  // Must be registered before the broad `app.use('/api', requireAuth, ...)`
-  // mount below - Express applies that middleware to every /api/* path by
-  // prefix match regardless of whether configRouter itself has a matching
-  // route, so a later, more specific /api/webhooks mount would never be
-  // reached and this deliberately-unauthenticated route (see
-  // notificationRoutes.ts's header comment - Sonarr/Radarr/Lidarr/Overseerr
-  // can't do cookie or bearer auth, the path-embedded secret is the auth)
-  // would get rejected by requireAuth before its own handler ever ran.
-  // Also ahead of the broad `/api` mount, for the same reason: the image
-  // proxy additionally accepts the native app's image token (see
-  // requireImageAuth), which requireAuth would reject first.
-  // And casting: a Chromecast can't sign in, so its address is the key (see castStore.ts).
+  // Before the sign-in check: a Chromecast can't sign in, so its address is the key (castStore.ts).
   app.use('/api/cast', castRouter);
-  app.put('/api/device/own', requireAuth, noteOwn);
-  app.use('/api', requireAuth, configRouter);
-  app.use('/api/proxy', requireAuth, proxyRouter);
-  app.use('/api/play', requireAuth, requirePlay, playRouter);
-  app.use('/api/stream', requireAuth, requirePlay, streamRouter);
-  app.use('/api/watch', requireAuth, watchRouter);
-  app.use('/api/keep', requireAuth, keepRouter);
-  app.use('/api/admin', requireAuth, adminRouter);
-  app.use('/api/stats', requireAuth, statsRouter);
-  app.use('/api/lists', requireAuth, listRouter);
-  app.use('/api/notices', requireAuth, noticeRouter);
-  app.use('/api/segments', requireAuth, segmentsRouter);
-  app.use('/api/franchises', requireAuth, franchiseRouter);
+  // Everything below needs a sign-in. Checked once here, so each request is only looked up once.
+  app.use('/api', requireAuth);
+  app.put('/api/device/own', noteOwn);
+  app.use('/api', configRouter);
+  app.use('/api/proxy', proxyRouter);
+  app.use('/api/play', requirePlay, playRouter);
+  app.use('/api/stream', requirePlay, streamRouter);
+  app.use('/api/watch', watchRouter);
+  app.use('/api/keep', keepRouter);
+  app.use('/api/admin', adminRouter);
+  app.use('/api/stats', statsRouter);
+  app.use('/api/lists', listRouter);
+  app.use('/api/notices', noticeRouter);
+  app.use('/api/segments', segmentsRouter);
+  app.use('/api/franchises', franchiseRouter);
   // For browsers that won't say whether they're on mobile data (src/lib/mobileData.ts).
-  app.get('/api/where', requireAuth, (req, res) => {
+  app.get('/api/where', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ home: isHomeAddress(req.ip) });
   });
@@ -114,13 +108,26 @@ async function main() {
     res.set('Cache-Control', 'no-store');
     next();
   });
+  // These have a hash of what's in them in their names, so a browser can keep them for good.
+  const forGood = express.static(PUBLIC_DIR, { immutable: true, maxAge: '1y', index: false, redirect: false });
+  app.use((req, res, next) => (HASHED.test(req.path) ? forGood(req, res, next) : next()));
   app.use(express.static(PUBLIC_DIR));
+  // One that's gone (asked for by a page from before an update): not found, rather than the page below in its place.
+  app.use('/_expo/', (_req, res) => void res.status(404).end());
 
   // SPA client-side routing fallback: any non-/api path that isn't a real
   // static file falls through to index.html so a hard refresh on a deep
   // route (e.g. /settings/sonarr) doesn't 404.
   app.get(/^(?!\/api\/).*/, (_req, res) => {
     res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  });
+
+  // Anything a route didn't catch: said in the log, and without the details to whoever asked.
+  app.use((err: Error & { status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.error('[server]', err);
+    res.status(status).json({ error: status === 500 ? 'Something went wrong on the server.' : 'That request couldn’t be read.' });
   });
 
   startKeeper();
@@ -137,6 +144,9 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     process.exit(0);
   });
 }
+
+// One request going wrong (a full disk, say) mustn't stop everyone else's film.
+process.on('unhandledRejection', (e) => console.error('[server] unhandled', e));
 
 main().catch((err) => {
   console.error('Fatal startup error:', err);

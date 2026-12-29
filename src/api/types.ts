@@ -5,16 +5,9 @@
 export interface ServiceConfig {
   baseUrl: string;
   apiKey: string;
-  // qBittorrent-only: its WebUI authenticates via a session login, not an
-  // API key. Left undefined for every other service.
+  // Not used by any of today's services, but the server's own type and stored settings have them.
   username?: string;
   password?: string;
-  // Portainer (currently) only: SHA-256 fingerprint of a self-signed HTTPS
-  // certificate the user explicitly chose to trust, via the cert-trust
-  // confirm flow on that service's Settings page (see
-  // `modules/tls-trust` and `src/api/portainer.ts`'s `portainerFetch`).
-  // Undefined means no cert has been pinned - requests go through the
-  // normal system-trust path exactly like every other service.
   trustedCertFingerprint?: string;
 
   // --- Web-only fields, set by src/lib/storage.ts's web branch. Always
@@ -24,9 +17,8 @@ export interface ServiceConfig {
   // browser: `apiKey`/`password` above are empty-string placeholders here,
   // and these fields tell the Settings screen whether a secret is actually
   // set server-side so it can show "configured - tap to replace" instead of
-  // a blank field. `profileId` lets the low-level fetch helpers
-  // (arrFetch/qbittorrent/portainer) know which profile's stored config to
-  // proxy through without threading it through every API-client call site.
+  // a blank field. `profileId` says whose saved settings the server's proxy
+  // should use (src/api/webProxy.ts).
   isConfigured?: boolean;
   hasApiKey?: boolean;
   hasPassword?: boolean;

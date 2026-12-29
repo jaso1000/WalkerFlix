@@ -18,7 +18,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Handler
 import android.util.Rational
-import android.view.LayoutInflater
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -90,7 +89,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C as MC
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -247,7 +245,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
     val look by app.player.value.collectAsState()
     val isEpisode = req.type == "tv" && req.season != null && req.episode != null
 
-    /** Playing the copy on this phone. */
+    /** Playing the copy on this device. */
     val local = stream.local
     /** The server is converting it to fit this account. */
     val converted = remember { if (stream.convert && local == null) app.convertedAt(stream.path) else null }
@@ -347,8 +345,8 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
         ended = false
     }
     val skipState = remember { object { var at = 0L; var sum = 0; var target = 0.0 } }
-    /** Skips add up while they keep coming: three quick taps go 90 s, not 30. */
     val haptics = rememberHaptics()
+    /** Skips add up while they keep coming: three quick taps go 90 s, not 30. */
     fun skip(by: Int) {
         val now = System.currentTimeMillis()
         if (now - skipState.at > 900 || (skipState.sum > 0) != (by > 0)) { skipState.sum = 0; skipState.target = player.currentPosition / 1000.0 }
@@ -505,7 +503,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
             val q = listOfNotNull("tmdb=${req.tmdbId}", req.imdbId?.let { "imdb=$it" }, req.tvdbId?.let { "tvdb=$it" }, if (isEpisode) "season=${req.season}&episode=${req.episode}" else null).joinToString("&")
             runCatching { segs = app.api.get<Segments>("/api/segments?$q") }
         }
-        // The next one that's also on this phone; replaced below by the real next one if there's a connection.
+        // The next one that's also on this device; replaced below by the real next one if there's a connection.
         local?.let { app.downloads.after(it) }?.let { n -> next = n.request; nextImage = app.downloads.still(n).takeIf { it.exists() }?.path ?: n.still }
         launch {
             val d = runCatching { app.tmdb.detail(req.type, req.tmdbId) }.getOrNull() ?: return@launch

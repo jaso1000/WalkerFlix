@@ -805,7 +805,7 @@ class WideScreensTest : Screens() {
         val notes = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)); val jobs = app.getSystemService(android.app.job.JobScheduler::class.java)
         open("w400dp-h880dp-xhdpi"); val st = app.state; fun look() = kotlinx.coroutines.runBlocking { check(st.notices.look()) }
         look(); check(server.noticeAsks.isEmpty()) { "asked while off" }
-        st.external.value = com.walkerflix.app.ui.Screen.Settings("notices"); settle(1500); see("New seasons"); tap("Notifications on this phone"); see("Send a test"); shot("notices")
+        st.external.value = com.walkerflix.app.ui.Screen.Settings("notices"); settle(1500); see("New seasons"); tap("Notifications on this device"); see("Send a test"); shot("notices")
         check(server.noticeAsks.single().endsWith("/new")) { server.noticeAsks }; check(jobs.allPendingJobs.single { it.id == com.walkerflix.app.data.Notices.JOB }.let { it.isPeriodic && it.isPersisted })
         tap("Cinema releases"); check("\"cinema\":false" in server.noticePrefs.values.single().toString()) { server.noticePrefs }
         tap("Send a test"); check(notes.size() == 1); notes.allNotifications.clear()
@@ -822,8 +822,8 @@ class WideScreensTest : Screens() {
         kotlinx.coroutines.runBlocking { st.notices.turnOff(two) }; server.noticeAsks.removeIf { it == "stop" }; look(); check(text("tv:200") == "New episode: S2 E2") { text("tv:200") }; val asked = server.noticeAsks.size
         // Pressed: its page.
         scenario!!.onActivity { a -> org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.Intent::class.java, shadowOf(n.contentIntent).savedIntent)) }
-        settle(2000); check(server.noticeAsks.size == asked); shot("notices-opened"); back(); see("Notifications on this phone")
-        tap("Notifications on this phone"); check(server.noticeAsks.last() == "stop" && jobs.allPendingJobs.none { it.id == com.walkerflix.app.data.Notices.JOB }) { server.noticeAsks }
+        settle(2000); check(server.noticeAsks.size == asked); shot("notices-opened"); back(); see("Notifications on this device")
+        tap("Notifications on this device"); check(server.noticeAsks.last() == "stop" && jobs.allPendingJobs.none { it.id == com.walkerflix.app.data.Notices.JOB }) { server.noticeAsks }
     }
     @Test fun newerVersions() {
         fun n(a: String, b: String) = com.walkerflix.app.data.isNewer(a, b)

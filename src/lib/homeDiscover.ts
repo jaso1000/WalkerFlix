@@ -2,14 +2,14 @@
 // (about 5 of each), ranked by how many of them recommend it, minus anything already in your list or
 // watched. See all carries on through everything older (picksPage).
 // New to Watch at Home: popular movies from the last five months you can now stream, rent or buy in
-// your region (Settings > TMDB > Default Region) - not just whatever went digital most recently. Coming Soon: movies premiering and new shows
-// starting in the next month, soonest first, each with its date (`releaseLabel`). Upcoming: the
+// your region (Settings > TMDB > Default Region) - not just whatever went digital most recently.
+// Coming Soon: movies premiering and new shows starting in the next month, soonest first, each with its date (`releaseLabel`). Upcoming: the
 // most anticipated future releases, however far off.
 // Discover's rows for the Home page (My List + Discover combined - src/components/LibraryView.tsx and
 // tv/components/LibraryView.tsx): Trending / Popular / Upcoming (movies and shows mixed), the
 // streaming services in your region, and the studios. Same TMDB calls and caches the old Discover
 // page used (src/lib/discoverRows, discoverCategories, discoverCache).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ServiceConfig } from '../api/types';
 import { TMDB_STUDIOS, tmdbApi, tmdbImageUrl, TmdbMovie, TmdbTv } from '../api/tmdb';
 import { LogoRowItem } from '../components/LogoRow';
@@ -139,24 +139,31 @@ export function useHomeDiscover(config: ServiceConfig | undefined, seeds: Seed[]
       gone = true;
     };
   }, [config, seedKey]);
-  const picks = picksRaw.filter((x) => !exclude.has(pickKey(x))).slice(0, 20);
+  const picks = useMemo(() => picksRaw.filter((x) => !exclude.has(pickKey(x))).slice(0, 20), [picksRaw, exclude]);
 
   // Studios: a fixed list whose logos are resolved once and cached.
   useEffect(() => {
     if (!config) return;
     getCachedStudios().then((cached) => {
       if (cached) return setStudios(cached);
-      Promise.all(TMDB_STUDIOS.map((s) => tmdbApi.company(config, s.id).catch(() => ({ id: s.id, name: s.name, logo_path: undefined }))))
+      let missed = false;
+      const look = (s: (typeof TMDB_STUDIOS)[number]) =>
+        tmdbApi.company(config, s.id).catch(() => {
+          missed = true;
+          return { id: s.id, name: s.name, logo_path: undefined };
+        });
+      Promise.all(TMDB_STUDIOS.map(look))
         .then((companies) => {
           const items = companies.map((c) => ({ id: c.id, name: c.name, logoUrl: tmdbImageUrl(c.logo_path, 'w185') }));
           setStudios(items);
-          setCachedStudios(items);
+          if (!missed) setCachedStudios(items); // kept for a month, so not with gaps
         })
         .catch(() => {});
     });
   }, [config]);
 
-  return { ...rows, picks, studios, loading, error, reload: () => void reload() };
+  // The same object until something in it changes: LibraryView works out its rows again when it does.
+  return useMemo(() => ({ ...rows, picks, studios, loading, error, reload: () => void reload() }), [rows, picks, studios, loading, error, reload]);
 }
 
 // What Top Picks is based on: everything you've watched and everything in My List, newest first and

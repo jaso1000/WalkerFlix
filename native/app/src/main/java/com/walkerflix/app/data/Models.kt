@@ -150,7 +150,6 @@ data class Detail(
     val title: String? = null,
     val name: String? = null,
     val overview: String? = null,
-    val tagline: String? = null,
     @SerialName("poster_path") val posterPath: String? = null,
     @SerialName("backdrop_path") val backdropPath: String? = null,
     @SerialName("release_date") val releaseDate: String? = null,
@@ -320,7 +319,7 @@ data class RankedRelease(val release: Release, val failed: FailedRelease? = null
 data class ReleasesResult(val releases: List<RankedRelease> = emptyList(), val errors: List<String> = emptyList())
 
 @Serializable
-data class StreamReady(val url: String, val fileName: String = "", val size: Long = 0, val path: String = "", val release: Release? = null, /** The download on this phone it is. */ @Transient val local: Download? = null, /** Above what this account may play: the server converts it to fit. */ val convert: Boolean = false)
+data class StreamReady(val url: String, val fileName: String = "", val size: Long = 0, val path: String = "", val release: Release? = null, /** The download on this device it is. */ @Transient val local: Download? = null, /** Above what this account may play: the server converts it to fit. */ val convert: Boolean = false)
 
 @Serializable
 data class PlayJob(val step: String = "searching", val attempt: Int = 1, val total: Int? = null, val title: String? = null, val stream: StreamReady? = null, val error: String? = null, val done: Boolean = false)

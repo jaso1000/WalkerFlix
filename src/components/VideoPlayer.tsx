@@ -15,7 +15,6 @@
 // Progress is saved every 10 s, when leaving, and at the end (then it goes back).
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEventListener } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -36,7 +35,7 @@ import { PlayClock } from '../lib/playClock';
 import { mobileLimits, releaseToKeep } from '../lib/playbackPrefs';
 import { PlayRequest, setPlayRequest } from '../lib/playSession';
 import { serverAuthHeaders, serverUrl } from '../lib/serverMode';
-import { getTrackPrefs, language, PlayerPrefs, PREF_LABEL, sameLang, saveTrackPrefs, SUB_COLOR, SUB_SCALE, TrackPrefs, usePlayerPrefs } from '../lib/subtitlePrefs';
+import { getTrackPrefs, language, PREF_LABEL, sameLang, saveTrackPrefs, SUB_COLOR, SUB_SCALE, TrackPrefs, usePlayerPrefs } from '../lib/subtitlePrefs';
 import { ensurePlayableAudio, getVideoInfo, hasPlayerExtras, matchFrameRate, NativeVideoInfo, restoreDisplayMode, setSubtitleStyle } from '../../modules/player-extras';
 import { reportFailed, StreamReady } from '../lib/stream';
 import { recordProgress, reportPlayback } from '../lib/watchState';
@@ -577,8 +576,8 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   useEffect(
     () => () => {
       feedRef.current?.stop();
-      if (recovering.current) clearTimeout(recovering.current);
-      if (airTimer.current) clearTimeout(airTimer.current);
+      // A jump still to come would otherwise start this film again in the next one's player.
+      for (const t of [recovering, airTimer, skipTimer, adTimer, hideTimer, flashTimer, tapTimer]) if (t.current) clearTimeout(t.current);
       if (airRef.current && stream.profileId) endAir(stream.profileId, airRef.current);
     },
     []
@@ -1001,23 +1000,31 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     let from = 0;
     let buf = '';
     let sid = sidRef.current;
+    let asking = false; // one at a time: two at once would bring the same words twice
+    let gone = false;
     const tick = async () => {
+      if (asking) return;
       if (sid !== sidRef.current) {
         sid = sidRef.current;
         from = 0;
         buf = '';
       }
+      asking = true;
       const r = await apiFetch<{ text: string; next: number; done: boolean }>(
         `/api/stream/${stream.profileId}/subs?sid=${sid}&from=${from}`
       ).catch(() => null);
-      if (!r || sid !== sidRef.current || !r.text) return;
+      asking = false;
+      if (gone || !r || sid !== sidRef.current || !r.text) return;
       from = r.next;
       buf += r.text;
       setCues(parseVtt(buf));
     };
     void tick();
     const id = setInterval(tick, 1500);
-    return () => clearInterval(id);
+    return () => {
+      gone = true;
+      clearInterval(id);
+    };
   }, [converted, air, activeSub, stream.profileId]);
   const [subDelay, setSubDelay] = useState(0); // web: + = subtitles later
   const cue = converted && activeSub && !activeSub.image ? cues.find((c) => position - subDelay - subZero >= c.start && position - subDelay - subZero < c.end) : undefined;
@@ -1446,7 +1453,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       void tell.current(true).catch(() => undefined);
     };
   }, []);
-
 
   const audioItems = converted
     ? (probe?.audio ?? []).map((a) => ({ key: String(a.index), label: serverAudioLabel(a), on: a.index === audioIndex, pick: () => pickServerAudio(a.index) }))

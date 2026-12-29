@@ -23,7 +23,7 @@ import { alert } from '../../../src/lib/alert';
 import { contentRating } from '../../../src/lib/cinema';
 import { formatDate } from '../../../src/lib/format';
 import { enterFullscreen } from '../../../src/lib/fullscreen';
-import { itemText, serverNote, useKeep } from '../../../src/lib/keep';
+import { serverNote, useKeep } from '../../../src/lib/keep';
 import { PlayRequest, setPlayRequest } from '../../../src/lib/playSession';
 import { getDefaultRegion } from '../../../src/lib/preferences';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';

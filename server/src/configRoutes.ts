@@ -49,10 +49,6 @@ configRouter.param('profileId', validateIdParam);
 // ProfilesContext.tsx - which already does client-side id generation and
 // optimistic list updates, with a real prior bug around stale-closure
 // `setState` fixed there - needs zero changes to work against this backend.
-// Notably, none of this needed any client-side changes to support multiple
-// users either: the client never sends a userId anywhere, it's always
-// implicit in the session cookie, so "your own profiles" already meant
-// exactly that once the server started scoping by req.userId here.
 
 configRouter.get('/profiles', (req, res) => {
   const all = getProfiles(req.userId!);
@@ -71,10 +67,7 @@ configRouter.put('/profiles', (req, res) => {
     return;
   }
   // Any profile present before but missing now is being deleted - clean up
-  // its service configs/section-names/etc. so removed profiles don't leave
-  // stale encrypted credentials behind indefinitely (native's AsyncStorage
-  // equivalent doesn't do this cleanup today, but there's no reason a
-  // long-lived server-side store shouldn't).
+  // its service configs/section-names/etc. so no old credentials are left behind.
   const previousIds = getProfiles(req.userId!).map((p) => p.id);
   const nextIds = new Set(next.map((p) => p.id));
   const gone = previousIds.filter((id) => !nextIds.has(id));
@@ -256,7 +249,7 @@ configRouter.get('/wheels/:profileId', (req, res) => {
 
 configRouter.put('/wheels/:profileId/:wheelId', (req, res) => {
   const wheel = req.body as Wheel;
-  if (!wheel || wheel.id !== req.params.wheelId) {
+  if (!wheel || wheel.id !== req.params.wheelId || typeof wheel.name !== 'string' || !Array.isArray(wheel.items)) {
     res.status(400).json({ error: 'A wheel body matching the URL id is required.' });
     return;
   }

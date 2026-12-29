@@ -1,10 +1,7 @@
 // Generic per-service proxy dispatcher - POST /api/proxy/:profileId/:service
-// carries {path, method, params, body, form} (the same shape src/api/
-// webProxy.ts sends), looks up that profile's real stored ServiceConfig
-// (never trusts anything the browser sends about credentials), and
-// dispatches to the matching server/src/services/*.ts module, which mirrors
-// the client-side request logic almost line-for-line using Node's built-in
-// fetch/tls/https.
+// carries {path, method, params, body} (the same shape src/api/webProxy.ts
+// sends), looks up that profile's stored ServiceConfig, and passes it to the
+// matching server/src/services/*.ts module, which adds the key.
 import { Router } from 'express';
 import { arrProxyRequest } from './services/arrProxy';
 import { mergeServiceConfig } from './services/mergeServiceConfig';
@@ -19,9 +16,7 @@ export const proxyRouter = Router();
 // ok/FAILED) - that's what `docker logs ... | grep <service>` debugging
 // relies on. The query params and a preview of the upstream result are
 // opt-in (WALKERLAB_DEBUG_PROXY=1): the preview re-serialized whole upstream
-// responses on the hot path (JSON.stringify of e.g. a full Tautulli history
-// object, just to keep 300 chars) and wrote service data such as usernames
-// and titles into the container logs by default.
+// responses just to keep 300 characters, and put what people look at in the log.
 const DEBUG_PROXY = process.env.WALKERLAB_DEBUG_PROXY === '1';
 proxyRouter.param('profileId', validateIdParam);
 
@@ -50,7 +45,7 @@ proxyRouter.post('/:profileId/:service', async (req, res) => {
   try {
     let result: unknown;
     switch (service) {
-      case 'infinidysk': // its admin API takes an X-Api-Key header, like the *arrs did
+      case 'infinidysk': // its admin API takes an X-Api-Key header
         result = await arrProxyRequest(config, body);
         break;
       case 'tmdb':

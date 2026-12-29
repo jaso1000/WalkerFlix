@@ -1,6 +1,7 @@
 package com.walkerflix.app.data
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -232,14 +233,16 @@ class Tmdb(private val api: Api, private val servicesProfile: () -> String, priv
 
     /** Studios and their logos, looked up once and kept on the device. */
     suspend fun studios(): List<Named> {
-        disk.read<List<Genre>>("studios")?.takeIf { it.size == STUDIOS.size }?.let { saved ->
+        disk.read<List<Genre>>("studios2")?.takeIf { it.size == STUDIOS.size }?.let { saved ->
             // `name` holds "Name|/logo.png" to keep this one small file simple.
             return saved.map { Named(it.id, it.name.substringBefore('|'), image = it.name.substringAfter('|', "").ifEmpty { null }) }
         }
-        val list = coroutineScope {
-            STUDIOS.map { (id, name) -> async { runCatching { json.decodeFromJsonElement<Company>(raw("/company/$id")) }.getOrNull().let { Named(id, name, image = it?.logoPath) } } }.map { it.await() }
+        val found = coroutineScope {
+            STUDIOS.map { (id, _) -> async { runCatching { json.decodeFromJsonElement<Company>(raw("/company/$id")) }.getOrNull() } }.awaitAll()
         }
-        if (list.any { it.image != null }) disk.write("studios") { list.map { Genre(it.id, "${it.name}|${it.image ?: ""}") } }
+        val list = STUDIOS.zip(found) { (id, name), c -> Named(id, name, image = c?.logoPath) }
+        // One that couldn't be looked up is tried again next time.
+        if (null !in found) disk.write("studios2") { list.map { Genre(it.id, "${it.name}|${it.image ?: ""}") } }
         return list
     }
 
@@ -283,8 +286,8 @@ class KidsFilter(private val disk: DiskCache, private val region: () -> String) 
     /** Titles a grown-up let this profile have although they're rated above it, the same way. */
     @Volatile private var lets: () -> Set<String> = { emptySet() }
     fun letsThrough(type: String, id: Int) = "$type:$id" in lets()
-    // "AU:movie:123" -> age (-1 = no rating found), kept on the device.
-    private val ages: ConcurrentHashMap<String, Int> by lazy { ConcurrentHashMap(disk.read<Map<String, Int>>("ages2") ?: emptyMap()) }
+    // "AU:movie:123" -> age, kept on the device. -1 = no rating found: one may be added, so that's only for now.
+    private val ages: ConcurrentHashMap<String, Int> by lazy { ConcurrentHashMap(disk.read<Map<String, Int>>("ages2").orEmpty().filterValues { it >= 0 }) }
 
     companion object {
         private val AGES = mapOf(
@@ -323,7 +326,7 @@ class KidsFilter(private val disk: DiskCache, private val region: () -> String) 
         // A failed lookup counts as unrated this time, but isn't remembered.
         val a = try { ageOf(tmdb.certificates(type, id)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return -1 }
         ages[key] = a
-        disk.write("ages2") { ages.toMap() }
+        if (a >= 0) disk.write("ages2") { ages.filterValues { it >= 0 } }
         return a
     }
 

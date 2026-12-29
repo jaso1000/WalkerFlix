@@ -1,7 +1,5 @@
-// Node reimplementation of src/api/arrFetch.ts's request logic - header
-// (X-Api-Key) API-key auth, JSON in/out, tolerant of an empty response body.
-// Used for sonarr/radarr/overseerr, and Portainer's non-pinned-certificate
-// path (see portainerTls.ts for the pinned path).
+// InfiniDysk's own API for the web app's InfiniDysk page: its key goes in a header, JSON in and out,
+// and an empty answer is fine.
 import { ProxyRequestBody, ServiceConfig } from '../types';
 
 export async function arrProxyRequest<T>(config: ServiceConfig, req: ProxyRequestBody): Promise<T> {
@@ -17,6 +15,7 @@ export async function arrProxyRequest<T>(config: ServiceConfig, req: ProxyReques
       'Content-Type': 'application/json',
     },
     body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
+    signal: AbortSignal.timeout(60_000),
   });
 
   if (!res.ok) {

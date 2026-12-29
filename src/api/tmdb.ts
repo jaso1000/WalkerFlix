@@ -1,9 +1,6 @@
 // TMDB (The Movie Database) v3 client - powers the entire Discover section:
 // search, trending/popular/upcoming/recently-released rows, posters,
-// cast & crew, ratings (vote_average), and the tvdbId->tmdbId resolution
-// Discover needs to match Sonarr's TV library against TMDB cards. The
-// biggest/most-varied API client in the app since Discover's detail pages
-// surface almost everything TMDB returns.
+// cast & crew and ratings (vote_average).
 import { usesServer } from '../lib/serverMode';
 import { allowedAtLevel, checkTitleAllowed, filterForProfile, KidsLevel, maxRestrictionAge, outsideList, restrictionActive, restrictionKnown } from '../lib/contentRating';
 import { ServiceConfig } from './types';
@@ -402,9 +399,7 @@ export interface TmdbImagesResponse {
   backdrops?: TmdbImage[];
 }
 
-// A TV show's ids on other databases - specifically used to get the
-// `tvdb_id` needed to add a Discover TV result into Sonarr (which keys on
-// tvdbId, not tmdbId).
+// A TV show's ids on other databases: what indexers are searched by.
 export interface TmdbExternalIds {
   tvdb_id?: number;
   imdb_id?: string;
@@ -414,14 +409,7 @@ export interface TmdbExternalIds {
 // production-company concept doesn't really extend to TV the way it does
 // for movies) - TMDB doesn't expose a "list all studios" endpoint suitable
 // for a browse UI, so this is a curated set of major/notable studios
-// instead (the app's old TV-only "Network" equivalent of this was removed
-// once the Streaming Service row/filter made it redundant - real watch-
-// provider data, not a fixed 8-network list). Every id below was
-// individually verified against TMDB's own
-// company pages (not guessed) before being added - two initial guesses
-// during that process turned out to resolve to entirely different
-// companies, which is exactly the failure mode verifying each one guards
-// against. Logos are fetched live per-id via `tmdbApi.company` (real
+// instead. Check an id on TMDB's own company page before adding it. Logos are fetched live per-id via `tmdbApi.company` (real
 // `logo_path`, not hardcoded) since this list only carries id/name.
 export const TMDB_STUDIOS: { id: number; name: string }[] = [
   { id: 2, name: 'Walt Disney Pictures' },
@@ -447,10 +435,6 @@ export function tmdbImageUrl(path: string | undefined, size: 'w45' | 'w185' | 'w
   return path ? `${IMAGE_BASE}/${size}${path}` : undefined;
 }
 
-// Issues one TMDB v3 request with the API key attached as a query param
-// (TMDB's v3 auth scheme, as opposed to the newer v4 bearer-token scheme
-// this app doesn't use) and JSON-decodes the response, surfacing TMDB's own
-// `status_message` field on error responses when present.
 // Kids profiles (src/lib/contentRating.ts): lists that can hold movies/shows are filtered by rating,
 // and a title page over the limit refuses to open - in this one place, so every screen follows it.
 const LIST_PATH =
@@ -535,17 +519,8 @@ export const tmdbApi = {
   popularTv: (config: ServiceConfig, page = 1) =>
     tmdbFetch<{ results: TmdbTv[]; total_pages: number }>(config, '/tv/popular', { page: String(page) }),
 
-  // TMDB's `/movie/upcoming` endpoint matches if ANY of a movie's many
-  // release-date entries (any region, any type) falls in its internal
-  // upcoming window - including regional theatrical re-releases and
-  // anniversary re-issues of old catalog titles, which used to require a
-  // client-side cutoff filter to hide (confirmed live: the old titles the
-  // user saw were showing their real, decades-old `release_date`, TMDB's
-  // own endpoint just included them anyway). Switched to the same strategy
-  // Seerr uses: `/discover/movie` with `primary_release_date.gte` filters
-  // on that real primary-release-date field directly, so the workaround
-  // isn't needed at all - same shape as `upcomingTv` below, which already
-  // used `/discover/tv` for the equivalent reason (no dedicated endpoint).
+  // Not TMDB's `/movie/upcoming`: that also lists old films with a re-release coming up in some
+  // region. This goes by the film's own first release date.
   upcomingMovies: (config: ServiceConfig, page = 1) => {
     const today = new Date().toISOString().slice(0, 10);
     return tmdbFetch<{ results: TmdbMovie[]; total_pages: number }>(config, '/discover/movie', {
@@ -572,13 +547,7 @@ export const tmdbApi = {
   // 4 digital, 5 physical - see extractMovieReleaseInfo below). Pipe-joined
   // so multiple selected types are OR'd together, matching TMDB's own
   // with_release_type query syntax (comma = AND, pipe = OR).
-  // `with_release_type` is always sent, defaulting to [2,3,4,5] when the
-  // caller doesn't pass anything - omitting it entirely (the previous
-  // behavior when every filter chip was selected, treated as "no filter")
-  // let TMDB match type 1 ("Premiere") too, which reads as "recently
-  // announced" rather than released, and is exactly the leak the user
-  // reported. Theatrical/Digital/Physical is this category's whole
-  // premise, so it should never be unrestricted.
+  // Always sent: without it TMDB counts premieres too, which aren't out for anyone yet.
   recentlyReleasedMovies: (config: ServiceConfig, page = 1, releaseTypes?: number[]) => {
     const today = new Date().toISOString().slice(0, 10);
     const types = releaseTypes && releaseTypes.length > 0 ? releaseTypes : [2, 3, 4, 5];
@@ -609,7 +578,7 @@ export const tmdbApi = {
   searchKeywords: (config: ServiceConfig, query: string) =>
     tmdbFetch<{ results: TmdbKeyword[] }>(config, '/search/keyword', { query }).then((r) => r.results),
 
-  // Studio picker (movie-only filter, matches Seerr's own CompanySelector).
+  // Studio picker (movie-only filter).
   searchCompanies: (config: ServiceConfig, query: string) =>
     tmdbFetch<{ results: TmdbCompany[] }>(config, '/search/company', { query }).then((r) => r.results),
 
@@ -637,9 +606,7 @@ export const tmdbApi = {
 
   languages: (config: ServiceConfig) => tmdbFetch<TmdbLanguage[]>(config, '/configuration/languages'),
 
-  // US-only, matching Seerr's own `USCertificationSelector` - TMDB's
-  // certification system is genuinely per-country (different rating boards),
-  // and US is this app's only real-world install base so far.
+  // US only: every country has its own ratings, and TMDB knows the US ones best.
   movieCertifications: (config: ServiceConfig) =>
     tmdbFetch<{ certifications: Record<string, TmdbCertification[]> }>(config, '/certification/movie/list').then(
       (r) => r.certifications.US ?? []
@@ -668,9 +635,6 @@ export const tmdbApi = {
   tvDetail: (config: ServiceConfig, id: number) =>
     tmdbFetch<TmdbTvDetail>(config, `/tv/${id}`, { append_to_response: 'aggregate_credits,keywords,content_ratings' }),
 
-  // Fetches a series' external ids (specifically tvdbId) - needed before
-  // adding a Discover TV result to Sonarr, since Sonarr's add endpoint
-  // requires a tvdbId, not a tmdbId.
   // Lightweight lookups for My List's Recently Released rows (src/lib/recentReleases.ts).
   tvLatestEpisode: (config: ServiceConfig, id: number) =>
     tmdbFetch<{
@@ -689,12 +653,6 @@ export const tmdbApi = {
 
   tvExternalIds: (config: ServiceConfig, id: number) => tmdbFetch<TmdbExternalIds>(config, `/tv/${id}/external_ids`),
   tvSeason: (config: ServiceConfig, id: number, season: number) => tmdbFetch<TmdbSeasonDetail>(config, `/tv/${id}/season/${season}`),
-
-  // Reverse lookup: given a tvdbId (what Sonarr tracks natively), finds the
-  // matching TMDB tv id. Used by `buildLibraryIndex` in `libraryStatus.ts`
-  // to match Sonarr library entries against Discover's tmdbId-keyed cards.
-  findByTvdbId: (config: ServiceConfig, tvdbId: number) =>
-    tmdbFetch<{ tv_results: TmdbTv[] }>(config, `/find/${tvdbId}`, { external_source: 'tvdb_id' }),
 
   // Powers the full-screen poster gallery on the movie/series detail pages -
   // `include_image_language` widens the default (which otherwise only

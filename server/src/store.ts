@@ -23,12 +23,12 @@ import {
   SectionId,
   ServiceConfig,
   ServiceName,
-  DeviceRules, SessionRecord,
+  DeviceRules,
+  SessionRecord,
   StartupSectionId,
   StoreFile,
   UserRecord,
   VapidKeys,
-  WebhookCallback,
   Wheel,
   PlayerPrefs,
 } from './types';
@@ -79,6 +79,14 @@ export function openFromDisk(raw: string): string {
 export const STORE_DIR = DATA_DIR;
 export function writeFileAtomic(filePath: string, contents: string) {
   atomicWriteSync(filePath, contents);
+}
+/** One that can't be read is kept under another name, rather than written over with an empty one. */
+export function setAside(filePath: string) {
+  try {
+    fs.renameSync(filePath, `${filePath}.unreadable`);
+  } catch {
+    /* leave it */
+  }
 }
 
 function save() {
@@ -154,15 +162,9 @@ export function initStore() {
   const envelope = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8')) as EncryptedEnvelope;
   const decoded = JSON.parse(decrypt(masterKey, envelope));
   // Merge over emptyStore()'s defaults rather than trusting the decrypted
-  // JSON's shape as-is - an existing install's store predates whichever
-  // fields got added to StoreFile most recently (confirmed live: an
-  // already-running install's store had no `tabOrder` key at all, since
-  // it was created before that field existed, and every getter here does
-  // `data.<field>[userId]` with no top-level undefined check - this
-  // crashed with a 500 rather than falling back to a default). Real
-  // fields always win; only genuinely missing keys fall back to their
-  // empty default. Prevents the same class of bug for any future new
-  // field too. migrateToV2 runs first so this merge always sees today's
+  // JSON's shape as-is - an existing install's store is from before the
+  // newest fields, and the getters here expect every one to be there. Real
+  // fields always win; only missing ones get their empty default. migrateToV2 runs first so this merge always sees today's
   // (v2) shape regardless of what was actually on disk.
   data = { ...emptyStore(), ...migrateToV2(decoded) };
   save();
@@ -223,8 +225,6 @@ export function deleteUserData(userId: string) {
   data.statsViewers = data.statsViewers?.filter((k) => !k.startsWith(`${userId}|`));
   data.listAdders = data.listAdders?.filter((k) => !k.startsWith(`${userId}|`));
   delete data.pushDevices[userId];
-  delete data.notificationPrefs[userId];
-  delete data.notificationWebhookSecrets[userId];
   deleteWatchUser(userId);
   deleteHistoryUser(userId);
   deleteFailedUser(userId);
@@ -300,29 +300,13 @@ export function deleteSessionsLockedTo(userId: string, profileIds: string[]) {
   for (const [id, s] of Object.entries(data.sessions)) if (s.userId === userId && s.lock && profileIds.includes(s.lock)) deleteSession(id);
 }
 
-// Image-proxy tokens: an `<Image>` on the native app (server mode) can't send
-// an Authorization header, and putting the session id itself in image URLs
-// would leak a credential that can do anything (URLs end up in caches and
-// proxy logs). Instead each session gets a derived token - an HMAC of its id
-// under a key derived from the master key - that auth.ts's requireImageAuth
-// accepts on the image proxy only. Nothing is stored: a token is valid
-// exactly as long as its session is (logout/expiry/user deletion revoke it).
+// The older apps won't sign in without an image token (there was an image proxy once). It opens nothing.
 let imageTokenKey: Buffer | undefined;
-
-// token -> session id, filled in as tokens are computed. A screen of posters
-// is dozens of image requests at once; without this each one recomputed an
-// HMAC for every session on the server to find its owner. Never trusted on
-// its own: a hit still has to point at a session that exists right now.
-const imageTokenIndex = new Map<string, string>();
-
 export function imageTokenForSession(sessionId: string): string {
   imageTokenKey ??= Buffer.from(crypto.hkdfSync('sha256', masterKey, Buffer.alloc(0), 'walkerlab-image-proxy-token', 32));
-  const token = crypto.createHmac('sha256', imageTokenKey).update(sessionId).digest('base64url');
-  imageTokenIndex.set(token, sessionId);
-  return token;
+  return crypto.createHmac('sha256', imageTokenKey).update(sessionId).digest('base64url');
 }
 
-/** The live session whose id has this SHA-256 (hex). */
 /** How streams and reports know a signed-in device, without its session. */
 export const deviceOf = (sessionId: string) => crypto.createHash('sha256').update(sessionId).digest('hex').slice(0, 24);
 
@@ -355,27 +339,10 @@ export function rulesOf(device: string | undefined): DeviceRules & { away?: bool
 /** An account's devices that are signed in now. */
 export const liveDevices = (userId: string) => new Set(Object.entries(data.sessions).filter(([, s]) => s.userId === userId && Date.parse(s.expiresAt) > Date.now()).map(([id]) => deviceOf(id)));
 
+/** The live session whose id has this SHA-256 (hex). */
 export function findSessionByHash(hash: string): string | undefined {
   const now = Date.now();
   return Object.keys(data.sessions).find((id) => Date.parse(data.sessions[id].expiresAt) > now && crypto.createHash('sha256').update(id).digest('hex') === hash);
-}
-
-export function findSessionIdByImageToken(token: string): string | undefined {
-  const indexed = imageTokenIndex.get(token);
-  if (indexed) {
-    if (data.sessions[indexed]) return indexed;
-    imageTokenIndex.delete(token);
-    return undefined;
-  }
-  // Index miss: a session from before this process started (the index lives
-  // in memory only). Scanning computes - and so indexes - every session's
-  // token, so this happens about once per session per process.
-  const given = Buffer.from(token);
-  for (const sessionId of Object.keys(data.sessions)) {
-    const expected = Buffer.from(imageTokenForSession(sessionId));
-    if (expected.length === given.length && crypto.timingSafeEqual(expected, given)) return sessionId;
-  }
-  return undefined;
 }
 
 // Logs a user out everywhere except `keepSessionId` (the session that just
@@ -581,8 +548,6 @@ export function deleteProfileData(userId: string, profileId: string) {
   delete data.wheels[userId]?.[profileId];
   data.statsViewers = data.statsViewers?.filter((k) => k !== `${userId}|${profileId}`);
   data.listAdders = data.listAdders?.filter((k) => k !== `${userId}|${profileId}`);
-  delete data.notificationPrefs[userId]?.[profileId];
-  delete data.notificationWebhookSecrets[userId]?.[profileId];
   deleteWatchProfile(userId, profileId);
   deleteNotices(userId, profileId);
   if (data.pushDevices[userId]) data.pushDevices[userId] = data.pushDevices[userId].filter((d) => d.profileId !== profileId);
@@ -591,10 +556,8 @@ export function deleteProfileData(userId: string, profileId: string) {
 
 // --- Push notifications -------------------------------------------------
 
-// Upserts by the subscription's own stable identifier (its endpoint) -
-// re-registering the same browser (e.g. an app relaunch or a re-subscribe)
-// updates its profileId/registeredAt in place rather than accumulating
-// duplicate entries for the same physical browser.
+// Goes by the subscription's endpoint, so signing the same browser up again
+// replaces what was there. One browser can have several profiles' notifications.
 export function registerPushDevice(userId: string, device: Omit<PushDevice, 'registeredAt'>) {
   const existing = data.pushDevices[userId] ?? [];
   const full: PushDevice = { ...device, registeredAt: new Date().toISOString() };
@@ -607,11 +570,7 @@ export function getPushDevices(userId: string): PushDevice[] {
 }
 
 // Called when a send comes back 404/410 (Gone) - the browser's own
-// subscription has expired or been revoked, and will fail identically
-// forever until removed. Without this, a stale subscription just fails
-// silently on every future notification with no way for the user to
-// notice - confirmed live this session (real FCM 410s in the server log,
-// no visible symptom on the client at all).
+// subscription has expired or been revoked, and would fail every time from now on.
 export function removePushDevice(userId: string, endpoint: string, profileId?: string) {
   const existing = data.pushDevices[userId];
   if (!existing) return;
@@ -619,59 +578,13 @@ export function removePushDevice(userId: string, endpoint: string, profileId?: s
   save();
 }
 
-export function getNotificationPrefs(userId: string, profileId: string): Partial<Record<ServiceName, boolean>> {
-  return data.notificationPrefs[userId]?.[profileId] ?? {};
-}
-
-export function setNotificationPrefs(userId: string, profileId: string, prefs: Partial<Record<ServiceName, boolean>>) {
-  if (!data.notificationPrefs[userId]) data.notificationPrefs[userId] = {};
-  data.notificationPrefs[userId][profileId] = prefs;
-  save();
-}
-
-// Lazily creates a webhook secret for this user/profile/service the first
-// time it's needed (turning that service's notification toggle on),
-// instead of generating one for every service up front - most users will
-// only ever enable a subset.
-export function getOrCreateNotificationWebhookSecret(userId: string, profileId: string, service: ServiceName): string {
-  const existing = data.notificationWebhookSecrets[userId]?.[profileId]?.[service];
-  if (existing) return existing;
-  const secret = crypto.randomBytes(24).toString('hex');
-  if (!data.notificationWebhookSecrets[userId]) data.notificationWebhookSecrets[userId] = {};
-  if (!data.notificationWebhookSecrets[userId][profileId]) data.notificationWebhookSecrets[userId][profileId] = {};
-  data.notificationWebhookSecrets[userId][profileId][service] = secret;
-  save();
-  return secret;
-}
-
-// Used by the (unauthenticated, secret-in-URL) webhook receiver to
-// validate an inbound request - never creates one, unlike the getter above.
-export function getNotificationWebhookSecret(userId: string, profileId: string, service: ServiceName): string | undefined {
-  return data.notificationWebhookSecrets[userId]?.[profileId]?.[service];
-}
-
 // This server instance's own Web Push identity - generated once, on first
 // use, and persisted (not per-user, see VapidKeys' own comment in
-// types.ts). Every web push send (notificationRoutes.ts) needs this.
+// types.ts). Every web push (notices.ts) needs this.
 export function getOrCreateVapidKeys(): VapidKeys {
   if (data.vapidKeys) return data.vapidKeys;
   const keys = webpush.generateVAPIDKeys();
   data.vapidKeys = keys;
   save();
   return keys;
-}
-
-// How Sonarr/Radarr/Lidarr/Overseerr should reach this instance's webhook
-// receiver - see WebhookCallback's own comment in types.ts. Unlike
-// getOrCreateVapidKeys, there's no sensible default to lazily generate;
-// null until the user explicitly sets it (notificationRoutes.ts's
-// webhookUrl() treats null as "not configured yet" and omits that
-// service's webhook URL rather than falling back to a guess).
-export function getWebhookCallback(): WebhookCallback | null {
-  return data.webhookCallback;
-}
-
-export function setWebhookCallback(callback: WebhookCallback) {
-  data.webhookCallback = callback;
-  save();
 }

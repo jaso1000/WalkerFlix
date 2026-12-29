@@ -5,9 +5,7 @@ import { StartupSectionId } from './startupScreen';
 
 // Static per-service metadata driving the Settings screen: what each
 // service's config page shows (description, placeholder URL, examples),
-// which nav section it owns (if any), and a couple of auth-shape flags for
-// services that don't fit the common "URL + API key" mold (qBittorrent's
-// username/password session auth).
+// and which nav section it owns (if any).
 export interface ServiceMeta {
   name: ServiceName;
   label: string;
@@ -16,23 +14,15 @@ export interface ServiceMeta {
   description: string;
   requiresUrl: boolean;
   placeholder: string;
-  /**
-   * The shape of the URL, in placeholder form, shown above `urlExamples` on
-   * the config page. Testers reported the concrete examples alone
-   * (`http://192.168.1.10:8989`) read as a literal address to copy rather
-   * than a pattern to adapt, so this spells out which part is theirs to
-   * fill in before the worked examples follow.
-   */
+  /** The address with the parts to fill in, shown above the examples. */
   urlTemplate?: string;
   urlExamples?: string[];
   signupUrl?: string;
   /** The nav section this service drives — lets its config page own that section's rename + startup-screen controls. */
   sectionId?: StartupSectionId;
-  /** Shows Username/Password fields for services (qBittorrent) whose WebUI authenticates via session login instead of an API key. */
+  /** Only the older TV app (tv/) looks at these; no service sets them today. */
   usesCredentials?: boolean;
-  /** When true, the API Key field isn't required to save/test (e.g. it's just an alternate auth path for a reverse proxy). */
   apiKeyOptional?: boolean;
-  /** Shows the cert-trust section (Settings screen) for services whose self-signed HTTPS cert may need an explicit, user-reviewed trust decision - see `ServiceConfig.trustedCertFingerprint`. */
   supportsCertTrust?: boolean;
 }
 
@@ -110,16 +100,7 @@ export const SERVICE_META: ServiceMeta[] = [
   },
 ];
 
-// Whether a nav section should show at all, given which services are
-// currently enabled - lets AdaptiveNav (and the section-order screen) hide
-// a section entirely when nothing backs it. Every section today has exactly
-// one owning service (`SERVICE_META.sectionId`), but this checks ALL of a
-// section's owners rather than just the first one a plain `.find()` would
-// have returned - written this way after SABnzbd/NZBGet briefly shared one
-// "Downloads" section (since reverted to their own sections, each
-// independently toggleable, per the user's own preference) exposed that a
-// single-owner assumption baked into the original code wasn't safe to keep
-// if that ever changes again.
+// Whether a nav section should show at all: when nothing it needs is switched off.
 export function sectionEnabled(sectionId: StartupSectionId, isEnabled: (name: ServiceName) => boolean): boolean {
   const owners = SERVICE_META.filter((s) => s.sectionId === sectionId);
   return owners.length === 0 || owners.some((o) => isEnabled(o.name));

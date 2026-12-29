@@ -1,10 +1,5 @@
-# WalkerFlix Docker/web build - serves the Expo web export behind the
-# Node backend (server/), which holds every service credential encrypted
-# at rest and proxies every service call server-side. See PLAN.md's
-# "Docker / Web deployment" section for the full architecture and why this
-# needs a real backend at all (a browser reaching this over a cloud tunnel
-# can't reach the user's home-LAN Sonarr/Radarr/etc. directly - the
-# container has to make those calls itself).
+# WalkerFlix's server: Node (server/) serving the web app (Expo's web export). The server holds every
+# service's address and key, encrypted, and makes the calls to them itself.
 
 # Node 24 (not 20) since Expo SDK 57: SDK 57 requires Node ^20.19.4 /
 # ^22.13 / ^24.3, and node:20-alpine does satisfy that on version alone -

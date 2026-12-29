@@ -1,7 +1,7 @@
 // Saves films into this browser: asks the server for one (the same Play as watching), then for it
 // converted to what browsers play, and writes that to a file as it comes. The stream can't be asked
 // for from a byte onwards, so carrying on after a break starts a new part from the last picture had.
-importScripts('/offline-lib.js?v=41');
+importScripts('/offline-lib.js?v=42');
 const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 let now = null; // { id, stop }
 WF.on((m) => { if (now && m.stop?.includes(now.id)) now.stop.abort(); });
@@ -108,11 +108,12 @@ async function copy(f, signal) {
     parts.push(part);
     // The words come alongside.
     let heard = 0, words = f.sub < 0;
-    const listen = async () => {
+    let asking = null; // one at a time, or the same words come twice
+    const listen = () => (asking ??= (async () => {
       if (words) return;
       const s = await api(`/api/stream/${f.services}/subs?sid=${sid}&from=${heard}`, null, signal).catch(() => null);
       if (s) { part.subs += s.text; heard = s.next; words = s.done; }
-    };
+    })().finally(() => (asking = null)));
     subsTimer = setInterval(listen, 15000);
 
     if (!(await WF.patch(f.id, { state: 'going', note: '' }, WF.ACTIVE))) return false;
