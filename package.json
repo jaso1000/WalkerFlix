@@ -1,6 +1,6 @@
 {
   "name": "walkerplay",
-  "version": "0.3.80",
+  "version": "0.3.81",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

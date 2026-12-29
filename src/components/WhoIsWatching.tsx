@@ -54,7 +54,7 @@ export function WhoIsWatching({ home = '/' }: { home?: string }) {
       onPress: () =>
         menu(`${name} for ${p.name}`, [
           { text: 'Show it', selected: !gone, onPress: save(patch(undefined)) },
-          { text: 'Remove it', detail: 'It’s gone from their menu on every device', selected: gone, onPress: save(patch(true)) },
+          { text: 'Remove it', detail: 'Gone from their menu', selected: gone, onPress: save(patch(true)) },
         ]),
     });
     const age = () =>
@@ -94,7 +94,7 @@ export function WhoIsWatching({ home = '/' }: { home?: string }) {
           onPress: () =>
             menu('What they can watch', [
               { text: 'Anything for their age', detail: 'They can search and look around', selected: !p.listOnly, onPress: save({ listOnly: undefined }) },
-              { text: 'Only what’s on their My List', detail: 'No search, and they can’t add to it. You do, with Add to someone else’s list on any title.', selected: !!p.listOnly, onPress: save({ listOnly: true }) },
+              { text: 'Only what’s on their My List', detail: 'No search. You add titles for them.', selected: !!p.listOnly, onPress: save({ listOnly: true }) },
             ]),
         },
         { text: 'Allow everything on their list', detail: 'Even what’s rated above them', icon: 'checkmark-done', onPress: () => allowTheirList(p.id, p.name) },

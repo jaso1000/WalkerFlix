@@ -28,7 +28,7 @@ export function AccessPage({ title, path, intro, note }: { title: string; path: 
           ))}
         </CardBlock>
       ) : null}
-      <Hint>{list && !list.length ? 'There’s nobody else to choose yet. ' : ''}{note} Someone already in the app sees the change after switching profile or reopening it.</Hint>
+      <Hint>{list && !list.length ? 'There’s nobody else to choose yet. ' : ''}{note} Applies when they reopen the app.</Hint>
     </SettingsPage>
   );
 }

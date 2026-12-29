@@ -20,16 +20,16 @@ function Allow({ value, onChange }: { value: Allowed; onChange: (v: Partial<Allo
     <>
       <GroupLabel>SERVICES</GroupLabel>
       <CardBlock>
-        <ListRow label="Use my services" detail="Your InfiniDysk, indexers and TMDB, without seeing their keys" toggle={value.shared} onPress={() => onChange({ shared: !value.shared })} />
+        <ListRow label="Use my services" detail="They won’t see your keys" toggle={value.shared} onPress={() => onChange({ shared: !value.shared })} />
       </CardBlock>
-      {value.shared ? null : <Hint>They’ll need to add their own InfiniDysk and indexers before anything plays.</Hint>}
+      {value.shared ? null : <Hint>They’ll need their own InfiniDysk and indexers.</Hint>}
       <GroupLabel>LIMITS</GroupLabel>
       <CardBlock>
         <ListRow label="Highest quality" value={heightLabel(l)} onPress={() => setSheet('maxHeight')} />
         <ListRow label="Bandwidth for each device" value={mbpsLabel(l)} onPress={() => setSheet('maxMbps')} />
         <ListRow label="Playing at once" value={streamsLabel(l)} onPress={() => setSheet('maxStreams')} />
       </CardBlock>
-      <Hint>These cover every profile on the account. The server applies them, so they can’t be changed from their side. With a limit set, their video goes through this server. When nothing fits, the server converts it down for them.</Hint>
+      <Hint>Covers every profile on the account.</Hint>
       {sheet ? (
         <ActionSheet
           visible
@@ -66,7 +66,7 @@ function AddUser({ onDone }: { onDone: () => void }) {
       {error ? <Hint color={colors.danger}>{error}</Hint> : null}
       <ActionButton label="Add account" primary busy={busy} disabled={!username.trim() || password.length < 8} onPress={() => void add()} />
       <ActionButton label="Cancel" onPress={onDone} />
-      <Hint>They sign in with this on any device, then make their own profiles.</Hint>
+      <Hint>They can make their own profiles.</Hint>
     </>
   );
 }
@@ -129,7 +129,7 @@ export default function UsersScreen() {
   if (user) return <SettingsPage key={user.id} title={user.username}><EditUser user={user} onChanged={(u) => setUsers(users!.map((x) => (x.id === u.id ? u : x)))} onDone={done} /></SettingsPage>;
   return (
     <SettingsPage key="list" title="Accounts">
-      <Hint>Each account has its own sign-in, profiles, lists and history. For people at home who can share your sign-in, add a profile instead.</Hint>
+      <Hint>For people outside your home. At home, add a profile instead.</Hint>
       {users ? (
         <CardBlock>
           {users.map((u) =>

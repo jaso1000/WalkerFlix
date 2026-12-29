@@ -42,6 +42,9 @@ export function report(key: string, from: { user: string; device: string; ip: st
   return now - looked < 20_000 ? FAST_MS : SLOW_MS;
 }
 
+/** The signed-in device a viewing is on, while its player says it's open. */
+export const playerOf = (key: string, now = Date.now()) => ((r) => (r && r.state !== 'closed' && now - r.at <= FRESH_MS ? r.device : undefined))(reports.get(key));
+
 /** What's known about a viewing now, or undefined for an app that doesn't report. */
 export function detailsOf(key: string, showIp: boolean, now = Date.now()) {
   const r = reports.get(key);
@@ -55,8 +58,8 @@ export function detailsOf(key: string, showIp: boolean, now = Date.now()) {
     rows.push(['Server', work ? `${s.how}, ${work}` : s.how]);
     rows.push(['Server sending', `${mbit(s.rate)} now · ${mbit(s.average)} average · ${size(s.bytes)} so far`]);
   }
-  const limit = limitText(limitsOf(r.user));
-  if (limit) rows.push(['Account limit', limit]);
+  const limit = limitText(limitsOf(r.user, r.device));
+  if (limit) rows.push(['Limited to', limit]);
   if (showIp && r.ip) rows.push(['Address', r.ip.replace(/^::ffff:/, '')]);
   return { state: r.state, position: r.position + (r.state === 'playing' ? (now - r.at) / 1000 : 0), duration: r.duration, rows };
 }

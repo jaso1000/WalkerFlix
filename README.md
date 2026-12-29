@@ -135,12 +135,14 @@ Back up the whole `data` folder. It holds your settings, history and the key tha
 - **Profiles** each have their own list, history, settings and optional PIN.
 - **Kids profiles** hide anything above the age level you pick. You can also hide single titles, allow one above
   the limit, remove search so they only get their list, or remove Spin and Franchises.
-- **Lock a tablet to one profile** from the web app. Getting out takes your password.
+- **Lock a tablet to one profile** from the web app, or any device from the Admin page. Getting out takes your password.
 - **Add to someone else's list** from any title.
 
 ### Sharing your server
 - **Accounts** give other people their own sign-in and profiles. They use your services without seeing the keys.
 - **Limits** per account: top quality, speed per stream, and streams at once.
+- **Admin page:** see who's watching and every signed-in device. See and change a device's quality
+  at home and away, as a preference or a hard limit. Name it, turn off playing, lock it to one profile, or sign it out.
 - **Stats** show who's watching what, and how it's being played.
 
 ### Keep on server

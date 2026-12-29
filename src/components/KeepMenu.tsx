@@ -7,7 +7,7 @@ import { setPlayRequest } from '../lib/playSession';
 import { ActionSheet, ActionSheetOption } from './ActionSheet';
 
 export function KeepMenu({ open, onClose, info, titleKey, title, year, poster, season, episode, onChange }: { open: boolean; onClose: () => void; info: KeepInfo; titleKey: string; title: string; year?: number; poster?: string; /** The season showing. */ season: number | null; /** Just this one of its episodes. */ episode?: number; onChange: () => void }) {
-  const [menu, setMenu] = useState<'quality' | 'stop' | null>(null);
+  const [menu, setMenu] = useState<'quality' | 'stop' | 'season' | null>(null);
   const t = info.title;
   const tv = titleKey.startsWith('tv');
   const run = (p: Promise<unknown>) => p.then(onChange, (e) => alert('Couldn’t do that', e instanceof Error ? e.message : 'Something went wrong.'));
@@ -42,12 +42,14 @@ export function KeepMenu({ open, onClose, info, titleKey, title, year, poster, s
       const on = !!t?.seasons.includes(season);
       main.push(
         on
-          ? { label: `Stop keeping ${name}`, detail: 'The files stay on the drive', icon: 'close-circle-outline', onPress: () => run(dropKeep(titleKey, { season })) }
-          : { label: `Keep ${name}`, detail: 'Every episode, including ones that aren’t out yet', icon: 'server-outline', onPress: () => save({ seasons: [...(t?.seasons ?? []), season] }) }
+          ? { label: `Stop keeping ${name}`, icon: 'close-circle-outline', onPress: () => setTimeout(() => setMenu('season'), 250) }
+          : { label: `Keep ${name}`, detail: 'Including episodes still to come', icon: 'server-outline', onPress: () => save({ seasons: [...(t?.seasons ?? []), season] }) }
       );
     }
+    // Single episodes of a season that isn't kept as a whole.
+    if (season !== null && mine.length && !t?.seasons.includes(season) && !t?.all && !t?.from) main.push({ label: `Stop keeping ${name}`, icon: 'close-circle-outline', onPress: () => setTimeout(() => setMenu('season'), 250) });
     if (season !== null) choose(`Choose a release for ${name}`, 'One release with the whole season in it');
-    if (!t?.all) main.push({ label: 'Keep the whole show', detail: 'Every season, and new ones as they come out', icon: 'albums-outline', onPress: () => save({ all: true }) });
+    if (!t?.all) main.push({ label: 'Keep the whole show', detail: 'Including new seasons', icon: 'albums-outline', onPress: () => save({ all: true }) });
     if (!t?.all && !t?.from) main.push({ label: 'Keep new episodes', detail: 'Only what comes out from today on', icon: 'calendar-outline', onPress: () => save({ from: new Date().toISOString().slice(0, 10) }) });
   }
   // An episode kept with its season is let go with its season.
@@ -57,18 +59,20 @@ export function KeepMenu({ open, onClose, info, titleKey, title, year, poster, s
     if (single) main.push({ label: 'Stop keeping it', icon: 'trash-outline', destructive: true, onPress: () => setTimeout(() => setMenu('stop'), 250) });
   } else if (t) {
     main.push({ label: 'Quality', detail: `${quality.label}. Changes what’s fetched from now on.`, icon: 'options-outline', onPress: () => setTimeout(() => setMenu('quality'), 250) });
-    if (t.waiting) main.push({ label: 'Try again now', detail: 'Looks for everything that isn’t here yet', icon: 'refresh', onPress: () => run(retryKeep(titleKey)) });
-    main.push({ label: 'Stop keeping it', icon: 'trash-outline', destructive: true, onPress: () => setTimeout(() => setMenu('stop'), 250) });
+    if (t.waiting) main.push({ label: 'Try again now', detail: 'Looks for what’s missing', icon: 'refresh', onPress: () => run(retryKeep(titleKey)) });
+    main.push({ label: tv ? 'Stop keeping the show' : 'Stop keeping it', icon: 'trash-outline', destructive: true, onPress: () => setTimeout(() => setMenu('stop'), 250) });
   }
+  // A whole show or film, one season of it, or one episode.
+  const scope: KeepPart = menu === 'season' ? { season: season ?? undefined } : episode === undefined ? {} : part;
   const stop: ActionSheetOption[] = [
-    { label: 'Leave the files on the drive', detail: 'WalkerFlix goes back to streaming it', onPress: () => run(dropKeep(titleKey, episode === undefined ? {} : part)) },
-    { label: 'Delete the files too', detail: 'Only ones WalkerFlix saved', destructive: true, onPress: () => run(dropKeep(titleKey, { files: true, ...(episode === undefined ? {} : part) })) },
+    { label: 'Leave the files on the drive', detail: 'WalkerFlix goes back to streaming it', onPress: () => run(dropKeep(titleKey, scope)) },
+    { label: 'Delete the files too', detail: 'Only ones WalkerFlix saved', destructive: true, onPress: () => run(dropKeep(titleKey, { files: true, ...scope })) },
   ];
   return (
     <>
       <ActionSheet visible={open} title={episode === undefined ? title : [`${title} S${season} E${episode}`, one ? itemText(one) : null].filter(Boolean).join('\n')} options={main} onClose={onClose} />
       <ActionSheet visible={menu === 'quality'} title="Quality to keep" options={KEEP_QUALITY.map((q) => ({ label: q.label, detail: q.detail, selected: q.value === t?.quality, onPress: () => save({ quality: q.value }) }))} onClose={() => setMenu(null)} />
-      <ActionSheet visible={menu === 'stop'} title={`Stop keeping ${title}${episode === undefined ? '' : ` S${season} E${episode}`}?`} options={stop} onClose={() => setMenu(null)} />
+      <ActionSheet visible={menu === 'stop' || menu === 'season'} title={`Stop keeping ${title}${menu === 'season' ? ` ${name}` : episode === undefined ? '' : ` S${season} E${episode}`}?`} options={stop} onClose={() => setMenu(null)} />
     </>
   );
 }

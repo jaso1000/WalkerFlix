@@ -130,7 +130,7 @@ export default function SortScreen() {
   if (!usesServer()) return <SettingsPage title="Sort titles into profiles"><Hint>This works on your WalkerFlix server. Connect to it in Settings first.</Hint></SettingsPage>;
   return (
     <SettingsPage title="Sort titles into profiles" scroll={false}>
-      <Hint>{`Tap who each title belongs to, as many as you like. If ${activeProfile.name} isn’t one of them, it leaves ${activeProfile.name}. Nothing moves until you press Apply.`}</Hint>
+      <Hint>{`Tap who each title belongs to. Nothing moves until you press Apply.`}</Hint>
       <View style={styles.bar}>
         <Text style={styles.count}>{`${picked.length} of ${titles.length} picked`}</Text>
         <ActionButton label={waiting.length ? `Apply ${waiting.length}` : 'Apply'} icon="checkmark" primary busy={busy} disabled={!waiting.length} onPress={confirm} />

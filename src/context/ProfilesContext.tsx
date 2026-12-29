@@ -15,6 +15,7 @@ import {
   setProfiles as persistProfiles,
   onlyList,
 } from '../lib/profiles';
+import { tellOwn } from '../lib/playbackPrefs';
 import { setPrefsProfile } from '../lib/subtitlePrefs';
 import { inList, isHidden, isLetThrough, loadWatchState, refreshWatchState } from '../lib/watchState';
 
@@ -56,6 +57,7 @@ export function ProfilesProvider({ children }: { children: React.ReactNode }) {
       try {
         const [loadedProfiles, loadedActiveId] = await Promise.all([getProfiles(), getActiveProfileId()]);
         setProfilesState(loadedProfiles);
+        void tellOwn();
         setActiveProfileIdState(loadedProfiles.some((p) => p.id === loadedActiveId) ? loadedActiveId : loadedProfiles[0].id);
       } catch (e) {
         console.error('Failed to load profiles', e);

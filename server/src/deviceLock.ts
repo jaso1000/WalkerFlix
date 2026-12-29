@@ -39,6 +39,8 @@ export function lockedMay(method: string, url: string, lock: string): boolean {
       return get && who !== undefined;
     case 'segments':
       return get;
+    case 'device':
+      return method === 'PUT' && who === 'own' && what === undefined;
     case 'where':
       return get && who === undefined;
     default:

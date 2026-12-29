@@ -3,8 +3,10 @@ import express from 'express';
 import helmet from 'helmet';
 import path from 'path';
 import { requireAuth, seedAdminFromEnvIfAbsent } from './auth';
+import { adminRouter } from './adminRoutes';
 import { authRouter } from './authRoutes';
 import { configRouter } from './configRoutes';
+import { noteOwn, requirePlay } from './devices';
 import { playRouter } from './playRoutes';
 import { castRouter, streamRouter } from './streamRoutes';
 import { segmentsRouter } from './segmentsRoutes';
@@ -87,12 +89,14 @@ async function main() {
   // requireImageAuth), which requireAuth would reject first.
   // And casting: a Chromecast can't sign in, so its address is the key (see castStore.ts).
   app.use('/api/cast', castRouter);
+  app.put('/api/device/own', requireAuth, noteOwn);
   app.use('/api', requireAuth, configRouter);
   app.use('/api/proxy', requireAuth, proxyRouter);
-  app.use('/api/play', requireAuth, playRouter);
-  app.use('/api/stream', requireAuth, streamRouter);
+  app.use('/api/play', requireAuth, requirePlay, playRouter);
+  app.use('/api/stream', requireAuth, requirePlay, streamRouter);
   app.use('/api/watch', requireAuth, watchRouter);
   app.use('/api/keep', requireAuth, keepRouter);
+  app.use('/api/admin', requireAuth, adminRouter);
   app.use('/api/stats', requireAuth, statsRouter);
   app.use('/api/lists', requireAuth, listRouter);
   app.use('/api/notices', requireAuth, noticeRouter);

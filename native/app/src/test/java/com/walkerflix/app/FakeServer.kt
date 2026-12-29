@@ -115,6 +115,25 @@ class FakeServer {
     val stats = ConcurrentLinkedQueue<String>()
     @Volatile var nowAsked = 0
     val nowReports: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    /** Settings > Admin. */
+    val deviceCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile var signedOut = false
+    /** What the admin has set for this device. */
+    @Volatile var noDts: Boolean? = null
+    @Volatile var adminLimits: String? = null
+    val owns = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile var stop: String? = null
+    @Volatile var lock: String? = null
+    private fun devices(): String {
+        val now = System.currentTimeMillis()
+        fun d(id: String, name: String, model: String, kind: String, seen: Long, more: String) = """{"id":"$id","name":"$name","model":"$model","kind":"$kind","seen":$seen,"account":"sam","profile":"Sam","away":false,"profiles":[{"id":"default","name":"Sam"},{"id":"p2","name":"Robin"}]$more}"""
+        return "[" + listOfNotNull(
+            if (signedOut) null else d("d1", "Lounge TV", "TV app - Sony BRAVIA 4K", "tv", now - 20_000, ""","version":"0.3.81","limits":{"maxMbps":25},"limitText":"25 Mbps","prefer":true,"own":{"known":true,"noDts":false,"now":{"maxHeight":720,"maxMbps":10,"cellHeight":-1,"cellMbps":5},"profiles":[{"id":"p2","name":"Robin","text":"720p and 10 Mbps, 5 Mbps on mobile data","only":true},{"id":"default","name":"Sam","text":"1080p","only":false}]},"noDts":true,"watching":"Harbour Lights S1 E2""""),
+            d("d2", "Phone app - Pixel 8", "Phone app - Pixel 8", "phone", now, ""","version":"0.3.81","here":true"""),
+            d("d3", "Safari on iPad", "Safari on iPad", "tablet", now - 3 * 3_600_000, ""","lock":{"id":"p2","name":"Robin"}"""),
+            d("d4", "Firefox on Linux", "Firefox on Linux", "computer", now - 20 * 86_400_000L, ""),
+        ).joinToString(",") + "]"
+    }
     private fun watchingNow(details: Boolean): String {
         val at = System.currentTimeMillis() - 1_600_000
         val rows = listOf("File" to "Northern.Lights.S02E02.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-GROUP.mkv", "Size" to "14.2 GB", "Video" to "HEVC 3840×2160 HDR10", "Bit rate" to "24.6 Mbit/s", "Delivery" to "Original file (direct play)",
@@ -175,6 +194,11 @@ class FakeServer {
     private fun answer(r: RecordedRequest): MockResponse {
         val path = r.requestUrl!!.encodedPath
         val body = r.body.readUtf8()
+        // Locked to another profile: like the real one, that's all it answers for.
+        lock?.let { l ->
+            if (path == "/api/profiles") return MockResponse().setHeader("Content-Type", "application/json").setBody("[{\"id\":\"$l\",\"name\":\"Robin\",\"color\":1}]")
+            if (path.startsWith("/api/watch/") && path.split('/')[3] != l) return MockResponse().setResponseCode(403).setHeader("X-WalkerFlix-Locked", "1").setBody("{\"error\":\"This device is locked to one profile.\"}")
+        }
         fun ok(s: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(s)
         if (path.startsWith("/api/proxy/")) {
             if (path.endsWith("/tmdb")) {
@@ -236,7 +260,10 @@ class FakeServer {
             path.startsWith("/api/watch/") && r.method == "GET" && hidden != null -> ok(watch.dropLast(1) + ""","hidden":["$hidden"]}""")
             path.startsWith("/api/watch/") && r.method == "GET" -> ok(left(watch.replace("\"progress\":{", "\"progress\":{$alsoSeen")))
             path.startsWith("/api/franchises/") -> ok(rated(franchises))
-            path == "/api/auth/session" -> ok("""{"state":"authenticated","username":"sam","role":"admin"}""")
+            path == "/api/auth/session" -> ok("""{"state":"authenticated","username":"sam","role":"${if (lock != null) "user" else "admin"}"${lock?.let { ",\"lock\":{\"id\":\"$it\",\"name\":\"Robin\"}" }.orEmpty()}}""")
+            path == "/api/device/own" -> { owns += body; ok("{\"ok\":true}") }
+            path == "/api/admin" -> ok("""{"watching":[{"key":"k","who":"Sam","title":"Harbour Lights","type":"tv","season":1,"episode":2,"device":"Lounge TV","state":"playing","percent":42}],"kept":{"free":89000000000,"size":1900000000000,"titles":12,"saving":2,"stuck":1},"accounts":2,"devices":${devices()}}""")
+            path.startsWith("/api/admin/devices/") -> { deviceCalls += "${r.method} ${path.substringAfterLast('/')} $body"; if (r.method == "DELETE") signedOut = true; ok(devices()) }
             path == "/api/auth/here" -> if (impostor) ok("""{"proof":"${"0".repeat(64)}"}""") else ok("""{"proof":"${proofOf("t", r.requestUrl!!.queryParameter("n")!!, r.getHeader("Host")!!)}"}""")
             path == "/api/auth/device/start" -> ok("""{"code":"ABCD-EFGH","secret":"s1","expiresIn":600}""")
             path == "/api/auth/device/collect" -> ok(if (approved) """{"state":"ready","username":"sam","sessionId":"t"}""" else """{"state":"waiting"}""")
@@ -249,7 +276,7 @@ class FakeServer {
             path == "/api/stats/access" -> ok("""{"profiles":["default"]}""")
             path == "/api/stats/viewers" -> { if (r.method == "PUT") viewerOn = !viewerOn; ok("""[{"key":"u1|ab","name":"A&B","on":false},{"key":"u1|mor","name":"Morgan","on":$viewerOn}]""") }
             path == "/api/stats/now" -> { nowAsked++; ok("""{"now":[${watchingNow(true)}]}""") }
-            path.startsWith("/api/watch/") && path.endsWith("/now") -> { nowReports += body; ok("""{"again":3000}""") }
+            path.startsWith("/api/watch/") && path.endsWith("/now") -> { nowReports += body; ok(stop?.let { """{"stop":"$it"}""" } ?: """{"again":3000}""") }
             path == "/api/stats" -> {
                 stats += r.requestUrl!!.query.orEmpty(); device = r.getHeader("X-WalkerFlix-Device")
                 val now = System.currentTimeMillis()
@@ -271,7 +298,9 @@ class FakeServer {
                 val key = path.removePrefix("/api/keep").trim('/')
                 if (r.method != "GET") { keeps.add("${r.method} ${r.path!!.removePrefix("/api/keep/")} $body"); if (r.method == "PUT") kept = true; if (r.method == "DELETE") kept = false }
                 val t = """{"key":"${key.ifEmpty { "tv:200" }}","type":"${key.substringBefore(':').ifEmpty { "tv" }}","tmdbId":200,"title":"Harbour Lights","quality":1080,"seasons":[1],"episodes":["1:2"],"ready":2,"waiting":3,"soon":1,"size":5400000000,"items":[{"key":"a","season":1,"episode":1,"state":"ready"},{"key":"b","season":1,"episode":2,"state":"${if (badChoice) "waiting" else "ready"}"${if (badChoice) ",\"stopped\":true,\"reason\":\"Missing pieces\"" else ""}${chosen?.let { ",\"release\":\"$it\"" }.orEmpty()}},{"key":"c","season":1,"episode":3,"state":"waiting","now":{"step":"copying","percent":42}}]}"""
-                if (key.isEmpty()) ok("""{"ready":{"movie":true,"tv":true},"free":89000000000,"size":1900000000000,"reserve":20000000000,"titles":[$t]}""")
+                if (key.isEmpty()) ok("""{"ready":{"movie":true,"tv":true},"free":89000000000,"size":1900000000000,"reserve":20000000000,"titles":[$KEPT_SHOW,
+                    {"key":"movie:3","type":"movie","tmdbId":3,"title":"Another Film","year":2023,"poster":"/p3.png","quality":2160,"ready":1,"size":18200000000,"items":[{"key":"movie:3","state":"ready","size":18200000000}]},
+                    {"key":"movie:4","type":"movie","tmdbId":4,"title":"Some Film with a Rather Long Name That Goes On","year":2024,"poster":"/p4.png","quality":1080,"waiting":1,"items":[{"key":"movie:4","state":"waiting","now":{"step":"copying","percent":64}}]}]}""")
                 else ok("""{"canChange":true,"driveReady":true,"title":${if (kept) t else "null"}}""")
             }
             path.startsWith("/api/auth/users") -> {
@@ -312,7 +341,7 @@ class FakeServer {
     }
 
     fun start() {
-        web.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = runCatching { answer(request) }.getOrElse { MockResponse().setResponseCode(500).setBody("""{"error":"fake server: $it"}""") } }
+        web.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = runCatching { answer(request) }.getOrElse { MockResponse().setResponseCode(500).setBody("""{"error":"fake server: $it"}""") }.apply { adminLimits?.let { setHeader("X-WalkerFlix-Limits", it); setHeader("X-WalkerFlix-No-DTS", when (noDts) { true -> "1"; false -> "0"; null -> "-" }) } } }
         web.start()
     }
 
@@ -334,3 +363,6 @@ class FakeServer {
         val NAMES = listOf("Harbour Lights", "The Long Weekend", "Night Shift", "Copper Creek", "Second Orbit", "Paper Planes", "The Understudy", "Saltwater", "North of Nowhere", "Glass House", "A Quiet Town")
     }
 }
+
+/** A show with one season all here and one on its way. */
+private const val KEPT_SHOW = """{"key":"tv:200","type":"tv","tmdbId":200,"title":"Harbour Lights","year":2024,"poster":"/p2.png","quality":1080,"seasons":[1,2],"ready":4,"waiting":2,"soon":1,"size":8600000000,"items":[{"key":"tv:200:1:1","season":1,"episode":1,"name":"Episode name 1","state":"ready","size":2100000000},{"key":"tv:200:1:2","season":1,"episode":2,"name":"Episode name 2","state":"ready","size":2100000000},{"key":"tv:200:1:3","season":1,"episode":3,"name":"Episode name 3","state":"ready","size":2100000000},{"key":"tv:200:2:1","season":2,"episode":1,"name":"The Return","state":"ready","size":2300000000},{"key":"tv:200:2:2","season":2,"episode":2,"name":"Fog","state":"waiting","now":{"step":"copying","percent":42}},{"key":"tv:200:2:3","season":2,"episode":3,"name":"Low Tide","state":"waiting","reason":"Missing pieces","stopped":true},{"key":"tv:200:2:4","season":2,"episode":4,"name":"Beacon","state":"soon"}]}"""

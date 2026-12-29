@@ -4,11 +4,14 @@ import { ActionSheet } from '../../src/components/ActionSheet';
 import { CardBlock, GroupLabel, Hint, ListRow, SettingsPage } from '../../src/components/SettingsKit';
 import { describeCaps, getDeviceCaps } from '../../src/lib/deviceCaps';
 import { mobileBy } from '../../src/lib/mobileData';
-import { forMobile, HEIGHT_OPTIONS, MBPS_OPTIONS, usePlaybackPrefs } from '../../src/lib/playbackPrefs';
+import { forMobile, HEIGHT_OPTIONS, MBPS_OPTIONS, useAdminSet, usePlaybackPrefs } from '../../src/lib/playbackPrefs';
 import { AUDIO_LANGS, getTrackPrefs, language, NEXT_AFTER, PREF_LABEL, saveTrackPrefs, STILL_AFTER, SUB_OPTIONS, TrackPrefs, usePlayerPrefs } from '../../src/lib/subtitlePrefs';
 
 export default function PlaybackSettingsScreen() {
   const { prefs, setPrefs, cell, setCell, here, setHere } = usePlaybackPrefs();
+  // The admin's choice shows here in place of this device's own, so both see the same.
+  const admin = useAdminSet();
+  const byAdmin = 'Set by the admin';
   const [sheet, setSheet] = useState<'where' | 'cellHeight' | 'cellMbps' | 'height' | 'mbps' | 'audio' | 'subLang' | 'nextAfter' | 'stillAfter' | keyof typeof SUB_OPTIONS | null>(null);
   const [subs, updateSubs] = usePlayerPrefs();
   const [track, setTrack] = useState<TrackPrefs>({});
@@ -32,45 +35,35 @@ export default function PlaybackSettingsScreen() {
 
   return (
     <SettingsPage title="Playback & Quality">
-      <Hint>{`This device: ${describeCaps(caps)}. Play picks the best release that suits it.`}</Hint>
-      <Hint>Everything here belongs to your profile and follows it onto every device, unless you set the quality limits for this device only.</Hint>
+      <Hint>{`This device: ${describeCaps(caps)}`}</Hint>
 
       <GroupLabel>QUALITY</GroupLabel>
       <CardBlock>
-        <ListRow label="Highest resolution" value={heightLabel} onPress={() => setSheet('height')} />
-        <ListRow label="Bitrate limit" value={mbpsLabel} onPress={() => setSheet('mbps')} />
+        <ListRow label="Highest resolution" detail={admin.height && byAdmin} value={admin.height ?? heightLabel} chevron={!admin.height} onPress={() => (admin.height ? undefined : setSheet('height'))} />
+        <ListRow label="Bitrate limit" detail={admin.mbps && byAdmin} value={admin.mbps ?? mbpsLabel} chevron={!admin.mbps} onPress={() => (admin.mbps ? undefined : setSheet('mbps'))} />
         <ListRow label="Use these limits on" value={here ? 'This device only' : 'All your devices'} onPress={() => setSheet('where')} />
       </CardBlock>
-      <Hint>Play picks the best release within these limits. Set a bitrate limit if video buffers. Choose release still lists everything.</Hint>
+      <Hint>Set a bitrate limit if video buffers.</Hint>
 
       <GroupLabel>ON MOBILE DATA</GroupLabel>
       <CardBlock>
-        <ListRow label="Resolution on mobile data" value={forMobile(HEIGHT_OPTIONS).find((o) => o.value === cell.height)?.label} onPress={() => setSheet('cellHeight')} />
-        <ListRow label="Bitrate on mobile data" value={forMobile(MBPS_OPTIONS).find((o) => o.value === cell.mbps)?.label.replace(/ \(.*\)$/, '')} onPress={() => setSheet('cellMbps')} />
+        <ListRow label="Resolution on mobile data" detail={admin.onMobile.height ? byAdmin : undefined} chevron={!admin.onMobile.height} value={admin.onMobile.height ? admin.height : forMobile(HEIGHT_OPTIONS).find((o) => o.value === cell.height)?.label} onPress={() => (admin.onMobile.height ? undefined : setSheet('cellHeight'))} />
+        <ListRow label="Bitrate on mobile data" detail={admin.onMobile.mbps ? byAdmin : undefined} chevron={!admin.onMobile.mbps} value={admin.onMobile.mbps ? admin.mbps : forMobile(MBPS_OPTIONS).find((o) => o.value === cell.mbps)?.label.replace(/ \(.*\)$/, '')} onPress={() => (admin.onMobile.mbps ? undefined : setSheet('cellMbps'))} />
       </CardBlock>
-      <Hint>
-        {
-          {
-            network: 'Used instead of the limits above whenever this device is on mobile data. Checked each time you press Play.',
-            away: 'This browser can’t tell mobile data from Wi-Fi, so here these are used whenever you’re away from your home network. Checked each time you press Play.',
-            never: 'Used instead of the limits above on phones and tablets when they’re on mobile data. Checked each time you press Play.',
-          }[mobileBy()]
-        }
-      </Hint>
+      {mobileBy() === 'network' ? null : <Hint>{mobileBy() === 'away' ? 'Used whenever you’re away from home. This browser can’t tell mobile data from Wi-Fi.' : 'For your phones and tablets.'}</Hint>}
 
       <GroupLabel>AUDIO</GroupLabel>
       <CardBlock>
         <ListRow label="Audio language" value={subs.needAudio === 'any' ? 'Any' : language(subs.needAudio)} onPress={() => setSheet('audio')} />
       </CardBlock>
-      <Hint>{subs.needAudio === 'any' ? 'Play doesn’t check which languages a release has.' : `Play skips releases without ${language(subs.needAudio)} audio. If none has it, the best one plays anyway.`}</Hint>
+      <Hint>{subs.needAudio === 'any' ? 'Plays whatever language is found.' : `Play skips releases without ${language(subs.needAudio)} audio if it can.`}</Hint>
 
       <GroupLabel>NEXT EPISODE</GroupLabel>
       <CardBlock>
-        <ListRow label="Auto-play next episode" detail="Starts the next one during the end credits" toggle={subs.autoPlay} onPress={() => updateSubs({ autoPlay: !subs.autoPlay })} />
+        <ListRow label="Auto-play next episode" detail="During the end credits" toggle={subs.autoPlay} onPress={() => updateSubs({ autoPlay: !subs.autoPlay })} />
         {subs.autoPlay ? <ListRow label="Countdown" value={NEXT_AFTER.find((o) => o.value === subs.nextAfter)?.label} onPress={() => setSheet('nextAfter')} /> : null}
         {subs.autoPlay ? <ListRow label="Ask if you’re still watching" value={STILL_AFTER.find((o) => o.value === subs.stillAfter)?.label} onPress={() => setSheet('stillAfter')} /> : null}
       </CardBlock>
-      <Hint>{subs.autoPlay ? 'Touching the screen, mouse or keyboard starts the count again.' : 'Up next still shows during the credits, and waits for you.'}</Hint>
 
       <GroupLabel>SUBTITLES</GroupLabel>
       <CardBlock>
@@ -83,9 +76,9 @@ export default function PlaybackSettingsScreen() {
 
       <GroupLabel>TV</GroupLabel>
       <CardBlock>
-        <ListRow label="Match frame rate" detail="Switches the TV to the video’s frame rate for smoother motion" toggle={subs.fitFps} onPress={() => updateSubs({ fitFps: !subs.fitFps })} />
+        <ListRow label="Match frame rate" detail="Smoother motion" toggle={subs.fitFps} onPress={() => updateSubs({ fitFps: !subs.fitFps })} />
       </CardBlock>
-      <Hint>For the Android TV app. Most TVs go black for a few seconds when a video starts and when you leave it.</Hint>
+      <Hint>For the Android TV app. The TV may go black for a moment.</Hint>
 
       <ActionSheet
         visible={sheet === 'audio'}

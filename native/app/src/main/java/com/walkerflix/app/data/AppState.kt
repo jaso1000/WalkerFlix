@@ -49,15 +49,17 @@ class AppState(ctx: Context) {
     val signedOut = MutableStateFlow(0)
     /** A page asked for from outside the app (Android TV search, voice), opened once someone's watching. */
     val external = MutableStateFlow<com.walkerflix.app.ui.Screen?>(null)
-    val api = Api(session) { signedOut.value++ }
+    /** Goes up when the admin has locked this device to a profile while it was open as another. */
+    val lockedOut = MutableStateFlow(0)
     val prefs = DevicePrefs(ctx)
+    val api = Api(session, onLocked = { path -> _profile.value?.id?.let { if (it != lockedTo || "/$it" in path) lockedOut.value++ } }, onRules = prefs::setAdmin) { signedOut.value++ }
     /** The active profile's quality, subtitle, language and auto-play settings. */
     val player = ProfilePrefs(ctx, api, session, prefs) { routes.mobileData }
     val disk = DiskCache(ctx)
     val kids = KidsFilter(disk) { prefs.region.value }
     private val device = DeviceCaps.read(ctx)
     /** What Play may pick for this device. */
-    val caps get() = if (prefs.noDts.value) device.copy(audio = device.audio.copy(dts = false)) else device
+    val caps get() = if (prefs.noDts) device.copy(audio = device.audio.copy(dts = false)) else device
     private val _profiles = MutableStateFlow<List<Profile>>(emptyList())
     val profiles: StateFlow<List<Profile>> = _profiles
     private val _profile = MutableStateFlow<Profile?>(null)
@@ -73,6 +75,22 @@ class AppState(ctx: Context) {
     /** Started with no way to reach the server: only what's on this phone works. */
     val offline = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var telling: kotlinx.coroutines.Job? = null
+    /** Tells the server what's set on this device, so the admin can see it (Settings > Admin). Only for show, so it's fine if it fails: it's sent at every start. */
+    private fun tellOwn() {
+        telling?.cancel()
+        telling = scope.launch(Dispatchers.Default) {
+            kotlinx.coroutines.delay(700)
+            if (!session.signedIn || offline.value) return@launch
+            runCatching {
+                api.raw("PUT", "/api/device/own", buildJsonObject {
+                    put("noDts", prefs.ownNoDts.value)
+                    put("limits", JsonObject(_profiles.value.mapNotNull { p -> player.hereFor(p.id)?.let { p.id to json.encodeToJsonElement(it) } }.toMap()))
+                })
+            }
+        }
+    }
+    init { prefs.onOwn = ::tellOwn }
     init { routes.onNetwork = { scope.launch { if (session.signedIn && (offline.value || watch.hasUnsent || downloads.waiting)) runCatching { reconnect() } } } }
     val library = Library(tmdb, disk) { prefs.region.value }
     val home = Home(tmdb, kids, prefs)
@@ -143,6 +161,17 @@ class AppState(ctx: Context) {
         tmdb.clear()
     }
 
+    /** The one profile this device gets, as last heard. */
+    @Volatile private var lockedTo: String? = null
+    /** Starts again as the profile it was locked to. */
+    suspend fun relock() {
+        lockedTo = runCatching { server.me().lock?.id }.getOrNull() ?: return
+        _profile.value = null
+        session.activeProfile = lockedTo
+        home.clear()
+        tmdb.clear()
+    }
+
     suspend fun loadProfiles(): List<Profile> {
         // With downloads to watch, not reaching the server isn't the end of it.
         val saved = if (downloads.anyReady) disk.read<List<Profile>>("profiles-$account") else null
@@ -182,6 +211,7 @@ class AppState(ctx: Context) {
             }
         }
         downloads.resume()
+        tellOwn()
     }
 
     /** Back in touch with the server? Then everything watched meanwhile is sent, and the app is itself again. */

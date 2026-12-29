@@ -294,10 +294,10 @@ export default function StatsScreen() {
                 {(older ? older.more : s.more) ? <ActionButton label="Show more" icon="chevron-down" busy={busy} onPress={() => void loadOlder()} /> : null}
               </>
             ) : (
-              <Hint>{search ? `Nothing watched matches “${search}”${who || date !== null || days ? ' with these filters' : ''}.` : `Nothing watched ${days || date !== null ? 'in this time' : 'yet'}. A viewing shows up here after a minute.`}</Hint>
+              <Hint>{search ? `Nothing watched matches “${search}”${who || date !== null || days ? ' with these filters' : ''}.` : `Nothing watched ${days || date !== null ? 'in this time' : 'yet'}.`}</Hint>
             )}
             <Hint color={colors.textMuted}>
-              {`All history is kept on your server: ${s.storage.viewings.toLocaleString()} ${s.storage.viewings === 1 ? 'viewing' : 'viewings'} using ${size(s.storage.bytes)}. Watching in Plex or Jellyfin isn’t counted.`}
+              {`History: ${s.storage.viewings.toLocaleString()} ${s.storage.viewings === 1 ? 'viewing' : 'viewings'} using ${size(s.storage.bytes)}. Plex and Jellyfin aren’t counted.`}
             </Hint>
           </Swipe>
         )}

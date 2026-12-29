@@ -13,6 +13,7 @@ import { ActionSheet, ActionSheetOption } from '../../../src/components/ActionSh
 import { DownloadButton } from '../../../src/components/DownloadButton';
 import { HoldCard } from '../../../src/components/HoldCard';
 import { KeepMenu } from '../../../src/components/KeepMenu';
+import { ServerNote } from '../../../src/components/ServerNote';
 import { PageButton } from '../../../src/components/PageButton';
 import { extractCrewCredits, tmdbApi, TmdbEpisode, tmdbImageUrl, TmdbTvDetail } from '../../../src/api/tmdb';
 import { CastCrewSection } from '../../../src/components/CastCrewSection';
@@ -22,7 +23,7 @@ import { alert } from '../../../src/lib/alert';
 import { contentRating } from '../../../src/lib/cinema';
 import { formatDate } from '../../../src/lib/format';
 import { enterFullscreen } from '../../../src/lib/fullscreen';
-import { itemText, useKeep } from '../../../src/lib/keep';
+import { itemText, serverNote, useKeep } from '../../../src/lib/keep';
 import { PlayRequest, setPlayRequest } from '../../../src/lib/playSession';
 import { getDefaultRegion } from '../../../src/lib/preferences';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
@@ -184,6 +185,11 @@ export default function EpisodeScreen() {
         {begun?.duration ? (
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${Math.min(100, (begun.position / begun.duration) * 100)}%` }]} />
+          </View>
+        ) : null}
+        {kept && !activeProfile.kids ? (
+          <View style={{ marginTop: 14 }}>
+            <ServerNote note={serverNote(keep.info?.title, kept)} onPress={canKeep ? openKeep : undefined} />
           </View>
         ) : null}
         {aired ? (

@@ -138,7 +138,7 @@ fun DownloadsScreen(app: AppState, nav: Nav) {
                     if (!looking) { looking = true; scope.launch { runCatching { app.reconnect() }; looking = false } }
                 }
             }
-            if (mine.isEmpty()) Hint("Nothing here yet. Open a movie or a season and choose Download, and you can watch it on this phone without internet.")
+            if (mine.isEmpty()) Hint("Nothing here yet. Choose Download on a movie or season to watch it offline.")
             else Hint(listOfNotNull("${gigabytes(all.sumOf { if (it.state == Dl.READY) it.size else it.done }.toDouble())} used", "${gigabytes(app.downloads.free.toDouble())} free", if (mine.any { it.active }) hold else null).joinToString(" · "))
             mine.groupBy { it.type to it.tmdbId }.values.sortedByDescending { l -> l.maxOf { it.addedAt } }.forEach { l ->
                 if (l[0].type == "tv") GroupLabel(l[0].title.uppercase())
@@ -149,7 +149,7 @@ fun DownloadsScreen(app: AppState, nav: Nav) {
             }
             GroupLabel("OPTIONS")
             CardBlock {
-                ListRow("Only on Wi-Fi", "Downloads wait instead of using mobile data", icon = Ion.wifi, tint = C.brand, toggle = wifi, divider = false) { app.downloads.setWifiOnly(!wifi) }
+                ListRow("Only on Wi-Fi", "Don’t use mobile data", icon = Ion.wifi, tint = C.brand, toggle = wifi, divider = false) { app.downloads.setWifiOnly(!wifi) }
                 if (seen.isNotEmpty()) ListRow("Delete watched", "${seen.size} watched, ${gigabytes(seen.sumOf { it.size }.toDouble())}", icon = Ion.trashOutline, tint = C.danger) { clearing = "Delete what you’ve watched?" to seen }
                 if (strays.isNotEmpty()) ListRow("Downloads from another sign-in", "${gigabytes(strays.sumOf { maxOf(it.size, it.done) }.toDouble())} that nobody here can see", icon = Ion.trashOutline, tint = C.danger) { clearing = "Delete another sign-in’s downloads?" to strays }
             }

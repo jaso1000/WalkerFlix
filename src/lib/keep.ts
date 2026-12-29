@@ -28,6 +28,7 @@ export interface KeptTitle {
   type: 'movie' | 'tv';
   tmdbId: number;
   title: string;
+  year?: number;
   poster?: string;
   quality: 720 | 1080 | 2160;
   seasons: number[];
@@ -72,15 +73,44 @@ export function itemText(i: KeptItem): string {
 /** How one title is getting on. */
 export function keepText(t: KeptTitle): string {
   const going = t.items.find((i) => i.now);
-  if (going?.now) {
-    const what = going.season !== undefined ? `S${going.season} E${going.episode}` : 'it';
-    return going.now.step === 'copying' ? `Saving ${what} · ${going.now.percent}%` : `Finding ${what}…`;
-  }
   const stuck = t.items.find((i) => i.reason);
-  if (t.type === 'movie') return t.ready || t.soon || stuck ? itemText(t.items[0]) : 'Waiting its turn';
+  if (t.type === 'movie') return going || t.ready || t.soon || stuck ? itemText(t.items[0]) : 'Waiting its turn';
   const parts = [`${t.ready} of ${t.ready + t.waiting} saved`, t.size ? formatBytes(t.size) : '', t.soon ? `${t.soon} still to come` : ''].filter(Boolean).join(' · ');
+  if (going?.now) return `${parts}\n${going.now.step === 'copying' ? `Saving S${going.season} E${going.episode} · ${going.now.percent}%` : `Finding S${going.season} E${going.episode}…`}`;
   return stuck ? `${parts}\nS${stuck.season} E${stuck.episode}: ${stuck.reason}` : parts;
 }
+
+const several = (n: number) => (n === 1 ? '1 episode' : `${n} episodes`);
+export const keptSeasonName = (s: number) => (s === 0 ? 'Specials' : `Season ${s}`);
+/** The same words as the apps (native/.../ui/Keep.kt): what a title's page says about it, or one episode's. */
+export function serverNote(t: KeptTitle | null | undefined, one?: KeptItem): { title: string; detail?: string; done: boolean; percent?: number } | null {
+  if (!t) return null;
+  const i = one ?? (t.type === 'movie' ? t.items[0] : undefined);
+  if (i || t.type === 'movie') {
+    if (i?.now) return i.now.step === 'copying' ? { title: `Saving to the server · ${i.now.percent}%`, done: false, percent: i.now.percent } : { title: 'Finding it for the server…', done: false };
+    if (i?.state === 'ready') return { title: 'Saved on the server', detail: [formatBytes(i.size ?? 0), i.reason].filter(Boolean).join('\n'), done: true };
+    if (i?.state === 'soon') return { title: 'Saves to the server when it comes out', done: false };
+    return { title: 'Waiting to be saved on the server', detail: i?.reason ? itemText(i) : undefined, done: false };
+  }
+  const all = t.ready + t.waiting;
+  if (!all) return { title: 'New episodes will be saved on the server', done: false };
+  const seasons = [...new Set(t.items.filter((x) => x.state === 'ready' && x.season !== undefined).map((x) => x.season!))].sort((a, b) => (a || 9999) - (b || 9999));
+  const real = seasons.filter((s) => s > 0);
+  const which = [real.length ? `${real.length === 1 ? 'Season' : 'Seasons'} ${real.join(', ')}` : '', seasons.includes(0) ? 'Specials' : ''].filter(Boolean).join(' and ');
+  const going = t.items.find((x) => x.now);
+  const now = going?.now ? `${going.now.step === 'copying' ? 'Saving' : 'Finding'} S${going.season} E${going.episode}${going.now.step === 'copying' ? ` · ${going.now.percent}%` : '…'}` : '';
+  return {
+    title: t.waiting ? `${t.ready} of ${several(all)} saved on the server` : `${several(t.ready)} saved on the server`,
+    detail: [which, t.size ? formatBytes(t.size) : '', now, t.soon ? `${t.soon} still to come` : ''].filter(Boolean).join(' · ') || undefined,
+    done: !t.waiting,
+    percent: t.waiting ? (t.ready / all) * 100 : undefined,
+  };
+}
+/** Everything that's out of a season is here. */
+export const seasonSaved = (t: KeptTitle | null | undefined, season: number) => {
+  const mine = t?.items.filter((i) => i.season === season && i.state !== 'soon') ?? [];
+  return mine.length > 0 && mine.every((i) => i.state === 'ready');
+};
 
 export const saveKeep = (key: string, body: { title: string; year?: number; poster?: string; quality: number; seasons?: number[]; all?: boolean; from?: string }) => apiFetch<KeptTitle>(`/api/keep/${key}`, { method: 'PUT', body });
 /** Which part of a title: none for a film, a season of a show, or one episode. */

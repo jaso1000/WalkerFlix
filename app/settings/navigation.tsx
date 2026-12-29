@@ -54,7 +54,7 @@ export default function NavigationSettingsScreen() {
 
   return (
     <SettingsPage title="Section Order">
-      <Hint>{`Choose a section to move it, rename it, or open it first. The first ${primaryCount(order)} show in the phone’s nav bar.`}</Hint>
+      <Hint>{`The first ${primaryCount(order)} show in the phone’s nav bar.`}</Hint>
       <CardBlock>
         {order.map((id, i) => (
           <ListRow key={id} label={names[id]} detail={startup === id ? 'Opens when the app starts' : undefined} icon={SECTION_META[id].icon} tint={SECTION_META[id].tint} onPress={() => open(id, i)} />

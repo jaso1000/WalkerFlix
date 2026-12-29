@@ -183,6 +183,40 @@ export interface SessionRecord {
   expiresAt: string;
   /** This device only gets this profile (deviceLock.ts). */
   lock?: string;
+  about?: DeviceAbout;
+  rules?: DeviceRules;
+  own?: DeviceOwn;
+}
+/** What's been set on the device itself, as it told us. */
+export interface DeviceOwn {
+  noDts?: boolean;
+  /** Quality limits for this device only, by profile. 0 = no limit; missing = as the profile has everywhere. */
+  limits: Record<string, Partial<Record<'maxHeight' | 'maxMbps' | 'cellHeight' | 'cellMbps', number>>>;
+}
+
+/** What a signed-in device has said about itself (devices.ts). */
+export interface DeviceAbout {
+  /** "TV app - Sony BRAVIA 4K", "Chrome on Windows" */
+  name: string;
+  /** Of the app; a browser always has the server's. */
+  version?: string;
+  seen: number;
+  away: boolean;
+  /** The profile it last watched as. */
+  profile?: string;
+}
+/** What the admin set for one device (Settings > Admin). It goes when the device is signed out. */
+export interface DeviceRules {
+  name?: string;
+  limits?: Limits;
+  /** Used instead when it isn't on the home network. Anything missing is the same as at home. */
+  awayLimits?: Limits;
+  /** The limits only say what to look for first: something bigger still plays when that's all there is. */
+  prefer?: boolean;
+  /** Always or never avoid DTS. Missing = up to the device. */
+  noDts?: boolean;
+  /** Nothing plays on it. */
+  blocked?: boolean;
 }
 
 // One registered browser for web push notifications - a user can have more

@@ -23,6 +23,8 @@ val deviceModel: String = listOf(android.os.Build.MANUFACTURER, android.os.Build
 private val deviceHeader = "${if (com.walkerflix.app.BuildConfig.TV) "TV" else "Phone"} app - $deviceModel".filter { it in ' '..'~' }.take(60)
 
 class ApiError(message: String, val status: Int = 0) : Exception(message)
+/** Playing on this device was turned off (Settings > Admin). */
+class StoppedByAdmin(message: String) : Exception(message)
 
 /** The signed-in WalkerFlix server: its address and session token (Bearer). Stored on the device. */
 class Session(ctx: Context) {
@@ -57,7 +59,7 @@ object Http {
     }
 }
 
-class Api(private val session: Session, private val onSignedOut: () -> Unit = {}) {
+class Api(private val session: Session, private val onLocked: (path: String) -> Unit = {}, /** What the admin set for this device: avoiding DTS (null = up to the device), and limits as server/src/limits.ts says them. */ private val onRules: (noDts: Boolean?, limits: String) -> Unit = { _, _ -> }, private val onSignedOut: () -> Unit = {}) {
     val base get() = session.server
     val authHeader get() = "Bearer ${session.token}"
     private val JSON_TYPE = "application/json".toMediaType()
@@ -66,15 +68,18 @@ class Api(private val session: Session, private val onSignedOut: () -> Unit = {}
         withContext(Dispatchers.IO) {
             val b = Request.Builder().url(server + path)
             if (!auth) b.tag(Routes.Direct::class.java, Routes.Direct)
-            if (auth) session.token?.let { b.header("Authorization", "Bearer $it").header("X-WalkerFlix-Device", deviceHeader) }
+            if (auth) session.token?.let { b.header("Authorization", "Bearer $it").header("X-WalkerFlix-Device", deviceHeader).header("X-WalkerFlix-Version", com.walkerflix.app.BuildConfig.VERSION_NAME) }
             val rb = body?.let { json.encodeToString(JsonElement.serializer(), it).toRequestBody(JSON_TYPE) }
             b.method(method, rb ?: if (method == "GET" || method == "DELETE") null else "{}".toRequestBody(JSON_TYPE))
             (if (quick) Http.client.newBuilder().callTimeout(6, TimeUnit.SECONDS).build() else Http.client).newCall(b.build()).execute().use { res ->
                 val text = res.body?.string().orEmpty()
                 val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull()
+                // Not from an answer kept earlier: what it says may have changed since.
+                if (auth && res.networkResponse != null) res.header("X-WalkerFlix-Limits")?.let { onRules(when (res.header("X-WalkerFlix-No-DTS")) { "1" -> true; "0" -> false; else -> null }, it) }
                 if (!res.isSuccessful) {
                     val msg = (parsed as? JsonObject)?.get("error")?.jsonPrimitive?.content ?: "Server error ${res.code}"
                     // Only the server's own "your session is gone" carries this header; a wrong password doesn't.
+                    if (res.code == 403 && auth && res.header("X-WalkerFlix-Locked") != null) onLocked(path)
                     if (res.code == 401 && auth && res.header("WWW-Authenticate") != null) onSignedOut()
                     throw ApiError(msg, res.code)
                 }

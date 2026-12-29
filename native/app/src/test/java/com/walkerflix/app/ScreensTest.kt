@@ -316,8 +316,70 @@ class PhoneScreensTest : Screens() {
         play(); check("\"dts\":true" in server.starts.last()) { server.starts.last() }
         app.external.value = com.walkerflix.app.ui.Screen.Settings("playback"); settle(1500)
         if (BuildConfig.TV) { repeat(6) { if (runCatching { focusedOn("Avoid DTS") }.isFailure) key(Key.DirectionDown) }; focusedOn("Avoid DTS"); key(Key.DirectionCenter) } else { scrollTo("Avoid DTS"); tap("Avoid DTS") }
-        settle(); see("Dolby and TrueHD go straight"); shot("avoid-dts"); check(app.prefs.noDts.value); check(com.walkerflix.app.data.DevicePrefs(ApplicationProvider.getApplicationContext()).noDts.value)
+        settle(); see("Dolby and TrueHD sound"); shot("avoid-dts"); check(app.prefs.noDts); check(com.walkerflix.app.data.DevicePrefs(ApplicationProvider.getApplicationContext()).noDts)
         play(); check("\"dts\":false" in server.starts.last() && "\"trueHd\":true" in server.starts.last()) { server.starts.last() }
+        // Turned on by the admin instead: the same, and it can't be turned off here.
+        app.prefs.setNoDts(false); check(!app.prefs.noDts); server.adminLimits = "0,0,0,0"; server.noDts = true; play(); play(); check("\"dts\":false" in server.starts.last()) { server.starts.last() }
+        app.external.value = com.walkerflix.app.ui.Screen.Settings("playback"); settle(1500); scrollTo("Avoid DTS"); see("Set by the admin")
+        // The other way round: on here, and the admin says no. Then up to the device again.
+        app.prefs.setNoDts(true); server.noDts = false; play(); play(); check("\"dts\":true" in server.starts.last()) { server.starts.last() }
+        server.noDts = null; play(); play(); check("\"dts\":false" in server.starts.last()) { server.starts.last() }
+        check("\"noDts\":true" in server.owns.last()) { server.owns.toString() }
+    }
+
+    /** The admin's limits for this device are used instead of its own, which the server is told about. */
+    @Test fun adminLimits() {
+        onWifi(true); open(if (BuildConfig.TV) TV else "w360dp-h780dp-port-xhdpi")
+        val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        app.player.setHere(com.walkerflix.app.data.HereLimits(maxHeight = 720, maxMbps = 10, cellHeight = 720)); settle(2500)
+        check("\"default\":{\"maxHeight\":720,\"maxMbps\":10,\"cellHeight\":720}" in server.owns.last()) { server.owns.toString() }
+        check(app.player.limits.maxHeight == 720 && app.player.limits.maxMbps == 10)
+        fun now(limits: String) { server.adminLimits = limits; kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { app.api.raw("GET", "/api/profiles") }; settle(1500) }
+        now("1080,0,0,0"); app.player.limits.let { check(it.maxHeight == 1080 && it.maxMbps == 10 && it.cellHeight == 720) { "$it" } }
+        // Its own for mobile data still counts there, until the admin sets one for away from home.
+        onWifi(false); app.player.limits.let { check(it.maxHeight == 720 && it.maxMbps == 10) { "$it" } }
+        now("1080,0,1,0"); app.player.limits.let { check(it.maxHeight == 1080) { "$it" } }; onWifi(true); now("1080,0,0,0")
+        app.external.value = com.walkerflix.app.ui.Screen.Settings("playback"); settle(1500); see("Set by the admin"); see("1080p"); see("10 Mbps"); shot("admin-limits")
+        now("480,3,1,1"); app.player.limits.let { check(it.maxHeight == 480 && it.maxMbps == 3 && it.cellHeight == -1 && it.cellMbps == -1) { "$it" } }
+        check(com.walkerflix.app.data.DevicePrefs(ApplicationProvider.getApplicationContext()).admin.value.maxHeight == 480)
+        now("0,0,0,0"); app.player.limits.let { check(it.maxHeight == 720 && it.maxMbps == 10) { "$it" } }
+    }
+
+    /** Settings > Admin: who's watching, the devices, and what's set for one. */
+    @Test fun adminPage() {
+        val tv = BuildConfig.TV
+        open(if (tv) TV else "w400dp-h860dp-port-xxhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        app.external.value = com.walkerflix.app.ui.Screen.Settings("admin"); settle(1500)
+        see("Harbour Lights · S1 E2"); see("DEVICES (4)"); see("Lounge TV"); see("Prefers 25 Mbps · Avoids DTS"); check(!found("Firefox on Linux")); shot("admin")
+        if (tv) { focusedOn("Lounge TV"); key(Key.DirectionCenter) } else { scrollTo("12 titles · 82.9 GB free · 2 to save · 1 stuck"); shot("admin-more"); tap("Show 1 not used this week"); see("Firefox on Linux"); scrollTo("Lounge TV", up = true); tap("Lounge TV") }
+        settle(800); see("Highest quality"); see("720p (its own)"); see("SET ON THE DEVICE"); shot("admin-device")
+        if (tv) { key(Key.DirectionDown); key(Key.DirectionCenter) } else tap("Highest quality")
+        settle(600); if (tv) { menuKey(Key.DirectionDown, 3); menuKey(Key.DirectionCenter) } else tap("720p"); settle(800)
+        see("720p and 10 Mbps, 5 Mbps on mobile data"); see("If only bigger is found")
+        check("PATCH d1" in server.deviceCalls.last() && "\"maxHeight\":720" in server.deviceCalls.last() && "\"maxMbps\":25" in server.deviceCalls.last()) { server.deviceCalls.toString() }
+        if (!tv) {
+            tap("If only bigger is found"); settle(500); tap("Shrink it to fit"); settle(600); check(server.deviceCalls.last() == "PATCH d1 {\"prefer\":false}") { server.deviceCalls.last() }
+            scrollTo("Avoid DTS"); tap("Avoid DTS"); settle(500); tap("Up to the device"); settle(600); check(server.deviceCalls.last() == "PATCH d1 {\"noDts\":null}") { server.deviceCalls.last() }
+            scrollTo("Turn off playing"); tap("Turn off playing"); settle(600); check(server.deviceCalls.last() == "PATCH d1 {\"blocked\":true}") { server.deviceCalls.last() }
+            scrollTo("Lock to a profile"); tap("Lock to a profile"); settle(500); ui.onAllNodesWithText("Robin").onLast().performClick(); settle(600); check(server.deviceCalls.last() == "PATCH d1 {\"lock\":\"p2\"}") { server.deviceCalls.last() }
+            tap("Lock to a profile"); settle(500); ui.onAllNodesWithText("Off").onLast().performClick(); settle(600); check(server.deviceCalls.last() == "PATCH d1 {\"lock\":null}") { server.deviceCalls.last() }
+            scrollTo("Sign out"); tap("Sign out"); settle(500); see("Sign out Lounge TV?"); ui.onAllNodesWithText("Sign out").onLast().performClick(); settle(800); check(server.deviceCalls.last().startsWith("DELETE d1")) { server.deviceCalls.last() }
+        }
+        if (tv) back(); settle(600); see("WATCHING NOW")
+        if (tv) { focusedOn("Lounge TV"); key(Key.DirectionDown); key(Key.DirectionCenter); settle(600) } else { scrollTo("Phone app - Pixel 8"); see("This device · sam · Sam"); tap("Phone app - Pixel 8"); settle(600) }
+        "You’re using this one, so it can’t be locked or signed out here.".let { if (tv) see(it) else scrollTo(it) }; check(!found("Sign out") && !found("Turn off playing")); if (!tv) scrollTo("AWAY FROM HOME", up = true); shot("admin-here")
+        if (!tv) { ui.onAllNodesWithText("Highest quality").onLast().performClick(); settle(500); tap("720p"); settle(600); check(server.deviceCalls.last().startsWith("PATCH d2 {\"awayLimits\":{\"maxHeight\":720")) { server.deviceCalls.last() } }
+    }
+
+    /** The admin turned playing off, or locked this device to a profile, while it was in use. */
+    @Test fun changedFromAfar() {
+        open(if (BuildConfig.TV) TV else "w360dp-h780dp-port-xhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        server.stop = "The admin has turned off playing on this device."
+        app.external.value = com.walkerflix.app.ui.Screen.Player(PlayRequest("movie", 3, "x")); settle(8000); see(server.stop!!); shot("turned-off"); server.stop = null; back(); settle(800)
+        server.lock = "p2"; app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 4); settle(1500); runCatching { app.external.value = com.walkerflix.app.ui.Screen.Player(PlayRequest("movie", 4, "y")) }
+        repeat(30) { if (app.profile.value?.id != "p2") settle(500) }; settle(1000)
+        check(app.profile.value?.id == "p2") { "still ${app.profile.value?.name}" }
+        app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); see("This device is locked to Robin. The admin can unlock it from Settings > Admin on another device."); check(!found("Switch profile") && !found("InfiniDysk (streaming)") && !found("SERVICES") && !found("Change Password") && !found("Import My List & History")); shot("locked-settings")
     }
 
     /** Play skips releases without this language: the profile's, and told to the server with Play. */
@@ -338,7 +400,7 @@ class PhoneScreensTest : Screens() {
         }
         fun asked(): String { app.external.value = com.walkerflix.app.ui.Screen.Player(PlayRequest("movie", 3, "x")); settle(2000); back(); settle(800); return Regex("\"needAudio\":\"(\\w+)\"").find(server.starts.last())!!.groupValues[1] }
         check(asked() == "en"); pick("Japanese", Key.DirectionDown); see("without Japanese audio"); shot("audio-language-ja"); check(app.player.value.value.audioLang == "ja"); check(asked() == "ja")
-        pick("Any (don’t check)", Key.DirectionUp); see("doesn’t check which languages"); check(asked() == "any")
+        pick("Any (don’t check)", Key.DirectionUp); see("Plays whatever language is found."); check(asked() == "any")
     }
 
     @Test fun homeAddressPage() {
@@ -480,7 +542,7 @@ class WideScreensTest : Screens() {
         assumeFalse(BuildConfig.TV)
         open("w700dp-h840dp-port-xhdpi"); shot("fold-home")
         ui.onAllNodesWithContentDescription("Settings").onFirst().performClick(); settle(); see("Switch profile"); shot("fold-settings")
-        for ((row, expect) in listOf("Playback & Quality" to "Highest resolution", "Section Order" to "Opens when the app starts", "Import My List & History" to "RADARR", "InfiniDysk" to "Use InfiniDysk", "TMDB (Discover)" to "Your region", "Change Password" to "Current password", "Accounts" to "guest")) {
+        for ((row, expect) in listOf("Playback & Quality" to "Highest resolution", "Section Order" to "Opens when the app starts", "Import My List & History" to "RADARR", "Admin" to "WATCHING NOW", "InfiniDysk" to "Use InfiniDysk", "TMDB (Discover)" to "Your region", "Change Password" to "Current password")) {
             if (row != "Playback & Quality") scrollTo(row); ui.onAllNodesWithText(row).onLast().performClick(); settle(); see(expect); shot("page-" + row.take(8).replace(Regex("\\W"), "")); back()
         }
     }
@@ -526,7 +588,7 @@ class WideScreensTest : Screens() {
     @Test fun kidsListSetting() {
         assumeFalse(BuildConfig.TV); open("w400dp-h880dp-xhdpi")
         ApplicationProvider.getApplicationContext<WalkerFlixApp>().state.external.value = com.walkerflix.app.ui.Screen.Who(true); settle(1500)
-        tap("Little one"); tap("Kids settings"); see("Anything for their age"); shot("listonly-edit"); tap("What they can watch"); see("No search, and they can’t add to it."); shot("listonly-setting"); tap("Only what’s on their My List"); settle(1200); see("Only what’s on their My List")
+        tap("Little one"); tap("Kids settings"); see("Anything for their age"); shot("listonly-edit"); tap("What they can watch"); see("No search. You add titles for them."); shot("listonly-setting"); tap("Only what’s on their My List"); settle(1200); see("Only what’s on their My List")
         check(server.savedProfiles?.contains("\"listOnly\":true") == true) { "${server.savedProfiles}" }
     }
 
@@ -724,7 +786,7 @@ class WideScreensTest : Screens() {
             see("Update to 9.1.0"); see("• Mobile data limits"); shot("updates")
             // Damaged on the way: not installed.
             bytes = apk.copyOf().also { it[5] = 99 }; tap("Update to 9.1.0"); see("The download was damaged. Try again."); check(pm.packageInstaller.mySessions.isEmpty()); shot("updates-damaged")
-            bytes = apk; tap("Try again"); see("Android will ask if you want to update."); shot("updates-asking")
+            bytes = apk; tap("Try again"); see("WalkerFlix closes to update."); shot("updates-asking")
             check(pm.packageInstaller.mySessions.single().appPackageName == app.context.packageName); check(github.takeRequest().path == "/latest")
             app.updates.answered("Android couldn’t install the update."); see("Android couldn’t install the update.")
             app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); scrollTo("9.1.0 is ready to install"); shot("updates-row")
@@ -794,12 +856,20 @@ class WideScreensTest : Screens() {
         settle(700); see("Keep Season 1"); see("Keep the whole show"); shot("keep-menu")
         if (tv) menuKey(Key.DirectionCenter) else tap("Keep Season 1")
         settle(1200); check(server.keeps.any { it.startsWith("PUT tv:200") && "\"seasons\":[1]" in it && "Night Shift" in it }) { server.keeps.toString() }
-        if (tv) key(Key.DirectionCenter) else tap("More options"); see("Kept on the server"); see("Saving S1 E3 · 42%"); if (tv) see("On the server") else check(ui.onAllNodesWithContentDescription("On the server").fetchSemanticsNodes().isNotEmpty()); shot("keep-on")
+        if (tv) key(Key.DirectionCenter) else tap("More options"); see("Kept on the server"); see("Saving S1 E3 · 42%"); see("2 of 5 episodes saved on the server"); check(ui.onAllNodesWithContentDescription("On the server").fetchSemanticsNodes().isNotEmpty()); shot("keep-on")
         if (tv) menuKey(Key.DirectionCenter) else tap("Kept on the server")
-        settle(700); see("Stop keeping Season 1"); if (tv) menuKey(Key.DirectionUp, 1).also { menuKey(Key.DirectionDown, 6) } else tap("Stop keeping it")
+        settle(700); see("Stop keeping Season 1"); if (tv) menuKey(Key.DirectionUp, 1).also { menuKey(Key.DirectionDown, 6) } else tap("Stop keeping the show")
         if (tv) menuKey(Key.DirectionCenter); settle(700); see("Leave the files on the drive"); shot("keep-stop")
         if (!tv) { tap("Delete the files too"); settle(900); check(server.keeps.last().startsWith("DELETE tv:200?files=1")) { server.keeps.toString() }; tap("More options"); see("Keep on server"); tap("Cancel") }
-        server.kept = true; state.external.value = com.walkerflix.app.ui.Screen.Settings("kept"); settle(1500); see("82.9 GB free of 1.7 TB"); see("Harbour Lights"); shot("kept-page")
+        server.kept = true; state.external.value = com.walkerflix.app.ui.Screen.Settings("kept"); settle(1500); see("82.9 GB free of 1.7 TB"); see("Harbour Lights"); see("25.0 GB kept here"); shot("kept-page")
+        // A show opens into its seasons, and a season into its episodes.
+        if (tv) key(Key.DirectionCenter) else tap("Harbour Lights"); settle(600); see("Season 1"); see("3 of 3 saved · 5.9 GB"); see("1 of 3 saved · 2.1 GB · 1 still to come"); check(!found("1. Episode name 1"))
+        if (tv) { key(Key.DirectionDown); key(Key.DirectionDown); key(Key.DirectionCenter) } else { tap("Season 1"); see("3. Episode name 3"); tap("Season 1"); check(!found("3. Episode name 3")); tap("Season 2") }
+        settle(600); see("2. Fog"); see("Saving it · 42%"); see("Missing pieces. Choose another."); see("Saves when it comes out"); shot("kept-open")
+        // Letting go of one season, with its files.
+        if (tv) { ui.onNode(isFocused()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick) } else ui.onAllNodesWithContentDescription("Options for Harbour Lights Season 2").onFirst().performClick()
+        settle(700); see("Choose a release for Season 2"); shot("kept-season-menu")
+        if (!tv) { tap("Stop keeping Season 2"); settle(600); see("Stop keeping Harbour Lights Season 2?"); tap("Delete the files too"); settle(900); check(server.keeps.last().startsWith("DELETE tv:200?files=1&season=2 ")) { server.keeps.last() }; tap("Movies"); settle(400); check(!found("Harbour Lights")); see("Saving it · 64%"); shot("kept-movies") }
     }
 
     @Test fun usersPage() {
@@ -850,8 +920,8 @@ class WideScreensTest : Screens() {
             see("Morgan"); key(Key.DirectionDown); key(Key.DirectionCenter); settle(600); check(server.viewerOn); shot("stats-access"); back(); settle(800)
             key(Key.DirectionLeft); settle(500); key(Key.DirectionDown, 4); shot("stats-rail"); key(Key.DirectionCenter); settle(1500); key(Key.DirectionRight); settle(500)
         } else {
-            open("w344dp-h780dp-port-xhdpi"); tap("More"); see("InfiniDysk"); tap("Settings"); scrollTo("Who Can See Stats"); tap("Who Can See Stats")
-            tap("Morgan"); settle(600); check(server.viewerOn); shot("stats-access"); back(); settle()
+            open("w344dp-h780dp-port-xhdpi"); tap("More"); see("InfiniDysk"); tap("Settings"); scrollTo("Admin"); tap("Admin"); settle(800); scrollTo("Who Can See Stats"); tap("Who Can See Stats")
+            tap("Morgan"); settle(600); check(server.viewerOn); shot("stats-access"); back(); settle(); back(); settle()
             ui.onAllNodesWithContentDescription("Stats").onFirst().performClick(); settle(1500)
         }
         see("WATCHING NOW"); see("25m of 1h 30m"); see("42h 0m"); shot("stats")
@@ -1469,6 +1539,11 @@ class TvScreensTest : Screens() {
         check(app.state.profile.value?.id == robin.id)
         app.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF)); settle(1500); see("Who’s watching?")
         key(Key.DirectionCenter); settle(1000); shot("who-pin"); check(!found("Continue Watching")) { "let in without the PIN" }
+        // The remote's own number buttons, with a slip put right, then a wrong one, then the right one.
+        val pin = robin.pin!!; val keys = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
+        val not = keys[(pin[0].digitToInt() + 1) % 10]
+        menuKey(not); menuKey(Key.Backspace); repeat(4) { menuKey(not) }; see("Wrong PIN, try again"); shot("who-pin-wrong")
+        pin.forEach { menuKey(keys[it.digitToInt()]) }; settle(2500); check(app.state.profile.value?.id == robin.id && !found("Enter ${robin.name}’s PIN")) { "still asking" }
     }
 
     /** Above what the account may play: the converted stream is asked for, signed in, with its languages, and let go of after. */

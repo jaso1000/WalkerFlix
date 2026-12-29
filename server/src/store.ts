@@ -23,7 +23,7 @@ import {
   SectionId,
   ServiceConfig,
   ServiceName,
-  SessionRecord,
+  DeviceRules, SessionRecord,
   StartupSectionId,
   StoreFile,
   UserRecord,
@@ -315,6 +315,32 @@ export function imageTokenForSession(sessionId: string): string {
 /** The live session whose id has this SHA-256 (hex). */
 /** How streams and reports know a signed-in device, without its session. */
 export const deviceOf = (sessionId: string) => crypto.createHash('sha256').update(sessionId).digest('hex').slice(0, 24);
+
+/** Whose session a device is. The streams ask for every piece they send, so it's looked up once. */
+const sessionOfDevice = new Map<string, string>();
+export function sessionOf(device: string): string | undefined {
+  const known = sessionOfDevice.get(device);
+  if (known && data.sessions[known]) return known;
+  sessionOfDevice.delete(device);
+  const id = Object.keys(data.sessions).find((s) => deviceOf(s) === device);
+  if (id) sessionOfDevice.set(device, id);
+  return id;
+}
+export const sessionsNow = () => Object.entries(data.sessions).filter(([, s]) => Date.parse(s.expiresAt) > Date.now());
+export const getSession = (sessionId: string): SessionRecord | undefined => data.sessions[sessionId];
+/** `keep` false: only in memory until something else is saved, which touchSession does every hour. */
+export function changeSession(sessionId: string, change: Pick<SessionRecord, 'about' | 'rules' | 'own'>, keep = true) {
+  const s = data.sessions[sessionId];
+  if (!s) return;
+  Object.assign(s, change);
+  if (keep) save();
+}
+/** What the admin set for a device, by its id - also as the streams know it: "id:cast", "id|save". */
+export function rulesOf(device: string | undefined): DeviceRules & { away?: boolean } {
+  const id = device && sessionOf(device.split(/[:|]/)[0]);
+  const s = id ? data.sessions[id] : undefined;
+  return s?.rules ? { ...s.rules, away: s.about?.away } : {};
+}
 
 /** An account's devices that are signed in now. */
 export const liveDevices = (userId: string) => new Set(Object.entries(data.sessions).filter(([, s]) => s.userId === userId && Date.parse(s.expiresAt) > Date.now()).map(([id]) => deviceOf(id)));

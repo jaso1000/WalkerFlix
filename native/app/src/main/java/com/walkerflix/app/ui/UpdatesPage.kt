@@ -58,9 +58,9 @@ fun UpdatesPage(app: AppState, back: () -> Unit) {
                 }
                 if (s is State.Failed) Hint(s.why, C.danger)
                 Hint(
-                    if (s == State.Installing) "Android will ask if you want to update. WalkerFlix closes while it’s put in: open it again afterwards."
-                    else if (!allowed) "Android first asks you to let WalkerFlix install updates. Turn that on, then come back here."
-                    else "Downloads ${"%.0f".format(n.size / 1e6)} MB from GitHub. You stay signed in, and nothing you’ve saved is lost.",
+                    if (s == State.Installing) "WalkerFlix closes to update. Open it again after."
+                    else if (!allowed) "Allow WalkerFlix to install updates, then come back."
+                    else "Downloads ${"%.0f".format(n.size / 1e6)} MB from GitHub. You stay signed in.",
                 )
                 if (n.notes.isNotEmpty()) { GroupLabel("WHAT’S NEW IN ${n.version}"); Hint(plainNotes(n.notes)) }
             }

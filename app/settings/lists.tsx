@@ -6,8 +6,8 @@ export default function ListAccessScreen() {
     <AccessPage
       title="Add to Others’ Lists"
       path="/api/lists/adders"
-      intro="Your own profile can always add movies and shows to the My List of your account’s other profiles. Turn it on for anyone else who should be able to."
-      note="It only reaches profiles on the same account. They can only add, not remove, and a kids profile’s list only takes what it’s allowed to watch."
+      intro="Who can add to other profiles’ My List."
+      note="They can’t remove anything."
     />
   );
 }

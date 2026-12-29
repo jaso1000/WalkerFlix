@@ -187,8 +187,8 @@ export default function WheelBuilderScreen() {
               <TextInput style={styles.name} value={name} onChangeText={setName} placeholder="Name (My wheel)" placeholderTextColor={colors.textMuted} maxLength={60} />
               <CardBlock>
                 {[
-                  <ListRow key="r" label="Remove titles once picked" detail="So the same one doesn’t come up twice" toggle={remove} onPress={() => setRemove(!remove)} />,
-                  ...(kids ? [] : [<ListRow key="s" label="Share with other profiles" detail="Your account’s other profiles can spin and change it (not kids profiles)" toggle={shared} onPress={() => setShared(!shared)} />]),
+                  <ListRow key="r" label="Remove titles once picked" detail="No repeats" toggle={remove} onPress={() => setRemove(!remove)} />,
+                  ...(kids ? [] : [<ListRow key="s" label="Share with other profiles" detail="Not kids profiles" toggle={shared} onPress={() => setShared(!shared)} />]),
                 ]}
               </CardBlock>
               <View style={styles.tabs}>

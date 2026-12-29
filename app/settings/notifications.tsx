@@ -8,7 +8,7 @@ import { colors } from '../../src/theme/colors';
 
 const KINDS: { key: keyof NoticePrefs; label: string; detail: string }[] = [
   { key: 'episodes', label: 'New episodes', detail: 'Of the shows on your list' },
-  { key: 'seasons', label: 'New seasons', detail: 'When one starts, or comes out all at once' },
+  { key: 'seasons', label: 'New seasons', detail: 'When a season starts' },
   { key: 'home', label: 'Digital releases', detail: 'When a movie can be watched at home' },
   { key: 'cinema', label: 'Cinema releases', detail: 'When a movie opens in your region' },
 ];
@@ -79,15 +79,14 @@ export default function NotificationSettingsScreen() {
 
   return (
     <SettingsPage title="Notifications">
-      <Hint>{`Hear when something on ${activeProfile.name}’s My List comes out, even with WalkerFlix closed.`}</Hint>
+      <Hint>{`Hear when something on ${activeProfile.name}’s My List comes out.`}</Hint>
       <GroupLabel>THIS DEVICE</GroupLabel>
       {support === 'ok' ? (
         <>
           <CardBlock>
-            <ListRow label="Notifications on this device" detail={busy ? 'One moment…' : 'Turn them on once on each device you want them on'} toggle={on} onPress={() => void toggle()} />
+            <ListRow label="Notifications on this device" detail={busy ? 'One moment…' : 'Turn on for each device'} toggle={on} onPress={() => void toggle()} />
             {on ? <ListRow label="Send a test" icon="notifications-outline" tint={colors.accent} chevron={false} onPress={() => void test()} /> : null}
           </CardBlock>
-          {on ? <Hint>With this on for more than one profile, each notification says whose list it’s from.</Hint> : null}
         </>
       ) : (
         <Hint color={colors.accent}>
@@ -109,7 +108,6 @@ export default function NotificationSettingsScreen() {
               <ListRow key={k.key} label={k.label} detail={k.detail} toggle={prefs[k.key]} onPress={() => void change(k.key)} />
             ))}
           </CardBlock>
-          <Hint>These follow your profile onto every device. Episodes are announced once they’ve really aired, and ones you’ve already watched aren’t.</Hint>
         </>
       ) : null}
     </SettingsPage>

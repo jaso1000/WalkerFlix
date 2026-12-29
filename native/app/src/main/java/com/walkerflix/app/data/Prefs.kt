@@ -84,6 +84,15 @@ fun forMobile(options: List<Pair<Int, String>>) = listOf(AS_WIFI to "Same as Wi-
 const val AUDIO_ANY = "any"
 val AUDIO_LANGS by lazy { listOf(AUDIO_ANY to "Any (don’t check)") + "en ar zh cs da nl fi fr de el he hi hu id it ja ko no pl pt ro ru es sv th tr uk vi".split(' ').map { it to languageName(it) } }
 
+/** What the admin set for this device (Settings > Admin). 0 = up to the device. `cell...`: it stands in for the mobile data ones too. */
+@Serializable
+data class AdminSet(val noDts: Boolean? = null, val maxHeight: Int = 0, val maxMbps: Int = 0, val cellHeight: Boolean = false, val cellMbps: Boolean = false) {
+    /** In words, for Settings to show in place of the device's own. Null where it's up to the device. */
+    val heightText get() = if (maxHeight >= 2160) "4K" else if (maxHeight > 0) "${maxHeight}p" else null
+    val mbpsText get() = if (maxMbps > 0) "$maxMbps Mbps" else null
+    fun over(p: PlayerPrefs) = p.copy(maxHeight = if (maxHeight > 0) maxHeight else p.maxHeight, maxMbps = if (maxMbps > 0) maxMbps else p.maxMbps, cellHeight = if (cellHeight) AS_WIFI else p.cellHeight, cellMbps = if (cellMbps) AS_WIFI else p.cellMbps)
+}
+
 /** Settings that belong to this device, not to a profile. */
 class DevicePrefs(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("device", Context.MODE_PRIVATE)
@@ -104,8 +113,20 @@ class DevicePrefs(ctx: Context) {
     val region: StateFlow<String> = _region
     /** Never send DTS out of this device: a TV can say it takes DTS when the soundbar on it doesn't. */
     private val _noDts = MutableStateFlow(prefs.getBoolean("noDts", false))
-    val noDts: StateFlow<Boolean> = _noDts
-    fun setNoDts(v: Boolean) { _noDts.value = v; prefs.edit().putBoolean("noDts", v).apply() }
+    /** Chosen on this device. */
+    val ownNoDts: StateFlow<Boolean> = _noDts
+    fun setNoDts(v: Boolean) { _noDts.value = v; prefs.edit().putBoolean("noDts", v).apply(); onOwn() }
+    /** Something set on this device changed (AppState.tellOwn). */
+    var onOwn: () -> Unit = {}
+    /** Chosen by the admin, and used instead of this device's own. Every answer from the server says, and it's remembered for the next start. */
+    private val _admin = MutableStateFlow(read("admin", AdminSet()))
+    val admin: StateFlow<AdminSet> = _admin
+    fun setAdmin(noDts: Boolean?, limits: String) {
+        val l = limits.split(',').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 4 } ?: listOf(0, 0, 0, 0)
+        val new = AdminSet(noDts, l[0], l[1], l[2] == 1, l[3] == 1)
+        if (_admin.value != new) { _admin.value = new; prefs.edit().putString("admin", json.encodeToString(new)).apply() }
+    }
+    val noDts get() = _admin.value.noDts ?: _noDts.value
     fun setRegion(v: String) { _region.value = v; prefs.edit().putString("region", v).apply() }
 }
 
@@ -128,15 +149,17 @@ class ProfilePrefs(ctx: Context, private val api: Api, private val session: Sess
     /** Quality limits kept on this device, which win over the profile's. Null = it has none. */
     private val _here = MutableStateFlow<HereLimits?>(null)
     val here: StateFlow<HereLimits?> = _here
+    private val now get() = device.admin.value.over(_value.value.limited(_here.value))
     /** What Play goes by just now. */
-    val limits get() = _value.value.limited(_here.value).let { if (onMobile) it.onMobile() else it }
+    val limits get() = now.let { if (onMobile) it.onMobile() else it }
     /** The limits for mobile data are the ones that count. */
-    val onMobile get() = _value.value.limited(_here.value).hasMobile && mobileData()
+    val onMobile get() = now.hasMobile && mobileData()
     fun hereFor(id: String): HereLimits? = store.getString("here|" + key(id), null)?.let { runCatching { json.decodeFromString<HereLimits>(it) }.getOrNull() }?.takeIf { !it.none }
     fun setHere(l: HereLimits?, id: String? = profile) {
         val own = l?.takeIf { !it.none }
         if (id == profile) _here.value = own
         store.edit().apply { if (id != null) { if (own == null) remove("here|" + key(id)) else putString("here|" + key(id), json.encodeToString(own)) } }.apply()
+        device.onOwn()
     }
     /** Changes the limits wherever they're kept now. */
     fun setLimits(change: (PlayerPrefs) -> PlayerPrefs) {

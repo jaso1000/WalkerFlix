@@ -8,7 +8,7 @@
 // to one encrypted file, a line each (under 1 KB), and kept for good.
 import fs from 'fs';
 import path from 'path';
-import { detailsOf, report } from './nowPlaying';
+import { detailsOf, playerOf, report } from './nowPlaying';
 import { getProfiles, getUsers, openFromDisk, sealForDisk, STORE_DIR, writeFileAtomic } from './store';
 import type { WatchOp } from './watchStore';
 
@@ -278,6 +278,16 @@ export function watchingList(showIp: boolean, now = Date.now()) {
         state: d?.state, details: d?.rows,
       };
     });
+}
+
+/** What each signed-in device is playing. */
+export function playingOn(now = Date.now()) {
+  const on = new Map<string, string>();
+  for (const [key, l] of live) {
+    const device = playerOf(key, now);
+    if (device) on.set(device, l.type === 'tv' ? `${l.title} S${l.season} E${l.episode}` : l.title);
+  }
+  return on;
 }
 
 export function stats(q: StatsQuery, now = Date.now(), showIp = false) {

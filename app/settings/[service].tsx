@@ -137,7 +137,7 @@ export default function ServiceSettingsScreen() {
         <>
           <GroupLabel>REGION</GroupLabel>
           <CardBlock>
-            <ListRow label="Your region" detail="Streaming services and New to Watch at Home" value={regionName()} onPress={openRegions} />
+            <ListRow label="Your region" detail="For streaming services" value={regionName()} onPress={openRegions} />
           </CardBlock>
         </>
       ) : null}

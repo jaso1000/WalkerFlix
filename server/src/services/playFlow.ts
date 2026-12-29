@@ -12,7 +12,7 @@ import { parseRelease } from '../shared/releaseParse';
 import { rankReleases, ScoredRelease, scoreRelease } from '../shared/releaseScore';
 import { clearFailed, Failed, failedOf, failedReleases, markFailed } from '../failedReleases';
 import { keptFor } from '../keepStore';
-import { isLimited, isShared, limitsOf, limitText, mayOpen, overLimit, serviceFor } from '../limits';
+import { isLimited, isShared, limitsOf, limitText, mayOpen, overLimit, preferredOn, serviceFor } from '../limits';
 import { getPlayerPrefs } from '../store';
 import { audioIn } from '../streamRoutes';
 import { INDEXER_SERVICES, IndexerService, ServiceConfig } from '../types';
@@ -198,10 +198,13 @@ const CONVERT_FROM: DeviceCaps = { maxHeight: 1080, hevc: true, av1: true, dolby
 const CONVERT_MBPS = 25;
 
 /** Searches every indexer and ranks the results for these caps. Links come back with the keys taken out. */
-export async function searchRanked(userId: string, profileId: string, target: SearchTarget, caps: DeviceCaps, opts: RankOptions) {
-  const limits = limitsOf(userId);
+export async function searchRanked(userId: string, device: string | undefined, profileId: string, target: SearchTarget, caps: DeviceCaps, opts: RankOptions) {
+  const limits = limitsOf(userId, device);
   if (limits.maxHeight) caps = { ...caps, maxHeight: Math.min(caps.maxHeight, limits.maxHeight) };
   if (limits.maxMbps) opts = { ...opts, runtimeMinutes: minutesOf(target, opts), maxMbps: Math.min(opts.maxMbps ?? Infinity, limits.maxMbps * 0.8) };
+  const like = preferredOn(device);
+  if (like.maxHeight) caps = { ...caps, maxHeight: Math.min(caps.maxHeight, like.maxHeight) };
+  if (like.maxMbps) opts = { ...opts, runtimeMinutes: minutesOf(target, opts), maxMbps: Math.min(opts.maxMbps ?? Infinity, like.maxMbps) };
   const list = indexers(userId, profileId);
   if (!list.length) throw new Error('No indexers set up yet. Add one in the web app under Settings > Indexers.');
   const naming = namesFor(userId, profileId, target);
@@ -263,7 +266,7 @@ export async function searchRanked(userId: string, profileId: string, target: Se
   if (forTarget.length && !allowed.length && !above.length) throw new Error(`Everything found is above what this account can play (${limitText(limits)}).`);
   const ranked: (ScoredRelease<NzbRelease> & { converted?: boolean })[] = rankReleases(allowed, caps, { runtimeMinutes: opts.runtimeMinutes, maxMbps: opts.maxMbps, episode });
   // Above the limits: after everything that fits.
-  if (above.length) ranked.push(...rankReleases(above, CONVERT_FROM, { runtimeMinutes: opts.runtimeMinutes, maxMbps: CONVERT_MBPS, episode }).map((r) => ({ ...r, notes: ['Converted on the server to fit this account'], converted: true })));
+  if (above.length) ranked.push(...rankReleases(above, CONVERT_FROM, { runtimeMinutes: opts.runtimeMinutes, maxMbps: CONVERT_MBPS, episode }).map((r) => ({ ...r, notes: ['Converted on the server to fit your limit'], converted: true })));
   // When the numbers can't be trusted, the ones that say they're the right episode go first.
   const place = (r: (typeof ranked)[number]) => (r.converted ? 3 : 0) + (r.problems.length ? 2 : right.has(r.release) ? 0 : 1);
   return { ranked: shuffled ? [...ranked].sort((a, b) => place(a) - place(b)) : ranked, errors, names };
@@ -341,13 +344,13 @@ export async function linkTo(c: ServiceConfig, path: string): Promise<string> {
   return link.url.startsWith('http') ? link.url : `${c.baseUrl.replace(/\/+$/, '')}${link.url}`;
 }
 
-async function streamOne(userId: string, profileId: string, release: NzbRelease, episode: Wanted | undefined, job: Job, tooMuch: (r: { title: string; size: number }) => boolean): Promise<StreamReady> {
+async function streamOne(userId: string, device: string, profileId: string, release: NzbRelease, episode: Wanted | undefined, job: Job, tooMuch: (r: { title: string; size: number }) => boolean): Promise<StreamReady> {
   const { c, dir, file } = await importRelease(userId, profileId, release, episode, () => gaveUp(job), (s) => (job.step = s));
   job.step = 'linking';
   const link = await linkTo(c, file.path);
   void tidyGrabs(c, dir).catch(() => undefined);
   // Limits are applied as it passes through, and a borrowed InfiniDysk's address isn't given out.
-  const relay = isShared(userId) || isLimited(limitsOf(userId));
+  const relay = isShared(userId) || isLimited(limitsOf(userId, device));
   return { url: relay ? RELAY : link, fileName: file.name, size: file.size ?? 0, path: file.path, release, ...(tooMuch({ title: file.path, size: file.size ?? 0 }) ? { convert: true } : {}) };
 }
 
@@ -378,7 +381,7 @@ export interface PlayArgs {
  * that one; otherwise it searches, ranks for `caps` and works down the list until one plays, passing
  * over the ones that have failed before.
  */
-export function startPlay(userId: string, profileId: string, args: PlayArgs): string {
+export function startPlay(userId: string, device: string, profileId: string, args: PlayArgs): string {
   const now = Date.now();
   const job: Job = { id: randomUUID(), userId, step: 'searching', attempt: 1, cancelled: false, at: now, seen: now };
   jobs.set(job.id, job);
@@ -387,7 +390,7 @@ export function startPlay(userId: string, profileId: string, args: PlayArgs): st
   const lang = args.needAudio ?? getPlayerPrefs(userId, profileId)?.needAudio ?? 'en';
   /** The best one that plays but hasn't got the language, for when none has (a film that was never dubbed). */
   let other: StreamReady | null = null;
-  const limits = limitsOf(userId);
+  const limits = limitsOf(userId, device);
   /** The file itself, once it's known: a season pack doesn't say how big one episode is. */
   const tooMuch = (r: { title: string; size: number }) => !!args.opts.converts && r.title.split('/').some((title) => overLimit(limits, { title, size: r.size }, minutesOf(args.target, args.opts)));
   const failedFor = (map: Record<string, Failed>, r: NzbRelease) => {
@@ -398,7 +401,7 @@ export function startPlay(userId: string, profileId: string, args: PlayArgs): st
   const tryOne = async (release: NzbRelease, listen = false): Promise<PlayError | null> => {
     job.title = release.title;
     try {
-      const stream = await streamOne(userId, profileId, release, episode, job, tooMuch);
+      const stream = await streamOne(userId, device, profileId, release, episode, job, tooMuch);
       clearFailed(userId, release, episode);
       if (listen && lang !== 'any') {
         const audio = await audioIn(userId, profileId, serviceFor(userId, profileId, 'infinidysk')!, stream.path, LISTEN_MS).catch(() => []);
@@ -425,7 +428,7 @@ export function startPlay(userId: string, profileId: string, args: PlayArgs): st
       // Kept on the server: no need to go looking. Not when a release was picked by hand.
       const here = args.release && !args.fallback ? null : keptFor(userId, args.target);
       const tooBig = (r: { title: string; size: number }) => !!args.fit && overLimit({ maxHeight: args.caps.maxHeight, maxMbps: args.opts.maxMbps ?? undefined }, r, minutesOf(args.target, args.opts));
-      if (here && !tooBig({ title: here.item.release ?? here.item.title, size: here.size }) && mayOpen(userId, here.path, args.opts.converts)) {
+      if (here && !tooBig({ title: here.item.release ?? here.item.title, size: here.size }) && mayOpen(userId, device, here.path, args.opts.converts)) {
         const title = here.item.release ?? here.item.title;
         job.stream = { url: RELAY, fileName: here.item.file!.split(/[\\/]/).pop()!, size: here.size, path: here.path, release: { service: 'disk', indexerName: 'On your server', title, size: here.size, link: '', guid: here.path }, ...(tooMuch({ title, size: here.size }) ? { convert: true } : {}) };
         return;
@@ -449,7 +452,7 @@ export function startPlay(userId: string, profileId: string, args: PlayArgs): st
         job.step = 'searching';
         job.title = undefined;
       }
-      const { ranked } = await searchRanked(userId, profileId, args.target, args.caps, args.opts);
+      const { ranked } = await searchRanked(userId, device, profileId, args.target, args.caps, args.opts);
       const fine = [...ranked.filter((r: ScoredRelease<NzbRelease>) => !r.problems.length), ...ranked.filter((r) => r.lastResort)].map((r) => r.release);
       if (!fine.length) throw new Error(ranked.length ? 'Nothing found plays properly on this device. Try Choose release.' : 'No releases found.');
       const before = failedReleases(userId);

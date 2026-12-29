@@ -27,6 +27,7 @@ import { CastCrewSection } from '../../../src/components/CastCrewSection';
 import { DiscoverCardItem, DiscoverRow } from '../../../src/components/DiscoverRow';
 import { DownloadButton, downloadOptions, useDownloader } from '../../../src/components/DownloadButton';
 import { KeepMenu } from '../../../src/components/KeepMenu';
+import { ServerNote } from '../../../src/components/ServerNote';
 import { PageButton } from '../../../src/components/PageButton';
 import { ReleaseTriptych } from '../../../src/components/ReleaseTriptych';
 import { ReviewSources } from '../../../src/components/ReviewSources';
@@ -38,7 +39,7 @@ import { alert } from '../../../src/lib/alert';
 import { cinemaNotice, contentRating } from '../../../src/lib/cinema';
 import { formatDate } from '../../../src/lib/format';
 import { onlyList } from '../../../src/lib/profiles';
-import { itemText, keepText, useKeep } from '../../../src/lib/keep';
+import { itemText, keepText, seasonSaved, serverNote, useKeep } from '../../../src/lib/keep';
 import { airedIn, isOut, nextUp } from '../../../src/lib/nextUp';
 import { enterFullscreen } from '../../../src/lib/fullscreen';
 import { PlayRequest, setPlayRequest } from '../../../src/lib/playSession';
@@ -436,6 +437,7 @@ export default function DiscoverDetailScreen() {
               </View>
             </View>
           ) : null}
+          {activeProfile.kids ? null : <ServerNote note={serverNote(keep.info?.title)} onPress={canKeep ? () => keepable(() => setKeepOpen(true)) : undefined} />}
           <HoldCard style={styles.playButton} onPress={playMain} onHold={() => setMenu({ title, options: [{ label: 'Choose release', icon: 'list', onPress: chooseMain }] })}>
             <Ionicons name="play" size={20} color="#fff" />
             <Text style={styles.playText}>{playLabel}</Text>
@@ -497,6 +499,7 @@ export default function DiscoverDetailScreen() {
                   Object.values(watch.progress).filter((p) => p.type === 'tv' && p.tmdbId === tmdbId && p.season === s.season_number && p.watched).length >= s.episode_count ? (
                     <Ionicons name="checkmark-circle" size={15} color={colors.success} />
                   ) : null}
+                  {seasonSaved(keep.info?.title, s.season_number) ? <Ionicons name="server" size={13} color={season === s.season_number ? '#fff' : colors.success} accessibilityLabel="On the server" /> : null}
                 </HoldCard>
               ))}
             </ScrollView>
@@ -561,7 +564,7 @@ export default function DiscoverDetailScreen() {
                         {ep.episode_number}. {ep.name}
                       </Text>
                       <Text style={styles.episodeMeta} numberOfLines={1}>
-                        {saved.has(`${ep.season_number}:${ep.episode_number}`) ? <Text accessibilityLabel="On the server"><Ionicons name="server-outline" size={12} color={colors.success} />{' '}</Text> : null}
+                        {saved.has(`${ep.season_number}:${ep.episode_number}`) ? <Text accessibilityLabel="On the server" style={{ color: colors.success, fontWeight: '700' }}><Ionicons name="server" size={11} color={colors.success} />{' Saved · '}</Text> : null}
                         {film ? <Text accessibilityLabel={film.state === 'ready' ? 'Downloaded' : downloadText(film)} style={{ color: film.state === 'ready' ? colors.success : film.state === 'failed' ? colors.danger : colors.brand }}><Ionicons name="arrow-down-circle" size={12} />{film.state === 'going' ? ` ${film.percent}% ` : ' '}</Text> : null}
                         {p?.watched ? <Text style={{ color: colors.success, fontWeight: '700' }}>Watched{ep.air_date || ep.runtime ? ' · ' : ''}</Text> : null}
                         {[ep.air_date ? `${aired ? '' : 'Airs '}${formatDate(ep.air_date)}` : null, ep.runtime ? `${ep.runtime}m` : null].filter(Boolean).join(' · ')}

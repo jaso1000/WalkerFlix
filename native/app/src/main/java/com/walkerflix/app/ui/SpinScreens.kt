@@ -365,8 +365,8 @@ fun WheelEditScreen(app: AppState, nav: Nav, id: String?) {
                         }
                         error?.let { Text(it, color = C.danger, fontSize = 13.sp) }
                         CardBlock {
-                            ListRow("Remove titles once picked", "So the same one doesn’t come up twice", toggle = d.remove, divider = !kids) { d.remove = !d.remove }
-                            if (!kids) ListRow("Share with other profiles", "Your account’s other profiles can spin and change it (not kids profiles)", toggle = d.shared, divider = false) { d.shared = !d.shared }
+                            ListRow("Remove titles once picked", "No repeats", toggle = d.remove, divider = !kids) { d.remove = !d.remove }
+                            if (!kids) ListRow("Share with other profiles", "Not kids profiles", toggle = d.shared, divider = false) { d.shared = !d.shared }
                         }
                     }
                 }

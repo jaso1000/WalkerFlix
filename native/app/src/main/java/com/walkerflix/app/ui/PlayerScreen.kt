@@ -251,7 +251,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
     val local = stream.local
     /** The server is converting it to fit this account. */
     val converted = remember { if (stream.convert && local == null) app.convertedAt(stream.path) else null }
-    val noDts = remember { app.prefs.noDts.value }
+    val noDts = remember { app.prefs.noDts }
     val dodged = remember { booleanArrayOf(false) }
     val dolby = remember { DolbyVision.Use() }
     val watch = remember { StreamWatch() }
@@ -670,7 +670,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
     LaunchedEffect(player) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             delay(5000)
-            while (!left[0] && !closed[0]) delay(try { tell() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { 30_000L })
+            while (!left[0] && !closed[0]) delay(try { tell() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: com.walkerflix.app.data.StoppedByAdmin) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { player.stop(); error = e.message }; 15_000L } catch (_: Exception) { 30_000L })
         }
     }
 

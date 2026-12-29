@@ -24,6 +24,17 @@ function titleView(t: KeptTitle, isAdmin: boolean) {
   };
 }
 
+/** For the admin's page: the drive, and how many titles are on it, being saved, or need someone to look. */
+export function keepSummary() {
+  const { ready, free, size } = drive();
+  const items = Object.values(kept().titles).map((t) => titleView(t, true).items);
+  return {
+    ready, free, size, titles: items.length,
+    saving: items.reduce((n, l) => n + l.filter((i) => i.state === 'waiting' && !i.stopped).length, 0),
+    stuck: items.reduce((n, l) => n + l.filter((i) => i.stopped).length, 0),
+  };
+}
+
 /** Everything, for the settings page. */
 keepRouter.get('/', admin, (_req, res) => {
   const d = drive();

@@ -4,7 +4,7 @@
 import { Transform } from 'stream';
 import { keptHeight } from './keepStore';
 import { parseRelease } from './shared/releaseParse';
-import { getProfiles, getServiceConfig, getUserById, getUsers } from './store';
+import { getProfiles, getServiceConfig, getUserById, getUsers, rulesOf } from './store';
 import { Limits, ServiceConfig, ServiceName } from './types';
 
 /** Uses the admin's InfiniDysk, indexers and TMDB. It never sees their addresses or keys. */
@@ -13,10 +13,29 @@ export const isShared = (userId: string) => {
   return !!u && u.role !== 'admin' && u.shared === true;
 };
 
-export const limitsOf = (userId: string): Limits => {
+/** With `device`, what the admin set for that one counts too: the tighter of the two. The admin's own account has none, but its devices can. */
+export const limitsOf = (userId: string, device?: string): Limits => {
   const u = getUserById(userId);
-  return !u || u.role === 'admin' ? {} : (u.limits ?? {});
+  const own = !u || u.role === 'admin' ? {} : (u.limits ?? {});
+  return tighter(own, rulesOf(device).prefer ? {} : setFor(device));
 };
+/** What the admin set for this device, where it is now. */
+const setFor = (device?: string): Limits => {
+  const { limits, awayLimits, away } = rulesOf(device);
+  return { ...limits, ...(away ? awayLimits : {}) };
+};
+/**
+ * Told to the device with every answer, as "1080,20,0,1": the height and Mbps to use instead of its own
+ * (0 = its own), and whether each also stands in for its own on mobile data, which it does once it's set
+ * for away from home.
+ */
+export const limitsHeader = (device?: string) => {
+  const l = setFor(device);
+  const { awayLimits, away } = rulesOf(device);
+  return [l.maxHeight ?? 0, l.maxMbps ?? 0, away && awayLimits?.maxHeight ? 1 : 0, away && awayLimits?.maxMbps ? 1 : 0].join(',');
+};
+/** The same when it's a preference: looked for first, but nothing is refused or converted for it. */
+export const preferredOn = (device?: string): Limits => (rulesOf(device).prefer ? setFor(device) : {});
 export const isLimited = (l: Limits) => !!(l.maxHeight || l.maxMbps || l.maxStreams);
 
 /** The service this profile uses: its own, those of the profile it borrows from, or the admin's for an account that shares them. */
@@ -54,11 +73,11 @@ export function overLimit(l: Limits, r: { title: string; size: number }, minutes
 }
 
 /** A shared account opens only what Play fetched for it, or what's kept on the server, and nothing above its quality - unless it's `converted` to fit. */
-export function mayOpen(userId: string, path: string, converted = false): boolean {
+export function mayOpen(userId: string, device: string, path: string, converted = false): boolean {
   if (isShared(userId) && !path.startsWith('/content/uncategorized/') && !path.startsWith('disk:')) return false;
   if (path.includes('/../') || path.endsWith('/..')) return false;
   if (converted) return true;
-  const max = limitsOf(userId).maxHeight;
+  const max = limitsOf(userId, device).maxHeight;
   if (max && path.startsWith('disk:')) return keptHeight(path) <= max;
   return !max || !path.split('/').some((part) => parseRelease(part).resolution > max);
 }
@@ -119,13 +138,13 @@ export class Pace {
   }
 }
 const paces = new Map<string, { pace: Pace; at: number }>();
-/** One device's streams together stay within the account's bandwidth. Nothing for an account without a limit. */
+/** One device's streams together stay within its bandwidth. Nothing when there's no limit. */
 export function paceFor(userId: string, device: string): Transform[] {
-  if (!limitsOf(userId).maxMbps) return [];
+  if (!limitsOf(userId, device).maxMbps) return [];
   const now = Date.now();
   for (const [k, v] of paces) if (now - v.at > 6 * 3600_000) paces.delete(k);
   const key = `${userId}|${device}`;
-  const p = paces.get(key) ?? { pace: new Pace(() => limitsOf(userId).maxMbps ?? 0), at: now };
+  const p = paces.get(key) ?? { pace: new Pace(() => limitsOf(userId, device).maxMbps ?? 0), at: now };
   p.at = now;
   paces.set(key, p);
   return [p.pace.through()];

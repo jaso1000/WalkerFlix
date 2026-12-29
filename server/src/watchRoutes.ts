@@ -4,8 +4,9 @@ import { castDevice } from './castStore';
 import { Router } from 'express';
 import { validateIdParam } from './auth';
 import { runImport, ImportSources } from './services/libraryImport';
-import { deviceName, isHomeAddress, noteOps, noteReport } from './history';
-import { getProfiles } from './store';
+import { BLOCKED, nameOf } from './devices';
+import { isHomeAddress, noteOps, noteReport } from './history';
+import { getProfiles, rulesOf } from './store';
 import { serviceFor } from './limits';
 import { applyOps, mergeImport, moveTitles, TitleMove, WatchOp, watchStateFor } from './watchStore';
 
@@ -27,7 +28,7 @@ watchRouter.post('/:profileId/ops', (req, res) => {
   const picked = getProfiles(req.userId!).find((p) => p.id === req.params.profileId)?.listOnly;
   applyOps(req.userId!, req.params.profileId, (picked ? ops.filter((o) => o?.op !== 'list-add') : ops) as WatchOp[]);
   try {
-    noteOps(req.userId!, req.params.profileId, ops as WatchOp[], { device: deviceName(req.get('x-walkerflix-device'), req.get('user-agent')), away: !isHomeAddress(req.ip) });
+    noteOps(req.userId!, req.params.profileId, ops as WatchOp[], { device: nameOf(req), away: !isHomeAddress(req.ip) });
   } catch (e) {
     console.error('[history] could not note playback', e); // never in the way of saving where you're up to
   }
@@ -39,7 +40,9 @@ watchRouter.post('/:profileId/now', (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const num = (v: unknown) => v === undefined || v === null || Number.isInteger(v);
   if ((b.type !== 'movie' && b.type !== 'tv') || !Number.isInteger(b.tmdbId) || !num(b.season) || !num(b.episode)) return void res.status(400).json({ error: 'type and tmdbId are required.' });
-  const from = { device: deviceName(req.get('x-walkerflix-device'), req.get('user-agent')), away: !isHomeAddress(req.ip) };
+  // The apps can be playing straight from InfiniDysk, which nothing here can stop: they stop when told.
+  if (rulesOf(req.device).blocked && b.state !== 'closed') return void res.json({ stop: BLOCKED });
+  const from = { device: nameOf(req), away: !isHomeAddress(req.ip) };
   res.json({ again: noteReport(req.userId!, req.params.profileId, b, from, b.cast === true ? castDevice(req.device!) : req.device!, req.ip ?? '') });
 });
 

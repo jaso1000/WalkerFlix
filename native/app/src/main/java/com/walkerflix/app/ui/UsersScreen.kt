@@ -19,8 +19,8 @@ import com.walkerflix.app.data.ServerUser
 import kotlinx.coroutines.launch
 
 // The same choices as the web app (src/lib/users.ts).
-private val QUALITIES = listOf(0 to "No limit", 1080 to "1080p", 720 to "720p", 480 to "480p")
-private val SPEEDS = listOf(0 to "No limit") + listOf(40, 25, 15, 10, 8, 5, 3).map { it to "$it Mbps" }
+internal val QUALITIES = listOf(0 to "No limit", 1080 to "1080p", 720 to "720p", 480 to "480p")
+internal val SPEEDS = listOf(0 to "No limit") + listOf(40, 25, 15, 10, 8, 5, 3).map { it to "$it Mbps" }
 private val DEVICES = listOf(0 to "No limit") + (1..5).map { it to if (it == 1) "1 device" else "$it devices" }
 
 /** Settings > Accounts: people with their own sign-in and profiles, and what each may use. */
@@ -41,7 +41,7 @@ internal fun UsersPage(app: AppState, back: () -> Unit) {
         user != null -> EditUser(app, user, { u -> users = users?.map { if (it.id == u.id) u else it } }, done)
         else -> Page("Accounts", back) {
             Body {
-                Hint("Each account has its own sign-in, profiles, lists and history. For people at home who can share your sign-in, add a profile instead.")
+                Hint("For people outside your home. At home, add a profile instead.")
                 val l = users
                 if (l == null) { if (error == null) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally), color = C.brand) }
                 else CardBlock {
@@ -63,15 +63,15 @@ private fun ColumnScope.Allow(shared: Boolean, limits: Limits, onShared: (Boolea
     var menu by remember { mutableStateOf<String?>(null) }
     fun label(l: List<Pair<Int, String>>, v: Int, unit: String) = l.find { it.first == v }?.second ?: "$v $unit"
     GroupLabel("SERVICES")
-    CardBlock { ListRow("Use my services", "Your InfiniDysk, indexers and TMDB, without seeing their keys", toggle = shared, divider = false, initial = first) { onShared(!shared) } }
-    if (!shared) Hint("They’ll need to add their own InfiniDysk and indexers before anything plays.")
+    CardBlock { ListRow("Use my services", "They won’t see your keys", toggle = shared, divider = false, initial = first) { onShared(!shared) } }
+    if (!shared) Hint("They’ll need their own InfiniDysk and indexers.")
     GroupLabel("LIMITS")
     CardBlock {
         ListRow("Highest quality", value = label(QUALITIES, limits.maxHeight, "p"), chevron = true, divider = false) { menu = "quality" }
         ListRow("Bandwidth for each device", value = label(SPEEDS, limits.maxMbps, "Mbps"), chevron = true) { menu = "speed" }
         ListRow("Playing at once", value = label(DEVICES, limits.maxStreams, "devices"), chevron = true) { menu = "devices" }
     }
-    Hint("These cover every profile on the account. The server applies them, so they can’t be changed from their side. With a limit set, their video goes through the server.")
+    Hint("Covers every profile on the account.")
     @Composable
     fun pick(title: String, options: List<Pair<Int, String>>, current: Int, set: (Int) -> Unit) = Menu(title, { menu = null }) { options.forEach { (v, l) -> MenuItem(l, selected = v == current) { menu = null; set(v) } } }
     when (menu) {
@@ -100,7 +100,7 @@ private fun AddUser(app: AppState, done: () -> Unit) {
                 busy = true
                 scope.launch { try { app.server.addUser(name, password, shared, limits); done() } catch (e: Exception) { error = e.message ?: "Couldn’t add them"; busy = false } }
             }
-            Hint("They sign in with this on any device, then make their own profiles.")
+            Hint("They can make their own profiles.")
         }
     }
 }

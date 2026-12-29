@@ -23,6 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -199,7 +202,7 @@ private fun EditProfile(app: AppState, p: Profile, all: List<Profile>, onDismiss
         }
         "watch" -> Menu("What they can watch", toKids) {
             MenuItem("Anything for their age", "They can search and look around", selected = !p.listOnly) { put(p.copy(listOnly = false)); toKids() }
-            MenuItem("Only what’s on their My List", "No search, and they can’t add to it. You do, with Add to someone else’s list on any title.", selected = p.listOnly) { put(p.copy(listOnly = true)); toKids() }
+            MenuItem("Only what’s on their My List", "No search. You add titles for them.", selected = p.listOnly) { put(p.copy(listOnly = true)); toKids() }
         }
         "spin" -> Section("Spin", p, p.noSpin, toKids) { put(p.copy(noSpin = it)) }
         "franchises" -> Section("Franchises", p, p.noFranchises, toKids) { put(p.copy(noFranchises = it)) }
@@ -274,7 +277,7 @@ private fun LimitHere(title: String, options: List<Pair<Int, String>>, now: Int?
 @Composable
 private fun Section(name: String, p: Profile, gone: Boolean, back: () -> Unit, onChange: (Boolean) -> Unit) = Menu("$name for ${p.name}", back) {
     MenuItem("Show it", selected = !gone) { onChange(false); back() }
-    MenuItem("Remove it", "It’s gone from their menu on every device", selected = gone) { onChange(true); back() }
+    MenuItem("Remove it", "Gone from their menu", selected = gone) { onChange(true); back() }
 }
 
 @Composable
@@ -311,13 +314,31 @@ private fun PicturePicker(p: Profile, index: Int, onDismiss: () -> Unit, onChang
     }
 }
 
-/** 4-digit PIN with an on-screen keypad (works with a remote). `check` null: choosing a new one. */
+/** 4-digit PIN with an on-screen keypad (works with a remote, and with its number buttons or a keyboard's). `check` null: choosing a new one. */
 @Composable
 fun PinPad(title: String, check: String?, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     var digits by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    fun press(k: Char) {
+        if (k == '<') digits = digits.dropLast(1)
+        else if (digits.length < 4) {
+            digits += k
+            wrong = false
+            if (digits.length == 4) { if (check == null || digits == check) onDone(digits) else { wrong = true; digits = "" } }
+        }
+    }
+    val typed = Modifier.onPreviewKeyEvent { e ->
+        val k = when (val c = e.nativeKeyEvent.keyCode) {
+            in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> '0' + (c - android.view.KeyEvent.KEYCODE_0)
+            in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (c - android.view.KeyEvent.KEYCODE_NUMPAD_0)
+            android.view.KeyEvent.KEYCODE_DEL -> '<'
+            else -> return@onPreviewKeyEvent false
+        }
+        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) press(k)
+        true
+    }
     Menu(null, onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        Column(typed.fillMaxWidth().padding(vertical = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Text(title, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(4) { i -> Box(Modifier.size(14.dp).clip(CircleShape).background(if (i < digits.length) C.brand else if (wrong) C.danger else C.surfaceAlt)) } }
             Text(if (wrong) "Wrong PIN, try again" else " ", color = C.danger, fontSize = 13.sp)
@@ -325,14 +346,7 @@ fun PinPad(title: String, check: String?, onDismiss: () -> Unit, onDone: (String
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { k ->
                         if (k == ' ') Spacer(Modifier.size(76.dp, 56.dp))
-                        else Focusable(zoom = 1.05f, feel = Haptics::tap, onClick = {
-                            if (k == '<') digits = digits.dropLast(1)
-                            else if (digits.length < 4) {
-                                digits += k
-                                wrong = false
-                                if (digits.length == 4) { if (check == null || digits == check) onDone(digits) else { wrong = true; digits = "" } }
-                            }
-                        }) {
+                        else Focusable(zoom = 1.05f, feel = Haptics::tap, onClick = { press(k) }) {
                             Box(Modifier.size(76.dp, 56.dp).background(C.surfaceAlt), contentAlignment = Alignment.Center) { if (k == '<') Icon(Ion.backspaceOutline, 22.dp, C.text, label = "Delete") else Text("$k", color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                         }
                     }

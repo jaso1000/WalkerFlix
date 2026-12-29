@@ -67,7 +67,7 @@ export default function ImportScreen() {
         <Hint>Importing runs on your WalkerFlix server. Connect to it in Settings first.</Hint>
       ) : (
         <>
-          <Hint>Fill in any of these. Radarr and Sonarr titles go in My List; Plex adds what you’ve watched and where you’re up to. The addresses and keys are used once and not saved.</Hint>
+          <Hint>Fill in any of these. Keys are used once and not saved.</Hint>
           <GroupLabel>RADARR</GroupLabel>
           <Field label="URL" value={radarrUrl} onChangeText={setRadarrUrl} placeholder="http://192.168.1.10:7878" keyboardType="url" />
           <Field label="API key" value={radarrKey} onChangeText={setRadarrKey} placeholder="Settings › General › API Key" secureTextEntry />

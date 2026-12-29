@@ -127,6 +127,10 @@ fun Root(app: AppState) {
         val signedOut by app.signedOut.collectAsState()
         LaunchedEffect(signedOut) { if (signedOut > 0 && app.session.token != null) { app.forget(); offline = null; nav.replace(Screen.Login) } }
 
+        // The admin locked this device to a profile meanwhile: start again as that one.
+        val lockedOut by app.lockedOut.collectAsState()
+        LaunchedEffect(lockedOut) { if (lockedOut > 0) { app.relock(); nav.forgetSections(); nav.replace(Screen.Who(again = true)); attempt++ } }
+
         // Started with no connection: look for it now and then. A change of network looks at once.
         val noServer by app.offline.collectAsState()
         androidx.lifecycle.compose.LifecycleResumeEffect(noServer) {
@@ -140,7 +144,7 @@ fun Root(app: AppState) {
             if (nav.section == null) return@LaunchedEffect
             app.notices.plan()
             app.updates.look()
-            app.updates.sayOnce()?.let { android.widget.Toast.makeText(ctx, "WalkerFlix $it is ready: Settings > App Updates", android.widget.Toast.LENGTH_LONG).show() }
+            app.updates.sayOnce()?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { android.widget.Toast.makeText(ctx, "WalkerFlix $it is ready: Settings > App Updates", android.widget.Toast.LENGTH_LONG).show() } }
         }
 
         // Android TV search and voice: open what was asked for once someone's watching.

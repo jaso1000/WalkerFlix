@@ -141,7 +141,7 @@ fun StatsScreen(app: AppState, nav: Nav) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Tile("${s.peak.streams}", "Most at once"); Tile("${if (s.total.plays > 0) (s.total.away * 100f / s.total.plays + 0.5f).toInt() else 0}%", "Over the internet") }
             if (who.isEmpty()) TopList("USAGE BY ACCOUNT", s.byAccount, { "${plays(it.plays)} · ${it.people} ${if (it.people == 1) "profile" else "profiles"} watched" }) { pick(w = it.key) }
             if (account != null) TopList("${account.name.uppercase()}, BY PROFILE", s.active) { pick(w = it.key) }
-            if (s.total.plays == 0) Hint(if (search.isNotEmpty()) "Nothing watched matches “$search”${if (who.isNotEmpty() || date != null || days != "0") " with these filters" else ""}." else "Nothing watched ${if (days == "0" && date == null) "yet" else "in this time"}. A viewing shows up here after a minute.")
+            if (s.total.plays == 0) Hint(if (search.isNotEmpty()) "Nothing watched matches “$search”${if (who.isNotEmpty() || date != null || days != "0") " with these filters" else ""}." else "Nothing watched ${if (days == "0" && date == null) "yet" else "in this time"}.")
             else {
                 SideBySide(wide, { TopList("MOST WATCHED MOVIES", s.movies) { open("movie", it.id ?: 0) } }, { TopList("MOST WATCHED TV SHOWS", s.shows) { open("tv", it.id ?: 0) } })
                 SideBySide(wide, { if (who.isEmpty()) TopList("MOST ACTIVE PEOPLE", s.active) { pick(w = it.key) } }, { TopList("MOST ACTIVE DEVICES", s.devices) {} })
@@ -177,7 +177,7 @@ fun StatsScreen(app: AppState, nav: Nav) {
                     }
                 }
             }
-            Hint(String.format(Locale.ENGLISH, "All history is kept on your server: %,d %s using %s. Watching in Plex or Jellyfin isn’t counted.", s.storage.viewings, if (s.storage.viewings == 1) "viewing" else "viewings", bytes(s.storage.bytes)), C.textMuted)
+            Hint(String.format(Locale.ENGLISH, "History: %,d %s using %s. Plex and Jellyfin aren’t counted.", s.storage.viewings, if (s.storage.viewings == 1) "viewing" else "viewings", bytes(s.storage.bytes)), C.textMuted)
         } }
     }
     if (picking == "who") Menu("Who", { picking = null }) {
@@ -359,7 +359,7 @@ fun AccessPage(app: AppState, title: String, what: String, intro: String, note: 
                     ListRow(v.name, icon = Ion.personOutline, tint = C.brand, toggle = v.on, divider = i > 0, initial = i == 0) { scope.launch { run { app.server.setAccess(what, v.key, !v.on) } } }
                 }
             }
-            Hint((if (list?.isEmpty() == true) "There’s nobody else to choose yet. " else "") + "$note Someone already in the app sees the change after switching profile or reopening it.")
+            Hint((if (list?.isEmpty() == true) "There’s nobody else to choose yet. " else "") + "$note Applies when they reopen the app.")
         }
     }
 }

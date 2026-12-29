@@ -2,7 +2,7 @@
 // the browser: the server searches, hands back results with the key taken out of every link, and
 // does the playing itself (services/playFlow.ts), putting the key back only for a link on that
 // indexer's own host. Everything is scoped to the signed-in user (req.userId from requireAuth).
-import { Router } from 'express';
+import { Request, Router } from 'express';
 import { validateIdParam } from './auth';
 import { mergeServiceConfig } from './services/mergeServiceConfig';
 import { hideKey, NzbRelease, parseTarget, testIndexer } from './services/newznab';
@@ -12,6 +12,7 @@ import { parseCaps } from './shared/deviceCaps';
 import { releaseTags } from './shared/releaseParse';
 import { cancelJob, jobView, searchRanked, startPlay } from './services/playFlow';
 import { isShared, serviceFor } from './limits';
+import { rulesOf } from './store';
 import { cleanPlayerPrefs, isIndexerService } from './types';
 
 export const playRouter = Router();
@@ -27,6 +28,12 @@ const rankOpts = (b: Record<string, unknown>) => ({
   converts: b.converts === true,
 });
 
+/** What the device can do, less what the admin says it can't. */
+const capsOf = (req: Request, b: Record<string, unknown>) => {
+  const caps = parseCaps(b.caps);
+  return rulesOf(req.device).noDts ? { ...caps, audio: { ...caps.audio, dts: false } } : caps;
+};
+
 const fromDisk = (v: unknown) => (v as { service?: unknown } | null)?.service === 'disk';
 export function parseReleaseBody(v: unknown): NzbRelease | null {
   const r = (v ?? {}) as Record<string, unknown>;
@@ -40,7 +47,8 @@ playRouter.post('/:profileId/releases', async (req, res) => {
   const target = parseTarget(b.target);
   if (!target) return void res.status(400).json({ error: 'A movie or episode to search for is required.' });
   try {
-    const { ranked, errors } = await searchRanked(req.userId!, req.params.profileId, target, parseCaps(b.caps), rankOpts(b));
+    const caps = capsOf(req, b);
+    const { ranked, errors } = await searchRanked(req.userId!, req.device, req.params.profileId, target, caps, rankOpts(b));
     const failed = failedReleases(req.userId!);
     const episode = target.type === 'tv' && target.episode !== undefined ? { season: target.season, episode: target.episode } : undefined;
     res.json({ errors, releases: ranked.map((r) => ({ failed: failedOf(failed, r.release, episode), release: r.release, problems: r.problems, notes: r.notes, mbps: r.mbps, tags: releaseTags(r.parsed) })) });
@@ -56,7 +64,7 @@ playRouter.post('/:profileId/start', (req, res) => {
   // Last time it was the copy kept here: that's found again, or else a release is.
   const release = b.release && !fromDisk(b.release) ? parseReleaseBody(b.release) : undefined;
   if (release === null) return void res.status(400).json({ error: 'Bad release.' });
-  const id = startPlay(req.userId!, req.params.profileId, { target, caps: parseCaps(b.caps), opts: rankOpts(b), release, fallback: b.fallback === true, needAudio: cleanPlayerPrefs({ needAudio: b.needAudio }).needAudio, retry: b.retry === true, fit: b.fit === true });
+  const id = startPlay(req.userId!, req.device!, req.params.profileId, { target, caps: capsOf(req, b), opts: rankOpts(b), release, fallback: b.fallback === true, needAudio: cleanPlayerPrefs({ needAudio: b.needAudio }).needAudio, retry: b.retry === true, fit: b.fit === true });
   res.json({ id });
 });
 

@@ -18,6 +18,7 @@ import { requestSessionId, validateIdParam } from './auth';
 import { castFor, endCast, isSmartDisplay, startCast } from './castStore';
 import { handOver, limitsOf, mayOpen, paceFor, startStream, tighter, tooMany, serviceFor } from './limits';
 import { countParts, master, part, playlist, soundOf, stopConverting, wordsOf } from './convert';
+import { mayPlay } from './devices';
 import { hold, used } from './hold';
 import { pickQuality, tallOf, typeOf, VideoInfo } from './webVideo';
 import { keptFile } from './keepStore';
@@ -173,11 +174,11 @@ export async function audioIn(userId: string, profileId: string, idysk: ServiceC
   return (await probe(await linkFor(idysk, `${userId}:${profileId}:${path}`, path), timeoutMs)).audio;
 }
 
-function setup(req: { userId?: string; params: { profileId: string }; query: Record<string, unknown> }) {
+function setup(req: { userId?: string; device?: string; params: { profileId: string }; query: Record<string, unknown> }) {
   const path = req.query.path;
   if (!validPath(path)) throw Object.assign(new Error('A file path is required.'), { status: 400 });
   // Everything that comes this way is converted to fit, or only looks at the file. /file sends it as it is, and checks for itself.
-  if (!mayOpen(req.userId!, path, true)) throw Object.assign(new Error('This account can’t play that one.'), { status: 403 });
+  if (!mayOpen(req.userId!, req.device!, path, true)) throw Object.assign(new Error('This account can’t play that one.'), { status: 403 });
   const key = `${req.userId}:${req.params.profileId}:${path}`;
   if (path.startsWith('disk:')) {
     if (!keptFile(req.userId!, path)) throw Object.assign(new Error('That’s no longer on the server.'), { status: 404 });
@@ -206,7 +207,7 @@ streamRouter.get('/:profileId/file', async (req, res) => {
     res.status(400).json({ error: 'path is required.' });
     return;
   }
-  if (!mayOpen(req.userId!, path)) return void res.status(403).json({ error: 'This account can’t play that one.' });
+  if (!mayOpen(req.userId!, req.device!, path)) return void res.status(403).json({ error: 'This account can’t play that one.' });
   // Saving to a phone isn't watching, but keeps to the same speed.
   const saving = req.query.save === '1';
   const done = saving ? () => undefined : startStream(req.userId!, req.device!);
@@ -279,14 +280,14 @@ interface Asked { userId: string; profileId: string; device: string; path: strin
 async function sendHls(who: Asked, name: string, res: Response, how: string) {
   const { userId, device } = who;
   try {
-    const { path, idysk, key } = setup({ userId, params: { profileId: who.profileId }, query: { path: who.path } });
+    const { path, idysk, key } = setup({ userId, device, params: { profileId: who.profileId }, query: { path: who.path } });
     const m = /^(?:(master)|(v|a\d{1,2}|s\d{1,2})(?:-(\d{1,5}))?)\.(m3u8|ts|vtt)$/.exec(name);
     if (!m) return void res.status(404).json({ error: 'No such part.' });
     const entry = await linkFor(idysk, key, path);
     const info = await probe(entry);
     if (!info.duration || !info.video) throw new Error('This file can’t be read.');
     const source = { ...info, url: entry.url };
-    const own = limitsOf(userId);
+    const own = limitsOf(userId, device);
     const limits = who.small ? { ...own, maxHeight: Math.min(own.maxHeight || 720, 720) } : own;
     const track = m[2];
     if (track && track !== 'v' && !(track[0] === 'a' ? soundOf(source) : wordsOf(source)).some((x) => x.index === Number(track.slice(1)))) return void res.status(404).json({ error: 'No such track.' });
@@ -320,7 +321,7 @@ streamRouter.get('/:profileId/hls/:file/:name', (req, res) =>
 streamRouter.post('/:profileId/cast', (req, res) => {
   try {
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const { path } = setup({ userId: req.userId, params: { profileId: req.params.profileId }, query: b });
+    const { path } = setup({ userId: req.userId, device: req.device, params: { profileId: req.params.profileId }, query: b });
     const index = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : undefined);
     const token = startCast({ userId: req.userId!, profileId: req.params.profileId, path, audio: index(b.audio), sub: index(b.sub), small: b.small === true }, requestSessionId(req)!);
     handOver(req.userId!, req.device!);
@@ -345,6 +346,7 @@ castRouter.use((req, res, next) => {
 castRouter.get('/:token/:name', (req, res) => {
   const c = castFor(req.params.token);
   if (!c) return void res.status(404).json({ error: 'That’s no longer being cast.' });
+  if (!mayPlay(c.device, res)) return;
   if (req.params.name === 'master.m3u8') {
     // The web app can't tell what it's casting to, but the device itself says.
     if (isSmartDisplay(req.get('user-agent'), req.get('cast-device-capabilities'))) c.small = true;
@@ -373,6 +375,8 @@ streamRouter.get('/:profileId/thumb', async (req, res) => {
     const send = (img: Buffer) => {
       res.setHeader('Content-Type', 'image/jpeg');
       res.setHeader('Cache-Control', 'private, max-age=86400');
+      // Kept for a day, and what the admin set may have changed by then.
+      for (const h of ['X-WalkerFlix-Limits', 'X-WalkerFlix-No-DTS']) res.removeHeader(h);
       res.end(img);
     };
     const hit = thumbCache.get(ck);
@@ -491,7 +495,7 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     // On mobile data the browser passes on the profile's limits for it, unless a quality was picked by hand.
     const own = (v: unknown, most: number) => (Number(v) > 0 && Number(v) <= most ? Math.round(Number(v)) : undefined);
     const mine = asked === 'auto' ? { maxHeight: own(req.query.maxh, 4320), maxMbps: own(req.query.mbps, 1000) } : {};
-    const limits = tighter(limitsOf(req.userId!), mine);
+    const limits = tighter(limitsOf(req.userId!, req.device), mine);
     let quality = pickQuality(asked, info?.video, info?.bitrate ?? 0, fast, req.query.hevc === '1');
     // Picture subtitles have to be drawn into the video, so that means re-encoding.
     if (sub?.image && quality === 'original') quality = '1080';

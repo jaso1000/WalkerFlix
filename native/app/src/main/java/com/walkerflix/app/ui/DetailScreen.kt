@@ -73,6 +73,8 @@ private class Title(
     fun downloadOf(e: Episode) = here[e.season to e.episode]
     fun keptItem(e: Episode) = keep?.title?.items?.find { it.season == e.season && it.episode == e.episode }
     fun isSaved(e: Episode) = (e.season to e.episode) in saved
+    /** Not a kids profile's business. */
+    val savedNote = if (app.profile.value?.kids != null) null else serverNote(keep?.title)
     val movie = type == "movie"
     /** Kids profiles don't show it: there it's only behind holding Play or an episode. */
     val canChoose = app.profile.value?.kids == null
@@ -308,6 +310,7 @@ private fun SeasonTabs(t: Title) {
                 Row(Modifier.background(if (on) C.brand else if (tv) C.surfaceAlt else C.surface).padding(horizontal = if (tv) 11.dp else 14.dp, vertical = if (tv) 5.dp else 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                     Text(if (s.number == 0) "Specials" else "Season ${s.number}", color = if (on) Color.White else C.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     if (seasonDone(t, s)) Icon(Ion.checkmarkCircle, if (tv) 14.dp else 15.dp, if (on) Color.White else C.success)
+                    if (seasonSaved(t.keep?.title, s.number)) Icon(Ion.serverOutline, 13.dp, if (on) Color.White else C.success, label = "On the server")
                 }
             }
         }
@@ -380,9 +383,10 @@ private fun TvDetail(t: Title) {
                             if (kind.isNotEmpty()) Text(kind, color = C.textSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = narrow.padding(top = 3.dp))
                             val e = onEpisode.value?.takeIf { it.overview.orEmpty().isNotBlank() }
                             (e?.overview ?: d.overview ?: "").takeIf { it.isNotBlank() || (show && t.episodes?.any { x -> x.overview.orEmpty().isNotBlank() } == true) }
-                                ?.let { TvStory(if (e != null) "S${e.season} E${e.episode} · ${e.name}" else d.label, it, (if (show) 3 else 4) - (if (t.notice != null) 1 else 0), if (show) 13.sp else 14.sp, if (show) 18.sp else 19.sp, Modifier.padding(top = if (show) 5.dp else 9.dp), show) }
+                                ?.let { TvStory(if (e != null) "S${e.season} E${e.episode} · ${e.name}" else d.label, it, (if (show) 3 else 4) - (if (t.notice != null) 1 else 0) - (if (t.savedNote != null && t.notice == null) 1 else 0), if (show) 13.sp else 14.sp, if (show) 18.sp else 19.sp, Modifier.padding(top = if (show) 5.dp else 9.dp), show) }
                         }
                         t.notice?.let { CinemaCard(it, Modifier.padding(top = if (show) 8.dp else 14.dp)) }
+                        ServerNote(t.savedNote, Modifier.padding(top = if (show) 6.dp else 10.dp))
                         // Scrolls only if a long label needs it; moved out by the room its first highlight takes.
                         Row(Modifier.padding(top = if (show) 10.dp else if (t.notice != null) 12.dp else 18.dp).offset(x = (-4).dp).horizontalScroll(rememberScrollState()).padding(4.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(10.dp)) {
                             ActionButton(t.mainLabel, Ion.play, primary = true, memoryKey = "play", initial = t.from == null, onLongClick = t.holdPlay) { t.play() }
@@ -433,12 +437,13 @@ private fun TvEpisode(t: Title, e: Episode, initial: Boolean, onSelect: (Boolean
             Box(Modifier.fillMaxSize().background(C.surfaceAlt), contentAlignment = Alignment.Center) {
                 if (e.stillPath != null) AsyncImage(Img.still(e.stillPath), e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(Ion.tvOutline, 30.dp, C.textMuted)
                 if (p?.watched == true) RoundMark(Mark.Watched, Modifier.align(Alignment.TopEnd).padding(7.dp))
+                if (t.isSaved(e)) Box(Modifier.align(Alignment.TopStart).padding(7.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) { Icon(Ion.serverOutline, 13.dp, C.success, label = "On the server") }
                 if (p != null && !p.watched && p.duration > 0) CardProgress((p.position / p.duration).toFloat(), focused)
             }
         }
         Text("${e.episode}. ${e.name}", color = C.text, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         val state = if (p?.watched == true) "Watched" else if (p != null && p.position > 0) timeLeft(p) else null
-        val sub = listOfNotNull(state, airs(e, aired), if (state == null || p?.watched == true) minutes(e.runtime) else null, if (t.isSaved(e)) "On the server" else null).filter { it.isNotEmpty() }.joinToString(" · ")
+        val sub = listOfNotNull(if (t.isSaved(e)) "Saved" else null, state, airs(e, aired), if (state == null || p?.watched == true) minutes(e.runtime) else null).filter { it.isNotEmpty() }.joinToString(" · ")
         if (sub.isNotEmpty()) Text(sub, color = C.textSecondary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -560,6 +565,7 @@ private fun PhoneDetail(t: Title) {
             val haptics = rememberHaptics()
             Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
                 t.notice?.let { CinemaCard(it, Modifier.fillMaxWidth()) }
+                ServerNote(t.savedNote, onClick = if (t.canKeep) t.openKeep else null)
                 ActionButton(t.mainLabel, Ion.play, primary = true, modifier = Modifier.fillMaxWidth(), onLongClick = t.holdPlay) { t.play() }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val each = Modifier.weight(1f)
@@ -682,7 +688,7 @@ private fun PhoneEpisode(t: Title, e: Episode) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val facts = listOfNotNull(airs(e, aired), minutes(e.runtime)).joinToString(" · ")
                     t.downloadOf(e)?.let { x -> if (x.state == Dl.READY || x.percent == 0) Icon(Ion.downloadOutline, 13.dp, downloadTint(x), Modifier.padding(end = 5.dp), label = if (x.state == Dl.READY) "On this phone" else "Downloading") else Text("${x.percent}% · ", color = downloadTint(x), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                    if (t.isSaved(e)) Icon(Ion.serverOutline, 13.dp, C.success, Modifier.padding(end = 5.dp), label = "On the server")
+                    if (t.isSaved(e)) { Icon(Ion.serverOutline, 12.dp, C.success, Modifier.padding(end = 4.dp), label = "On the server"); Text("Saved · ", color = C.success, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     if (watched) Text(if (facts.isNotEmpty()) "Watched · " else "Watched", color = C.success, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(facts, color = C.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -787,6 +793,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
                         words()
                         Text(story, color = C.textSecondary, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp))
                     }
+                    if (saved != null && t.canChoose) ServerNote(serverNote(keeping.info?.title, saved), Modifier.padding(top = 10.dp))
                     // Scrolls only if it needs to; moved out by the room its first highlight takes.
                     Row(Modifier.padding(top = 14.dp).offset(x = (-4).dp).horizontalScroll(rememberScrollState()).padding(4.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(10.dp)) {
                         if (aired) ActionButton(playLabel, Ion.play, primary = true, memoryKey = "play", initial = true, onLongClick = { playMenu = true }) { t.play(request) }
@@ -820,6 +827,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp)) {
                 words()
                 if (begun && p!!.duration > 0) Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(C.surfaceAlt)) { Box(Modifier.fillMaxHeight().fillMaxWidth((p.position / p.duration).toFloat().coerceIn(0f, 1f)).background(C.brand)) }
+                if (saved != null && t.canChoose) ServerNote(serverNote(keeping.info?.title, saved), Modifier.padding(top = 14.dp), if (t.canKeep) ({ keepMenu = true }) else null)
                 if (aired) ActionButton(playLabel, Ion.play, primary = true, modifier = Modifier.padding(top = 14.dp).fillMaxWidth(), onLongClick = { playMenu = true }) { t.play(request) }
                 Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
                     val each = Modifier.weight(1f)

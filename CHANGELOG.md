@@ -2,6 +2,23 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.81 (2026-12-29)
+
+### New
+
+- **An Admin page** in Settings, on the web, phones and TVs. It shows who's watching, how much drive space is left, and every device that's signed in. Accounts, Kept on Server and the other server settings are in there now too.
+- **Settings for each device.** See what's set on it, and change it from here: top quality and bandwidth (with separate ones for away from home) and avoiding DTS. What you set is used instead, and the device shows it as set by the admin. You choose whether it's a preference, which still plays something bigger when that's all there is, or a limit, where the server shrinks it to fit.
+- **More for each device.** Give it a name, turn off playing, lock it to one profile, or sign it out.
+- **You can see when something's saved on the server**, on the page of a movie, show or episode, with how far along it is.
+- **Type a PIN with the remote's number buttons** on a TV.
+
+### Changed
+
+- **Kept on Server** shows posters. A show opens into its seasons and their episodes, and you can stop keeping a single season.
+- Settings has far less to read and is in a more sensible order. A device locked to a profile no longer shows settings it can't use.
+
+Update the server and the apps together. The Admin page only shows and changes a device's own settings once it has the new app.
+
 ## 0.3.80 (2026-12-29)
 
 ### New

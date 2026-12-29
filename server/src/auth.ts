@@ -11,6 +11,8 @@ import { createHmac } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { hashPassword, randomToken, verifyPassword } from './crypto';
 import { lockedMay } from './deviceLock';
+import { noteDevice } from './devices';
+import { limitsHeader, limitsOf } from './limits';
 import {
   deviceOf,
   createSession,
@@ -23,6 +25,7 @@ import {
   findSessionByHash,
   findSessionIdByImageToken,
   getProfiles,
+  rulesOf,
   sessionLock,
   setSessionLock,
   touchSession,
@@ -110,11 +113,12 @@ export function authState(req: Request, res: Response): AuthState {
   const user = getAuthenticatedUser(req);
   if (!user) return { state: 'needs-login' };
   const lock = sessionLock(requestSessionId(req)!);
+  const limits = limitsOf(user.id, deviceOf(requestSessionId(req)!));
   if (lock) {
     if (req.cookies?.[SESSION_COOKIE]) setCookie(req, res, req.cookies[SESSION_COOKIE], LOCKED_DURATION_MS);
-    return { state: 'authenticated', username: user.username, role: 'user', shared: true, limits: user.role === 'admin' ? {} : (user.limits ?? {}), lock: { id: lock, name: getProfiles(user.id).find((p) => p.id === lock)?.name ?? '' } };
+    return { state: 'authenticated', username: user.username, role: 'user', shared: true, limits, lock: { id: lock, name: getProfiles(user.id).find((p) => p.id === lock)?.name ?? '' } };
   }
-  return { state: 'authenticated', username: user.username, role: user.role, ...(user.role === 'admin' ? {} : { shared: user.shared === true, limits: user.limits ?? {} }) };
+  return { state: 'authenticated', username: user.username, role: user.role, limits, ...(user.role === 'admin' ? {} : { shared: user.shared === true }) };
 }
 
 /** A session with no cookie, for a device that keeps the id itself. */
@@ -242,12 +246,17 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
   req.userId = user.id;
   req.userRole = user.role;
+  req.device = deviceOf(requestSessionId(req)!);
+  noteDevice(req, requestSessionId(req)!);
+  // What the admin set for this device, which it uses instead of its own settings.
+  res.set('X-WalkerFlix-Limits', limitsHeader(req.device));
+  if (req.get('x-walkerflix-device')) res.set('X-WalkerFlix-No-DTS', { true: '1', false: '0' }[String(rulesOf(req.device).noDts)] ?? '-');
   req.lock = sessionLock(requestSessionId(req)!);
   if (req.lock) {
     req.userRole = 'user';
-    if (!lockedMay(req.method, req.originalUrl, req.lock)) return void res.status(403).json({ error: 'This device is locked to one profile.' });
+    // The header: the admin may have locked it from afar, with the app open as someone else.
+    if (!lockedMay(req.method, req.originalUrl, req.lock)) return void res.set('X-WalkerFlix-Locked', '1').status(403).json({ error: 'This device is locked to one profile.' });
   }
-  req.device = deviceOf(requestSessionId(req)!);
   next();
 }
 

@@ -6,7 +6,7 @@ export default function StatsAccessScreen() {
     <AccessPage
       title="Who Can See Stats"
       path="/api/stats/viewers"
-      intro="Your own profile always has Stats in its nav bar. Turn it on for anyone else who should see what everyone watches."
+      intro="Who can see what everyone watches."
       note="Kids profiles never see it."
     />
   );

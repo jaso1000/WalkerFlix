@@ -46,7 +46,7 @@ fun NoticesPage(app: AppState, back: () -> Unit) {
 
     Page("Notifications", back) {
         Body {
-            Hint("Hear when something on ${profile?.name}’s My List comes out, even with WalkerFlix closed.")
+            Hint("Hear when something on ${profile?.name}’s My List comes out.")
             GroupLabel("THIS PHONE")
             CardBlock {
                 ListRow("Notifications on this phone", "Checked about once an hour", toggle = on, divider = false, initial = true) {
@@ -60,17 +60,15 @@ fun NoticesPage(app: AppState, back: () -> Unit) {
                     runCatching { ctx.startActivity(if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName) else Intent(Settings.ACTION_SETTINGS)) }
                 }
             }
-            if (on) Hint("With this on for more than one profile, each notification says whose list it’s from.")
-            said?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
+            if (on)            said?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
             val p = prefs ?: return@Body
             GroupLabel("TELL ME ABOUT")
             CardBlock {
                 ListRow("New episodes", "Of the shows on your list", toggle = p.episodes, divider = false) { change(p.copy(episodes = !p.episodes)) }
-                ListRow("New seasons", "When one starts, or comes out all at once", toggle = p.seasons) { change(p.copy(seasons = !p.seasons)) }
+                ListRow("New seasons", "When a season starts", toggle = p.seasons) { change(p.copy(seasons = !p.seasons)) }
                 ListRow("Digital releases", "When a movie can be watched at home", toggle = p.home) { change(p.copy(home = !p.home)) }
                 ListRow("Cinema releases", "When a movie opens in your region", toggle = p.cinema) { change(p.copy(cinema = !p.cinema)) }
             }
-            Hint("These follow your profile onto every device. Episodes are announced once they’ve really aired, and ones you’ve already watched aren’t.")
             if (on) {
                 CardBlock { ListRow("New versions of WalkerFlix", "When there’s an update for this app", toggle = versions, divider = false) { versions = !versions; notices.versions = versions } }
             }

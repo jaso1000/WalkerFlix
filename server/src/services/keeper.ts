@@ -277,7 +277,7 @@ async function fetchOne(t: KeptTitle, i: KeptItem): Promise<void> {
   Object.assign(progress, { key: i.key, step: 'searching', done: 0, size: 0, bps: 0 });
   if (pick && (await fetchPicked(t, i, pick, episode))) return;
   const minutes = i.runtime || t.runtime || (t.type === 'tv' ? 45 : 110);
-  const { ranked, names } = await searchRanked(t.by, 'default', target, caps(t.quality), { runtimeMinutes: minutes, maxMbps: RATE[t.quality] });
+  const { ranked, names } = await searchRanked(t.by, undefined, 'default', target, caps(t.quality), { runtimeMinutes: minutes, maxMbps: RATE[t.quality] });
   if (episode) episode.names = names;
   const before = failedReleases(t.by);
   // Right quality first; a lower one is better than nothing, a bigger one isn't.
@@ -435,7 +435,7 @@ export async function releasesFor(by: string, type: KeptTitle['type'], tmdbId: n
   const title = d.title ?? d.name ?? '';
   const imdbId = d.external_ids?.imdb_id || undefined;
   const target: SearchTarget = type === 'movie' ? { type, title, year: Number(d.release_date?.slice(0, 4)) || undefined, imdbId } : { type, title, imdbId, tvdbId: d.external_ids?.tvdb_id || undefined, season: season!, episode };
-  const { ranked, errors } = await searchRanked(by, 'default', target, caps(2160), { runtimeMinutes: d.runtime || d.episode_run_time?.[0] || (type === 'tv' ? 45 : 110) });
+  const { ranked, errors } = await searchRanked(by, undefined, 'default', target, caps(2160), { runtimeMinutes: d.runtime || d.episode_run_time?.[0] || (type === 'tv' ? 45 : 110) });
   return { errors, ranked: type === 'tv' && episode === undefined ? ranked.filter((r) => r.parsed.seasonPack && r.parsed.season === season) : ranked };
 }
 

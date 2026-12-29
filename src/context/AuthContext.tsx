@@ -16,6 +16,7 @@
 import { createContext, Fragment, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { AlertHost } from '../components/AlertHost';
+import { knownLocked } from '../lib/backendApi';
 import { checkServerSession, isNativeServerMode, loadServerSession, logoutServer, onServerModeChange } from '../lib/serverMode';
 import { ServerGateScreen } from '../screens/ServerGateScreen';
 import { LoginScreen } from '../screens/web/LoginScreen';
@@ -152,6 +153,7 @@ function WebAuthGate({ children }: { children: ReactNode }) {
     try {
       const res = await fetch('/api/auth/session', { credentials: 'include' });
       const body = await res.json();
+      knownLocked(!!body.lock);
       setState(body.state);
       setAccount(body.state === 'authenticated' ? { username: body.username, role: body.role, shared: body.shared, limits: body.limits, lock: body.lock } : null);
     } catch {

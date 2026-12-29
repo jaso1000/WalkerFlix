@@ -1,9 +1,11 @@
 // Limits for what Play picks (Settings > Playback & Quality). Part of the profile's player settings,
 // unless the profile has its own for this device: those stay here and win.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { NzbRelease } from '../api/newznab';
+import { adminLimits, apiFetch, onAdminLimits } from './backendApi';
 import { onMobileData } from './mobileData';
+import { usesServer } from './serverMode';
 import { getPlayerPrefs, prefsProfile, readJson, usePlayerPrefs } from './subtitlePrefs';
 
 export interface PlaybackPrefs {
@@ -26,14 +28,33 @@ export async function limitsHere(id: string | null): Promise<LimitsHere | null> 
   for (const k of KEYS) if (Number.isFinite(p?.[k])) out[k] = p![k];
   return Object.keys(out).length ? out : null;
 }
-export const setLimitsHere = (id: string, p: LimitsHere | null) =>
-  p && KEYS.some((k) => p[k] !== undefined) ? AsyncStorage.setItem(hereKey(id), JSON.stringify(p)) : AsyncStorage.removeItem(hereKey(id));
+export const setLimitsHere = async (id: string, p: LimitsHere | null) => {
+  await (p && KEYS.some((k) => p[k] !== undefined) ? AsyncStorage.setItem(hereKey(id), JSON.stringify(p)) : AsyncStorage.removeItem(hereKey(id)));
+  void tellOwn();
+};
+/** Tells the server what's set here, so the admin can see it (Settings > Admin). */
+export async function tellOwn() {
+  if (!usesServer()) return;
+  try {
+    const ids = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(hereKey(''))).map((k) => k.slice(hereKey('').length));
+    const all = await Promise.all(ids.map(async (id) => [id, await limitsHere(id)] as const));
+    await apiFetch('/api/device/own', { method: 'PUT', body: { limits: Object.fromEntries(all.filter(([, l]) => l)) } });
+  } catch {
+    // Only for show; it's sent again next time.
+  }
+}
 const together = (p: Four, here: LimitsHere | null): Four => ({
   maxHeight: here?.maxHeight ?? p.maxHeight,
   maxMbps: here?.maxMbps ?? p.maxMbps,
   cellHeight: here?.cellHeight ?? p.cellHeight,
   cellMbps: here?.cellMbps ?? p.cellMbps,
 });
+
+/** What the admin set for this device wins. Its own on mobile data stays, unless the admin set that too. */
+const withAdmin = (p: Four): Four => {
+  const a = adminLimits();
+  return { maxHeight: a.maxHeight || p.maxHeight, maxMbps: a.maxMbps || p.maxMbps, cellHeight: a.onMobile.height ? -1 : p.cellHeight, cellMbps: a.onMobile.mbps ? -1 : p.cellMbps };
+};
 
 /** Set while the mobile data limits are what counts: the player passes them on, so what's sent is shrunk to fit. */
 let mobile: PlaybackPrefs | null = null;
@@ -42,7 +63,7 @@ export const mobileLimits = () => mobile;
 /** The limits to play by just now. */
 export const getPlaybackPrefs = async (): Promise<PlaybackPrefs> => {
   const [everywhere, here] = await Promise.all([getPlayerPrefs(), prefsProfile().then(limitsHere)]);
-  const p = together(everywhere, here);
+  const p = withAdmin(together(everywhere, here));
   const own = p.cellHeight >= 0 || p.cellMbps >= 0;
   mobile = own && (await onMobileData()) ? limits({ maxHeight: p.cellHeight >= 0 ? p.cellHeight : p.maxHeight, maxMbps: p.cellMbps >= 0 ? p.cellMbps : p.maxMbps }) : null;
   return mobile ?? limits(p);
@@ -77,6 +98,16 @@ export function usePlaybackPrefs() {
     setHere: (on: boolean) => keep(on ? all : null),
   };
 }
+
+/** What the admin set for this device, in words, for Settings to show in place of its own. Undefined where it's up to the device. */
+export const useAdminSet = () => {
+  const a = useSyncExternalStore(onAdminLimits, adminLimits, adminLimits);
+  return {
+    height: a.maxHeight ? (a.maxHeight >= 2160 ? '4K' : `${a.maxHeight}p`) : undefined,
+    mbps: a.maxMbps ? `${a.maxMbps} Mbps` : undefined,
+    onMobile: a.onMobile,
+  };
+};
 
 export const HEIGHT_OPTIONS: { label: string; value: number | null }[] = [
   { label: 'Best for this screen', value: null },

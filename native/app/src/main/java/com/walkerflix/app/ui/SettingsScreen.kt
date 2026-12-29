@@ -54,29 +54,36 @@ fun SettingsScreen(app: AppState, nav: Nav) {
     }
     Page(sections.name("settings"), null, Ion.settings) {
         Body {
-            GroupLabel("PROFILES")
-            CardBlock {
+            me?.lock?.let { Hint("This device is locked to ${it.name}. The admin can unlock it from Settings > Admin on another device.") }
+            if (me?.lock == null) GroupLabel("PROFILES")
+            if (me?.lock == null) CardBlock {
                 ListRow("Switch profile", "Watching as ${profile?.name ?: ""}", icon = Ion.peopleOutline, tint = C.brand, chevron = true, divider = false, initial = true) { nav.go(Screen.Who()) }
-                ListRow("Manage profiles", "Names, pictures, kids profiles and PINs", icon = Ion.personAddOutline, tint = C.brand, chevron = true) { nav.go(Screen.Who(manage = true)) }
+                ListRow("Manage profiles", "Names, pictures, kids and PINs", icon = Ion.personAddOutline, tint = C.brand, chevron = true) { nav.go(Screen.Who(manage = true)) }
             }
             GroupLabel("YOUR PROFILE")
             CardBlock {
-                ListRow("Playback & Quality", "Resolution, next episode and subtitles" + (me?.limits?.text?.takeIf { it.isNotEmpty() }?.let { ". This account: $it" } ?: ""), icon = Ion.playCircleOutline, tint = C.success, chevron = true, divider = false) { nav.go(Screen.Settings("playback")) }
-                if (!BuildConfig.TV) ListRow("Notifications", "New episodes, seasons and releases on your list", icon = Ion.notificationsOutline, tint = C.accent, chevron = true) { nav.go(Screen.Settings("notices")) }
+                ListRow("Playback & Quality", "Resolution, next episode and subtitles" + (me?.limits?.text?.takeIf { it.isNotEmpty() }?.let { ". Limited to $it" } ?: ""), icon = Ion.playCircleOutline, tint = C.success, chevron = true, divider = false) { nav.go(Screen.Settings("playback")) }
+                if (!BuildConfig.TV) ListRow("Notifications", "New releases on your list", icon = Ion.notificationsOutline, tint = C.accent, chevron = true) { nav.go(Screen.Settings("notices")) }
                 ListRow("Section Order", "What the nav bar shows first", icon = Ion.reorderFourOutline, tint = C.info, chevron = true) { nav.go(Screen.Settings("order")) }
-                ListRow("Import My List & History", "From Radarr, Sonarr and Plex", icon = Ion.cloudDownloadOutline, tint = C.accent, chevron = true) { nav.go(Screen.Settings("import")) }
+                if (me?.lock == null) ListRow("Import My List & History", "From Radarr, Sonarr and Plex", icon = Ion.cloudDownloadOutline, tint = C.accent, chevron = true) { nav.go(Screen.Settings("import")) }
             }
             GroupLabel("THIS DEVICE")
             val atHome by app.routes.atHome.collectAsState()
             val newer by app.updates.newer.collectAsState()
             CardBlock {
                 ListRow("Connection", if (atHome) "Local address" else app.session.server, icon = Ion.serverOutline, chevron = true, divider = false) { nav.go(Screen.Settings("connection")) }
-                if (!BuildConfig.TV) ListRow("Downloads", "Movies and episodes saved on this phone", icon = Ion.downloadOutline, tint = C.green, chevron = true) { nav.section("downloads") }
+                if (!BuildConfig.TV) ListRow("Downloads", "Saved on this phone", icon = Ion.downloadOutline, tint = C.green, chevron = true) { nav.section("downloads") }
                 ListRow("App Updates", newer?.let { "${it.version} is ready to install" } ?: "You have ${BuildConfig.VERSION_NAME}", icon = Ion.arrowDownCircle, tint = if (newer != null) C.accent else C.textSecondary, chevron = true) { nav.go(Screen.Settings("updates")) }
             }
-            if (me?.shared != true) {
+            if (me?.role == "admin") {
+                GroupLabel("SERVER")
+                CardBlock {
+                    ListRow("Admin", "Devices, accounts and storage", icon = Ion.shieldCheckmarkOutline, tint = C.brand, chevron = true, divider = false) { nav.go(Screen.Settings("admin")) }
+                }
+            }
+            if (me?.shared != true && me?.lock == null) {
             GroupLabel("SERVICES")
-            profile?.servicesFrom?.let { from -> app.profiles.value.find { it.id == from }?.let { Hint("Shared with ${it.name}’s profile: a change here changes it for both.") } }
+            profile?.servicesFrom?.let { from -> app.profiles.value.find { it.id == from }?.let { Hint("Shared with ${it.name}’s profile. Changes apply to both.") } }
             CardBlock {
                 SERVICES.forEachIndexed { i, s ->
                     val (icon, tint) = serviceLook(s.id)
@@ -85,19 +92,10 @@ fun SettingsScreen(app: AppState, nav: Nav) {
                 }
             }
             }
-            if (me?.role == "admin") {
-                GroupLabel("SERVER")
-                CardBlock {
-                    ListRow("Accounts", "Other people’s sign-ins, and what they can use", icon = Ion.personAddOutline, tint = C.brand, chevron = true, divider = false) { nav.go(Screen.Settings("users")) }
-                    ListRow("Kept on Server", "Shows and movies saved to your drive", icon = Ion.serverOutline, tint = C.brand, chevron = true) { nav.go(Screen.Settings("kept")) }
-                    if (ownsStats(me, profile)) ListRow("Who Can See Stats", "Show the Stats section on other profiles", icon = Ion.statsChartOutline, tint = C.brand, chevron = true) { nav.go(Screen.Settings("stats")) }
-                    if (ownsStats(me, profile)) ListRow("Add to Others’ Lists", "Who can add to other people’s My List", icon = Ion.personAddOutline, tint = C.brand, chevron = true) { nav.go(Screen.Settings("lists")) }
-                }
-            }
             GroupLabel("ACCOUNT")
             CardBlock {
-                ListRow("Change Password", me?.username ?: app.session.username, icon = Ion.keyOutline, chevron = true, divider = false) { nav.go(Screen.Settings("password")) }
-                ListRow("Log out", icon = Ion.logOutOutline, tint = C.danger, labelColor = C.danger) { leaving = true }
+                if (me?.lock == null) ListRow("Change Password", me?.username ?: app.session.username, icon = Ion.keyOutline, chevron = true, divider = false) { nav.go(Screen.Settings("password")) }
+                ListRow("Log out", divider = me?.lock == null, icon = Ion.logOutOutline, tint = C.danger, labelColor = C.danger) { leaving = true }
             }
             Hint("WalkerFlix ${BuildConfig.VERSION_NAME}${if (BuildConfig.TV) " for Android TV" else ""}", C.textMuted)
         }
@@ -114,10 +112,11 @@ fun SettingsPage(app: AppState, nav: Nav, page: String, arg: String) {
         "playback" -> PlaybackPage(app, back)
         "import" -> ImportPage(app, back)
         "password" -> PasswordPage(app, back)
+        "admin" -> AdminPage(app, nav, back)
         "users" -> UsersPage(app, back)
         "kept" -> KeptPage(app, nav, back)
-        "stats" -> AccessPage(app, "Who Can See Stats", "stats/viewers", "Your own profile always has Stats in its nav bar. Turn it on for anyone else who should see what everyone watches.", "Kids profiles never see it.", back)
-        "lists" -> AccessPage(app, "Add to Others’ Lists", "lists/adders", "Your own profile can always add movies and shows to the My List of your account’s other profiles. Turn it on for anyone else who should be able to.", "It only reaches profiles on the same account. They can only add, not remove, and a kids profile’s list only takes what it’s allowed to watch.", back)
+        "stats" -> AccessPage(app, "Who Can See Stats", "stats/viewers", "Who can see what everyone watches.", "Kids profiles never see it.", back)
+        "lists" -> AccessPage(app, "Add to Others’ Lists", "lists/adders", "Who can add to other profiles’ My List.", "They can’t remove anything.", back)
         "connection" -> ConnectionPage(app, back)
         "updates" -> UpdatesPage(app, back)
         "notices" -> NoticesPage(app, back)
@@ -151,10 +150,10 @@ private fun ConnectionPage(app: AppState, back: () -> Unit) {
                 ListRow("Primary Connection Address", app.session.server, icon = Ion.serverOutline, tint = C.brand, divider = false) {}
                 ListRow("Signed in as", app.session.username, icon = Ion.personOutline, tint = C.brand) {}
             }
-            Hint("To use another server or account, log out and sign in there.")
+            Hint("To change server or account, log out.")
             GroupLabel("LOCAL NETWORK")
             CardBlock {
-                ListRow("Local Connection Switching", "Use a local address while on your home Wi-Fi. Leave off if your primary address is already local.", icon = Ion.wifi, tint = C.brand, toggle = on, divider = false, initial = true) {
+                ListRow("Local Connection Switching", "Use a local address on your home Wi-Fi", icon = Ion.wifi, tint = C.brand, toggle = on, divider = false, initial = true) {
                     on = !on; routes.switching = on; answered = null
                     if (on && home.isNotBlank()) test()
                 }
@@ -178,7 +177,6 @@ private fun ConnectionPage(app: AppState, back: () -> Unit) {
                     }
                 }
                 ActionButton("Test Connection", Ion.pulseOutline, enabled = home.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = test)
-                Hint("It checks again each time you change network, and only uses the local address when your own server answers there.")
             }
         }
     }
@@ -232,7 +230,7 @@ private fun ServicePage(app: AppState, s: ServiceInfo, back: () -> Unit) {
             }
             if (s.id == "tmdb") {
                 GroupLabel("REGION")
-                CardBlock { ListRow("Your region", "Streaming services and New to Watch at Home", value = Locale("", region).getDisplayCountry(Locale.ENGLISH), chevron = true, divider = false) { menu = "region" } }
+                CardBlock { ListRow("Your region", "For streaming services", value = Locale("", region).getDisplayCountry(Locale.ENGLISH), chevron = true, divider = false) { menu = "region" } }
             }
             if (s.id == "infinidysk") {
                 GroupLabel("SECTION")
@@ -266,7 +264,7 @@ private fun OrderPage(app: AppState, back: () -> Unit) {
     fun put(n: Sections) = scope.launch { try { app.saveSections(n); error = null } catch (e: Exception) { error = e.message ?: "Couldn’t save" } }
     Page("Section Order", back) {
         Body {
-            Hint("Choose a section to move it, rename it, or open it first. The first ${if (sections.primary(null) == 5) "five" else "four"} show in the phone’s nav bar.")
+            Hint("The first ${if (sections.primary(null) == 5) "five" else "four"} show in the phone’s nav bar.")
             CardBlock {
                 order.forEachIndexed { i, id ->
                     val look = sectionLook(id)
@@ -298,44 +296,45 @@ private fun PlaybackPage(app: AppState, back: () -> Unit) {
     LaunchedEffect(Unit) { app.player.refresh() }
     var menu by remember { mutableStateOf<String?>(null) }
     val c = app.caps
-    val noDts by app.prefs.noDts.collectAsState()
+    val ownNoDts by app.prefs.ownNoDts.collectAsState()
+    val admin by app.prefs.admin.collectAsState()
+    val noDts = admin.noDts ?: ownNoDts
+    // The admin's choice shows here in place of this device's own, so both see the same.
+    val byAdmin = "Set by the admin"
     fun <T> label(l: List<Pair<T, String>>, v: T) = l.find { it.first == v }?.second ?: "$v"
     val english = sameLang(subs, "en")
     Page("Playback & Quality", back) {
         Body {
             val video = listOfNotNull(if (c.maxHeight >= 2160) "4K screen" else "${c.maxHeight}p screen", if (c.dolbyVision) "Dolby Vision" else null, if (c.hdr10Plus) "HDR10+" else null, if (c.hdr10) "HDR10" else null, if (c.hevc) "HEVC" else null, if (c.av1) "AV1" else null)
-            Hint("This device: ${video.joinToString(", ")}. Audio: ${if (noDts) "Dolby and TrueHD go" else "Dolby, DTS and TrueHD go"} straight to your receiver when it takes them, and are decoded here when it doesn’t.")
-            Hint("Everything here but Avoid DTS belongs to your profile and follows it onto every device, unless you set the quality limits for this device only.")
+            Hint("${video.joinToString(", ")}. ${if (noDts) "Dolby and TrueHD" else "Dolby, DTS and TrueHD"} sound.")
             GroupLabel("QUALITY")
             CardBlock {
-                ListRow("Highest resolution", value = label(HEIGHTS, lim.maxHeight), chevron = true, divider = false, initial = true) { menu = "height" }
-                ListRow("Bitrate limit", value = label(BITRATES, lim.maxMbps), chevron = true) { menu = "rate" }
+                ListRow("Highest resolution", admin.heightText?.let { byAdmin }, admin.heightText ?: label(HEIGHTS, lim.maxHeight), chevron = admin.heightText == null, divider = false, initial = true) { if (admin.heightText == null) menu = "height" }
+                ListRow("Bitrate limit", admin.mbpsText?.let { byAdmin }, admin.mbpsText ?: label(BITRATES, lim.maxMbps), chevron = admin.mbpsText == null) { if (admin.mbpsText == null) menu = "rate" }
                 ListRow("Use these limits on", value = if (here != null) "This device only" else "All your devices", chevron = true) { menu = "where" }
             }
-            Hint("Play picks the best release within these limits. Set a bitrate limit if video buffers.")
+            Hint("Set a bitrate limit if video buffers.")
             if (!BuildConfig.TV) {
                 GroupLabel("ON MOBILE DATA")
                 CardBlock {
-                    ListRow("Resolution on mobile data", value = label(forMobile(HEIGHTS), lim.cellHeight), chevron = true, divider = false) { menu = "cellHeight" }
-                    ListRow("Bitrate on mobile data", value = label(forMobile(BITRATES), lim.cellMbps).substringBefore(" ("), chevron = true) { menu = "cellRate" }
+                    ListRow("Resolution on mobile data", if (admin.cellHeight) byAdmin else null, if (admin.cellHeight) admin.heightText else label(forMobile(HEIGHTS), lim.cellHeight), chevron = !admin.cellHeight, divider = false) { if (!admin.cellHeight) menu = "cellHeight" }
+                    ListRow("Bitrate on mobile data", if (admin.cellMbps) byAdmin else null, if (admin.cellMbps) admin.mbpsText else label(forMobile(BITRATES), lim.cellMbps).substringBefore(" ("), chevron = !admin.cellMbps) { if (!admin.cellMbps) menu = "cellRate" }
                 }
-                Hint("Used instead of the limits above whenever this phone is on mobile data. Checked each time you press Play.")
             }
             GroupLabel("AUDIO")
             CardBlock { ListRow("Audio language", value = if (look.needAudio == AUDIO_ANY) "Any" else languageName(look.needAudio), chevron = true, divider = false) { menu = "audio" } }
-            Hint(if (look.needAudio == AUDIO_ANY) "Play doesn’t check which languages a release has." else "Play skips releases without ${languageName(look.needAudio)} audio. If none has it, the best one plays anyway.")
+            Hint(if (look.needAudio == AUDIO_ANY) "Plays whatever language is found." else "Play skips releases without ${languageName(look.needAudio)} audio if it can.")
             GroupLabel("SOUND ON THIS DEVICE")
-            CardBlock { ListRow("Avoid DTS", "For a soundbar or TV that can’t play DTS", toggle = noDts, divider = false) { app.prefs.setNoDts(!noDts) } }
-            Hint("Play picks releases with other sound. If DTS is all there is, it’s converted on this device so you still hear it. This stays on this device, for every profile.")
+            CardBlock { ListRow("Avoid DTS", if (admin.noDts != null) byAdmin else "If the soundbar or TV can’t play it", toggle = noDts, divider = false) { if (admin.noDts == null) app.prefs.setNoDts(!ownNoDts) } }
+            Hint("If DTS is all there is, it’s converted.")
             GroupLabel("NEXT EPISODE")
             CardBlock {
-                ListRow("Auto-play next episode", "Starts the next one during the end credits", toggle = look.autoPlay, divider = false) { app.player.set(look.copy(autoPlay = !look.autoPlay)) }
+                ListRow("Auto-play next episode", "During the end credits", toggle = look.autoPlay, divider = false) { app.player.set(look.copy(autoPlay = !look.autoPlay)) }
                 if (look.autoPlay) {
                     ListRow("Countdown", value = label(NEXT_AFTER, look.nextAfter), chevron = true) { menu = "next" }
                     ListRow("Ask if you’re still watching", value = label(STILL_AFTER, look.stillAfter), chevron = true) { menu = "still" }
                 }
             }
-            Hint(if (look.autoPlay) "Touching the screen or remote starts the count again." else "Up next still shows during the credits, and waits for you.")
             GroupLabel("SUBTITLES")
             CardBlock {
                 ListRow("Subtitles", value = when { subs == SUBS_OFF -> "Off"; subs == SUBS_FORCED -> "Foreign parts only"; else -> "On - ${languageName(subs)}" }, chevron = true, divider = false) { menu = "subs" }
@@ -345,8 +344,8 @@ private fun PlaybackPage(app: AppState, back: () -> Unit) {
                 ListRow("Position", value = label(SUB_POSITIONS, look.subPos), chevron = true) { menu = "pos" }
             }
             GroupLabel("TV")
-            CardBlock { ListRow("Match frame rate", "Switches the TV to the video’s frame rate for smoother motion", toggle = look.matchFps, divider = false) { app.player.set(look.copy(matchFps = !look.matchFps)) } }
-            Hint((if (BuildConfig.TV) "" else "For the Android TV app. ") + "Most TVs go black for a few seconds when a video starts and when you leave it.")
+            CardBlock { ListRow("Match frame rate", "Smoother motion", toggle = look.matchFps, divider = false) { app.player.set(look.copy(matchFps = !look.matchFps)) } }
+            Hint((if (BuildConfig.TV) "" else "For the Android TV app. ") + "The TV may go black for a moment.")
         }
     }
     @Composable
@@ -382,7 +381,7 @@ private fun ImportPage(app: AppState, back: () -> Unit) {
     fun filled(k: String) = v("$k-url").isNotBlank() && v("$k-key").isNotBlank()
     Page("Import My List & History", back) {
         Body {
-            Hint("Fill in any of these. Radarr and Sonarr titles go in My List; Plex adds what you’ve watched and where you’re up to. The addresses and keys are used once and not saved.")
+            Hint("Fill in any of these. Keys are used once and not saved.")
             listOf(Triple("radarr", "RADARR", "http://192.168.1.10:7878"), Triple("sonarr", "SONARR", "http://192.168.1.10:8989"), Triple("plex", "PLEX", "http://192.168.1.10:32400")).forEach { (id, label, hint) ->
                 GroupLabel(label)
                 Field(v("$id-url"), { values["$id-url"] = it }, label = "URL", placeholder = hint, keyboard = KeyboardType.Uri, background = C.surface)

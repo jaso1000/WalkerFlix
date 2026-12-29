@@ -89,11 +89,11 @@ data class Limits(val maxHeight: Int = 0, val maxMbps: Int = 0, val maxStreams: 
 @Serializable
 data class KeptNow(val step: String = "", val percent: Int = 0)
 @Serializable
-data class KeptItem(val key: String, val season: Int? = null, val episode: Int? = null, val state: String = "waiting", val reason: String? = null, val size: Long = 0, val now: KeptNow? = null, /** The release someone chose didn't work. */ val stopped: Boolean = false, val release: String? = null)
+data class KeptItem(val key: String, val season: Int? = null, val episode: Int? = null, val name: String? = null, val state: String = "waiting", val reason: String? = null, val size: Long = 0, val now: KeptNow? = null, /** The release someone chose didn't work. */ val stopped: Boolean = false, val release: String? = null)
 @Serializable
 data class KeptTitle(
     val key: String, val type: String, val tmdbId: Int, val title: String, val quality: Int = 1080, val seasons: List<Int> = emptyList(), val all: Boolean = false, val from: String? = null,
-    val episodes: List<String> = emptyList(), val ready: Int = 0, val waiting: Int = 0, val soon: Int = 0, val size: Long = 0, val items: List<KeptItem> = emptyList(),
+    val year: Int? = null, val poster: String? = null, val episodes: List<String> = emptyList(), val ready: Int = 0, val waiting: Int = 0, val soon: Int = 0, val size: Long = 0, val items: List<KeptItem> = emptyList(),
 )
 /** Which part of a title to keep (a film; a season; an episode), and what it's called, for choosing its release. */
 data class KeepFor(val key: String, val title: String, val year: Int? = null, val poster: String? = null, val season: Int? = null, val episode: Int? = null)
@@ -147,7 +147,26 @@ data class StatsPeak(val streams: Int = 0)
 data class StatsStorage(val viewings: Int = 0, val bytes: Long = 0)
 
 @Serializable
-data class SessionState(val state: String = "", val username: String? = null, val role: String? = null, val shared: Boolean = false, val limits: Limits = Limits())
+data class SessionState(val state: String = "", val username: String? = null, val role: String? = null, val shared: Boolean = false, val limits: Limits = Limits(), /** Only this profile, on this device. */ val lock: DeviceProfile? = null)
+
+/** Settings > Admin (server/src/adminRoutes.ts): what's going on, and every signed-in device. */
+@Serializable data class DeviceProfile(val id: String, val name: String = "")
+@Serializable
+data class AdminDevice(
+    val id: String, val name: String = "", /** What it says it is. */ val model: String = "", val kind: String = "", val version: String? = null, val seen: Long = 0, val away: Boolean? = null,
+    val account: String = "", val profile: String? = null, val profiles: List<DeviceProfile> = emptyList(), val lock: DeviceProfile? = null,
+    /** The limits are a preference: something bigger still plays when that's all there is. */ val prefer: Boolean = false, /** What's set on the device itself. */ val own: DeviceOwn? = null,
+    val limits: Limits = Limits(), /** Used instead away from home. 0 is the same as at home. */ val awayLimits: Limits = Limits(), val limitText: String = "", /** Null: up to the device. */ val noDts: Boolean? = null, val blocked: Boolean = false, /** The one you're using. */ val here: Boolean = false, val watching: String? = null,
+)
+/** `only`: for this device, not everywhere that profile is used. */
+@Serializable data class OwnLimits(val id: String, val name: String = "", val text: String = "", val only: Boolean = false)
+@Serializable data class DeviceOwn(val known: Boolean = false, val noDts: Boolean = false, /** What it goes by where the admin set nothing, as the profile using it. */ val now: HereLimits? = null, val profiles: List<OwnLimits> = emptyList())
+@Serializable
+data class AdminWatching(val key: String = "", val who: String = "", val title: String = "", val type: String = "", val season: Int? = null, val episode: Int? = null, val device: String = "", val state: String? = null, val percent: Int = 0, val away: Boolean = false)
+@Serializable
+data class AdminKept(val free: Double = 0.0, val size: Double = 0.0, val titles: Int = 0, val saving: Int = 0, val stuck: Int = 0)
+@Serializable
+data class AdminState(val watching: List<AdminWatching> = emptyList(), val kept: AdminKept = AdminKept(), val accounts: Int = 1, val devices: List<AdminDevice> = emptyList())
 
 @Serializable
 data class ImportResult(
@@ -274,6 +293,7 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
             put("state", state); if (cast) put("cast", true); put("position", position); put("duration", duration)
             put("rows", JsonArray(rows.map { (k, v) -> JsonArray(listOf(JsonPrimitive(k), JsonPrimitive(v))) }))
         })
+        (r as? JsonObject)?.get("stop")?.let { throw StoppedByAdmin(it.jsonPrimitive.content) }
         return (r as? JsonObject)?.get("again")?.jsonPrimitive?.longOrNull?.coerceAtLeast(2000) ?: 60_000
     }
     private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -292,6 +312,10 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
     suspend fun hidden(): List<KidHidden> = api.get("/api/lists/hidden")
     suspend fun setHidden(profile: String, item: ListItem, on: Boolean): List<KidHidden> =
         json.decodeFromJsonElement(api.raw("PUT", "/api/lists/hidden", buildJsonObject { put("profileId", profile); put("item", json.encodeToJsonElement(item)); put("hidden", on) }))
+    suspend fun admin(): AdminState = api.get("/api/admin")
+    /** Changes what's given: `name`, `limits`, `awayLimits`, `prefer`, `noDts`, `blocked`, or `lock` (a profile's id, or JsonNull to let it go). */
+    suspend fun changeDevice(id: String, vararg what: Pair<String, JsonElement>): List<AdminDevice> = json.decodeFromJsonElement(api.raw("PATCH", "/api/admin/devices/$id", JsonObject(mapOf(*what))))
+    suspend fun signOutDevice(id: String): List<AdminDevice> = json.decodeFromJsonElement(api.raw("DELETE", "/api/admin/devices/$id"))
     suspend fun users(): List<ServerUser> = api.get("/api/auth/users")
     suspend fun addUser(name: String, password: String, shared: Boolean, limits: Limits) {
         api.raw("POST", "/api/auth/users", buildJsonObject { put("username", name.trim()); put("password", password); put("shared", shared); put("limits", json.encodeToJsonElement(limits)) })
