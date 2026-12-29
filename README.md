@@ -1,0 +1,162 @@
+<img src="assets/branding/walkerflix-lockup-dark.png" alt="WalkerFlix" width="520">
+
+# WalkerFlix
+
+Stream movies and TV straight from Usenet. Press **Play** and it finds the best
+release for your screen and streams it. No downloads, no Radarr, Sonarr or Plex.
+
+Web, Android and Android TV. Powered by
+**[InfiniDysk](https://github.com/infinidysk/infinidysk)**, which does the actual
+streaming. If you like this, give them a star too.
+
+## What you need
+
+- A 64-bit Intel or AMD computer with [Docker](https://docs.docker.com/engine/install/)
+- [InfiniDysk](https://github.com/infinidysk/infinidysk) version 2, with a Usenet provider
+- One to three Newznab indexers
+- A free [TMDB API key](https://www.themoviedb.org/settings/api)
+- Optional: a free [OMDb key](https://www.omdbapi.com/apikey.aspx) for Rotten Tomatoes ratings
+
+## Setup
+
+Replace `192.168.1.10` with your computer's address.
+
+**1. Install InfiniDysk** with [its quick start](https://github.com/infinidysk/infinidysk#quick-start)
+and add your Usenet provider. Copy its **admin API key** (not the SABnzbd one).
+
+**2. Save this as `docker-compose.yml`** in a new folder:
+
+```yaml
+services:
+  walkerflix:
+    image: ghcr.io/jaso1000/walkerflix-server:latest
+    container_name: walkerflix
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./data:/data
+    devices: # Intel graphics. Remove these two lines if you have none.
+      - /dev/dri:/dev/dri
+```
+
+**3. Start it** from that folder:
+
+```
+docker compose up -d
+```
+
+**4. Open `http://192.168.1.10:3001`** and create your admin account.
+
+**5. Fill these in under Settings**, pressing Test then Save on each:
+
+| | URL | API key |
+|---|---|---|
+| InfiniDysk | `http://192.168.1.10:3000` (not `localhost`) | Admin key from step 1 |
+| Indexer 1 | e.g. `https://api.nzbgeek.info` | From your indexer |
+| TMDB | - | From TMDB |
+
+**6. Get the apps** from the [latest release](../../releases/latest):
+
+- **Android:** `WalkerFlix-Phone.apk`
+- **Android TV:** `WalkerFlix-TV.apk`
+- **iPhone and iPad:** open the web app, then Share > Add to Home Screen
+
+Sign in with `http://192.168.1.10:3001` and your username and password.
+
+## Away from home
+
+Put WalkerFlix behind a reverse proxy with https, for example
+[Caddy](https://caddyserver.com):
+
+```
+walkerflix.example.com {
+    reverse_proxy 192.168.1.10:3001
+}
+```
+
+Https is also needed for casting, notifications, offline downloads and voice search
+in a browser. Don't expose InfiniDysk to the internet.
+
+## Updating
+
+- **Server:** `docker compose pull && docker compose up -d`
+- **Android:** Settings > App Updates
+
+Back up the whole `data` folder. It holds your settings, history and the key that unlocks them.
+
+## Problems
+
+| | |
+|---|---|
+| Error about `/dev/dri` | Remove the two `devices` lines |
+| Port already in use | Change `3001` to another number |
+| InfiniDysk test fails | Use the computer's address, not `localhost`, and the admin key |
+| Nothing found on Play | Test your indexer and check its daily limit |
+| No posters | Check your TMDB key |
+| Anything else | `docker compose logs --tail 100`, then [open an issue](../../issues) |
+
+## Features
+
+### Watching
+- **Play picks the release for you**, to suit the device: resolution, HDR and Dolby Vision, and the
+  audio it can handle. If one fails, it tries the next.
+- **Choose release** lists everything found, with size, bitrate and quality tags, and says why one won't suit.
+- **Player:** skip intro, chapters, seek previews, subtitle styles and delay, next episode
+  countdown, picture-in-picture, and frame rate matching on Android TV.
+- **In a browser**, video it can't play is converted as you watch.
+- **Chromecast** from the Android phone app, Chrome or Edge. Nothing to install on the TV.
+  iPhones and iPads can't cast.
+
+### Finding something
+- **Home** has Continue Watching, new episodes from your list, recommendations, trending, coming soon
+  and streaming services.
+- **TV Shows** and **Movies** list everything you've saved, with filters and sorting.
+- **Franchises** puts Marvel, Star Wars, Bond and more in watch order, and tracks how far you've got.
+- **Spin** picks for you from a wheel you fill yourself.
+- **Voice search** on phones, Android TV and the web.
+- **Import** your list and history from Radarr, Sonarr and Plex.
+
+### Phones and travel
+- **Offline downloads** in 1080p or 720p on Android and in most browsers. What you watch offline
+  syncs back later.
+- **Mobile data limits:** a separate resolution and bitrate for when you're off Wi-Fi. Safari and Firefox can't
+  tell, so there they apply whenever you're away from home.
+- **Notifications** for new episodes, new seasons, digital releases and cinema releases on your list. Turn them on
+  per device in Settings > Notifications. iPhones and iPads need WalkerFlix on the Home Screen first.
+
+### Family
+- **Profiles** each have their own list, history, settings and optional PIN.
+- **Kids profiles** hide anything above the age level you pick. You can also hide single titles, allow one above
+  the limit, remove search so they only get their list, or remove Spin and Franchises.
+- **Lock a tablet to one profile** from the web app. Getting out takes your password.
+- **Add to someone else's list** from any title.
+
+### Sharing your server
+- **Accounts** give other people their own sign-in and profiles. They use your services without seeing the keys.
+- **Limits** per account: top quality, speed per stream, and streams at once.
+- **Stats** show who's watching what, and how it's being played.
+
+### Keep on server
+Saves a movie, season or show to your own drive in Radarr and Sonarr's folder layout, so Plex and Jellyfin see it
+too. New episodes are added as they air, and it stops when space runs low. Add your folders under `volumes`
+(user 1000 must be able to write to them):
+
+```yaml
+      - "/path/to/Movies:/media/movies"
+      - "/path/to/TV shows:/media/tv"
+```
+
+All other options are in [`docker-compose.yml`](docker-compose.yml).
+
+## Credits
+
+- **[InfiniDysk](https://github.com/infinidysk/infinidysk)** streams everything. Thank you to
+  everyone who works on it. WalkerFlix is a separate project, so please report its problems here, not there.
+- [TMDB](https://www.themoviedb.org): titles, posters and dates. This product uses the TMDB API but is not
+  endorsed or certified by TMDB.
+- [OMDb](https://www.omdbapi.com), [TheIntroDB](https://theintrodb.org) and [IntroDB](https://introdb.app): ratings and intro times.
+- [FFmpeg](https://ffmpeg.org), [Media3](https://github.com/androidx/media) and
+  [Jellyfin's decoder](https://github.com/jellyfin/jellyfin-androidx-media): video.
+
+WalkerFlix includes no content. What you watch with it is your responsibility.

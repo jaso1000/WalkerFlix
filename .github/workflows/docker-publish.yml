@@ -1,0 +1,70 @@
+name: Publish Docker image
+
+# Builds the server + web app and pushes it to GitHub's container registry on every push to main that
+# changes them. workflow_dispatch rebuilds on demand (e.g. for a base-image security patch).
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'native/**'
+      - 'tv/**'
+      - 'modules/**'
+      - 'windows/**'
+      - 'docs/**'
+      - '**.md'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: docker-publish
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/jaso1000/walkerflix-server
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: echo "version=$(jq -r .expo.version app.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start it and check it answers
+        run: |
+          docker run -d --name wf -p 3000:3000 ${{ env.IMAGE }}:${{ github.sha }}
+          for i in $(seq 1 20); do curl -sf http://localhost:3000/ -o page.html && break; sleep 1; done
+          grep -oE '_expo/static/js/web/entry-[a-f0-9]+\.js' page.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/profiles)" = 401

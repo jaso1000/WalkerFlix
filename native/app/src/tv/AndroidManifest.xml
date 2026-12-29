@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV search: results from WalkerFlix, and the intents that open them. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="com.walkerflix.app.search.TitleSearchProvider"
+            android:authorities="${applicationId}.titlesearch"
+            android:exported="true" />
+        <activity android:name="com.walkerflix.app.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.jaso1000.walkerplay.OPEN_TITLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="walkerplay" />
+            </intent-filter>
+            <meta-data android:name="android.app.searchable" android:resource="@xml/searchable" />
+        </activity>
+    </application>
+</manifest>

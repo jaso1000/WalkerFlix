@@ -1,0 +1,40 @@
+# WalkerFlix server - the web app plus the backend that keeps indexer and
+# InfiniDysk API keys off your devices (it searches, grabs and talks to
+# InfiniDysk itself). Run it on the same host/LAN as InfiniDysk. Expose the
+# port to a reverse proxy or tunnel of your choice - nothing here handles TLS.
+# To update: `docker compose pull && docker compose up -d`.
+services:
+  walkerplay:
+    image: ghcr.io/jaso1000/walkerflix-server:latest
+    # Used instead when you run `docker compose build` in a copy of the source.
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      # Encrypted credential store + auto-generated encryption key.
+      - walkerplay-data:/data
+      # Optional, for "Keep on server": where Radarr and Sonarr keep your movies and shows. Change the
+      # part before the colon. Quotes are needed if the folder has a space in its name.
+      # - "/path/to/Movies:/media/movies"
+      # - "/path/to/TV shows:/media/tv"
+    environment:
+      - PORT=3000
+      # Optional: seed the admin account on first boot instead of the setup wizard.
+      # - WALKERLAB_ADMIN_USERNAME=admin
+      # - WALKERLAB_ADMIN_PASSWORD=changeme
+      # Optional: your own 32-byte encryption key (base64 or hex).
+      # - WALKERLAB_ENCRYPTION_KEY=
+      # Optional: "Keep on server" stops when the drive has less than this free (GB, default 20),
+      # and copies no faster than this (Mbit/s, default 300).
+      # - WALKERFLIX_KEEP_FREE_GB=20
+      # - WALKERFLIX_KEEP_MBPS=300
+      # Optional: which proxies to believe about the real client IP (default 1).
+      # - WALKERLAB_TRUST_PROXY=1
+    # Intel Quick Sync for the web player's video conversion. Remove these two lines on a host
+    # without an Intel GPU (/dev/dri) - the server then uses the CPU instead.
+    devices:
+      - /dev/dri:/dev/dri
+    restart: unless-stopped
+
+volumes:
+  walkerplay-data:

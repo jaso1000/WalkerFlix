@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "WalkerFlix",
+    "slug": "walkerplay",
+    "version": "0.3.79",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#131419",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#131419",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.jaso1000.walkerplay",
+      "versionCode": 5
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "themeColor": "#131419"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "./plugins/withFoldableSupport.js",
+      "./plugins/withCleartextTraffic.js",
+      "./plugins/withReleaseSigning.js",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow WalkerFlix to use the microphone for voice search.",
+          "speechRecognitionPermission": "Allow WalkerFlix to use speech recognition for voice search.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.katniss",
+            "com.google.android.tts"
+          ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "WalkerFlix uses your photos to set a profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Downloads · WalkerFlix</title>
+<link rel="icon" type="image/png" href="/icon-192.png" />
+<meta name="theme-color" content="#131419" />
+<style>
+  /* Stands alone, so it opens with no connection: nothing from the app's own bundle. Colours: src/theme/colors.ts */
+  :root { --brand:#5B8CFF; --bg:#131419; --surface:#1D1F27; --alt:#22242E; --line:rgba(255,255,255,.08); --text:#fff; --soft:#9498A3; --mute:#6B6E79; --ok:#34D399; --warn:#F5A623; --bad:#F0574F; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+  button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+  svg { width:1em; height:1em; fill:currentColor; display:block; flex:none; }
+  main { max-width:760px; margin:0 auto; padding:max(14px,env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+  header { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  header h1 { font-size:22px; margin:0; font-weight:800; }
+  .icon { font-size:22px; padding:9px; border-radius:50%; display:block; }
+  .icon:hover { background:var(--alt); }
+  .hint { color:var(--soft); font-size:13px; margin:0 0 12px; }
+  h2 { color:var(--brand); font-size:13px; letter-spacing:.3px; margin:20px 0 8px; font-weight:700; }
+  .card { background:var(--surface); border-radius:14px; overflow:hidden; }
+  .row { display:flex; align-items:center; gap:12px; padding:10px; }
+  .row + .row { border-top:1px solid var(--line); }
+  .pic { position:relative; flex:none; width:112px; height:63px; border-radius:8px; overflow:hidden; background:var(--alt); }
+  .pic img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pic .go { position:absolute; inset:0; margin:auto; width:28px; height:28px; border-radius:50%; background:rgba(0,0,0,.55); display:grid; place-items:center; font-size:13px; }
+  .bar { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(0,0,0,.55); }
+  .bar i { display:block; height:100%; background:var(--brand); }
+  .what { flex:1; min-width:0; }
+  .what b { display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .what span { color:var(--soft); font-size:12px; display:block; margin-top:3px; }
+  .note { display:flex; gap:12px; align-items:center; padding:12px 14px; margin-bottom:14px; }
+  .note svg { font-size:20px; color:var(--warn); flex:none; }
+  .note div { flex:1; font-size:13px; color:var(--soft); }
+  .note div b { display:block; color:var(--text); font-size:14px; }
+  .btn { background:var(--alt); border-radius:9px; padding:8px 14px; font-weight:600; font-size:14px; }
+  .btn.main { background:var(--brand); }
+  .btn.bad { color:var(--bad); }
+  dialog { border:0; padding:0; color:var(--text); background:var(--surface); border-radius:18px; width:min(420px,calc(100vw - 24px)); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog p { margin:0; padding:16px 18px 12px; color:var(--soft); font-size:13px; }
+  dialog p b { display:block; color:var(--text); font-size:15px; }
+  dialog button { display:flex; gap:12px; align-items:center; width:100%; padding:14px 18px; border-top:1px solid var(--line); font-weight:600; }
+  dialog button svg { font-size:18px; color:var(--soft); }
+  dialog button.bad, dialog button.bad svg { color:var(--bad); }
+  /* The player: the same sizes and colours as src/components/VideoPlayer.tsx's styles. Change them together. */
+  #player { position:fixed; inset:0; background:#000; display:none; overflow:hidden; user-select:none; -webkit-user-select:none; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; line-height:normal;
+    --l:env(safe-area-inset-left,0px); --r:env(safe-area-inset-right,0px); --gap:env(safe-area-inset-bottom,0px); }
+  #player.on { display:block; }
+  #player button { text-align:center; }
+  #player .hide { display:none !important; }
+  #v { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #tap { position:absolute; inset:0; touch-action:manipulation; }
+  .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
+  .mid > * { pointer-events:auto; }
+  .spinner { background:rgba(19,20,25,.7); border-radius:40px; padding:18px; }
+  .spinner i { display:block; width:36px; height:36px; border-radius:50%; border:4px solid rgba(91,140,255,.2); border-top-color:var(--brand); animation:turn .75s linear infinite; }
+  @keyframes turn { to { transform:rotate(1turn); } }
+  #blocked button { width:96px; height:96px; border-radius:48px; background:var(--brand); font-size:44px; display:grid; place-items:center; padding-left:5px; }
+  #blocked span { font-size:15px; font-weight:700; margin-top:12px; }
+  #flash { padding:0 max(16px,calc(100vw / 6 - 50px)); }
+  #flash b { background:rgba(29,31,39,.85); border-radius:24px; padding:10px 20px; font-size:20px; font-weight:800; }
+  .ui { visibility:hidden; }
+  #player.show .ui { visibility:visible; }
+  .top { position:absolute; top:0; left:0; right:0; display:flex; align-items:flex-start; gap:14px; padding:calc(20px + env(safe-area-inset-top,0px)) calc(24px + var(--r)) 56px calc(24px + var(--l)); background:linear-gradient(rgba(0,0,0,.88),rgba(0,0,0,.6) 60%,transparent); pointer-events:none; }
+  .top > * { pointer-events:auto; }
+  .head { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; align-items:flex-start; pointer-events:none; }
+  .head, .low .clock { text-shadow:0 1px 6px rgba(0,0,0,.9); }
+  #logo { height:96px; max-width:50vw; object-fit:contain; object-position:left; }
+  #name { font-size:20px; font-weight:800; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #sub { font-size:16px; line-height:21px; font-weight:700; overflow:hidden; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; }
+  #chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; text-shadow:none; }
+  #chips span { font-size:13px; font-weight:600; padding:5px 10px; border-radius:6px; border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.55); }
+  #kind { font-size:14px; margin-top:2px; }
+  .right { display:flex; align-items:center; gap:22px; }
+  .right button { padding:6px; border-radius:8px; font-size:26px; }
+  .right #close { font-size:32px; }
+  .transport { display:flex; align-items:center; gap:44px; }
+  .transport button { width:64px; height:64px; border-radius:32px; background:rgba(19,20,25,.62); display:grid; place-items:center; font-size:26px; }
+  .transport button:disabled { opacity:.35; cursor:default; }
+  .transport #pp { width:84px; height:84px; border-radius:42px; background:rgba(19,20,25,.72); font-size:40px; }
+  .transport #pp.play, #blocked svg { padding-left:0; }
+  .transport #pp.play svg { margin-left:5px; }
+  .low { position:absolute; bottom:0; left:0; right:0; padding:70px calc(24px + var(--r)) calc(18px + var(--gap)) calc(24px + var(--l)); background:linear-gradient(transparent,rgba(0,0,0,.6) 40%,rgba(0,0,0,.9)); pointer-events:none; }
+  .low > * { pointer-events:auto; }
+  .line { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .clock { font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; margin-right:8px; white-space:nowrap; }
+  .fill { flex:1; }
+  .line button { padding:8px; border-radius:8px; font-size:27px; border-bottom:2px solid transparent; }
+  .line button.sel { border-bottom-color:var(--brand); }
+  #bar { position:relative; height:44px; margin:-8px 0; touch-action:none; cursor:pointer; }
+  #bar .track { position:absolute; left:0; right:0; top:19px; height:6px; border-radius:3px; background:rgba(255,255,255,.28); overflow:hidden; }
+  #bar .track i { position:absolute; left:0; top:0; bottom:0; background:var(--brand); }
+  #bar .track u { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:rgba(0,0,0,.75); }
+  #bar .knob { position:absolute; top:11px; width:22px; height:22px; border-radius:50%; margin-left:-11px; background:#fff; box-shadow:0 0 4px rgba(0,0,0,.4); }
+  #bar.drag .track { top:18px; height:8px; border-radius:4px; }
+  #bar.drag .knob { top:8px; width:28px; height:28px; margin-left:-14px; }
+  #tip { position:absolute; bottom:32px; width:176px; margin-left:-88px; padding:4px; display:none; flex-direction:column; align-items:center; gap:4px; background:var(--surface); border-radius:8px; font-size:13px; font-weight:700; }
+  #bar.drag #tip { display:flex; }
+  #tip video { width:168px; height:94px; border-radius:6px; background:#000; object-fit:contain; }
+  #tip span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #words { position:absolute; left:24px; right:24px; bottom:40px; text-align:center; pointer-events:none; }
+  #words span { display:inline-block; white-space:pre-line; font-weight:600; padding:4px 10px; border-radius:6px; font-size:calc(24px * var(--size,1)); line-height:calc(32px * var(--size,1)); }
+  #words.outline span { text-shadow:0 0 4px #000,0 0 4px #000; } #words.shadow span { text-shadow:2px 2px 3px rgba(0,0,0,.9); } #words.box span { background:rgba(0,0,0,.6); }
+  #words.raised { bottom:120px; }
+  #player.show #words { bottom:130px; }
+  .corner { position:absolute; right:calc(24px + var(--r)); bottom:calc(40px + var(--gap)); }
+  #player.show .corner { bottom:calc(120px + var(--gap)); }
+  #skip { display:flex; align-items:center; gap:8px; background:rgba(19,20,25,.85); border:1px solid rgba(255,255,255,.7); border-radius:6px; padding:11px 18px; font-size:15px; font-weight:800; }
+  #next { width:400px; max-width:90%; background:rgba(19,20,25,.94); border-radius:12px; overflow:hidden; border:1px solid var(--line); }
+  #next .pict { display:block; width:100%; aspect-ratio:16/9; background:var(--alt); overflow:hidden; }
+  #next img { width:100%; height:100%; object-fit:cover; display:block; }
+  #next .body { padding:16px; display:flex; flex-direction:column; gap:6px; min-width:0; }
+  #next small { color:var(--brand); font-size:12px; font-weight:900; letter-spacing:1.2px; }
+  #next b { font-size:19px; font-weight:700; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  #next em { color:var(--soft); font-size:13px; font-weight:600; font-style:normal; }
+  #next .acts { display:flex; gap:8px; margin-top:6px; }
+  #next .acts button { border-radius:6px; padding:9px 14px; font-size:14px; font-weight:700; background:var(--alt); color:var(--soft); display:flex; align-items:center; gap:6px; }
+  #next .acts #now { background:var(--brand); color:#fff; font-weight:800; }
+  .panel { position:absolute; right:calc(16px + var(--r)); background:var(--surface); border:1px solid var(--line); }
+  #opts { bottom:calc(100px + var(--gap)); width:320px; max-width:90%; border-radius:14px; padding:14px; }
+  .ph { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:16px; font-weight:800; }
+  .ph button { font-size:20px; color:var(--soft); }
+  .ph button svg, #nerds button svg { color:var(--soft); }
+  #opts p { color:var(--mute); font-size:12px; line-height:17px; margin:0 0 6px; }
+  #opts .items { max-height:min(300px,calc(100vh - 220px)); overflow-y:auto; }
+  #opts .items button { display:flex; align-items:center; gap:10px; width:100%; padding:10px; border-radius:10px; font-size:14px; color:var(--soft); text-align:left; }
+  #opts .items button span { flex:1; }
+  #opts .items button.sel { background:var(--alt); color:#fff; font-weight:700; }
+  #opts .items svg { font-size:18px; color:var(--brand); }
+  #nerds { top:calc(70px + env(safe-area-inset-top,0px)); width:360px; max-width:92%; background:rgba(19,20,25,.9); border-radius:12px; padding:12px; font-size:12px; }
+  #nerds .ph { color:var(--brand); font-size:13px; letter-spacing:.5px; margin-bottom:4px; }
+  #nerds dl { margin:0; font-family:monospace; } #nerds dl div { display:flex; gap:10px; margin-top:3px; }
+  #nerds dt { width:104px; flex:none; color:var(--mute); } #nerds dd { margin:0; flex:1; min-width:0; overflow-wrap:anywhere; }
+  .full { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:32px; background:rgba(19,20,25,.92); text-align:center; }
+  .full > svg { font-size:40px; color:var(--bad); }
+  .full .btn { font-size:16px; font-weight:800; width:260px; padding:13px; border-radius:10px; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .full .btn.no { color:var(--soft); font-size:14px; font-weight:700; }
+  .full .lead { color:var(--soft); font-size:17px; font-weight:600; } .full h3 { margin:0; font-size:28px; font-weight:800; } .full .small { color:var(--mute); font-size:12px; }
+  #oops b { font-size:18px; font-weight:800; } #oops #why { max-width:560px; font-size:14px; line-height:20px; } #oops .btn { width:auto; padding:10px 20px; font-size:14px; margin-top:8px; }
+  @media (max-width:699px) { #player { --gap:max(24px,calc(env(safe-area-inset-bottom,0px) + 8px)); } #logo { height:64px; } #full { display:none; } #words span { font-size:calc(17px * var(--size,1)); line-height:calc(23px * var(--size,1)); } }
+  @media (max-width:639px) { #ends { display:none; } }
+  @media (max-width:599px) { #sub { -webkit-line-clamp:2; } }
+  @media (max-width:499px) { .transport { gap:28px; } }
+  @media (max-width:359px) { #chips { display:none; } }
+  @media (max-height:479px) {
+    #next { width:460px; display:flex; align-items:center; gap:14px; padding:12px; } #next .pict { width:42%; flex:none; border-radius:8px; } #next .body { flex:1; padding:0; } #next b { font-size:16px; -webkit-line-clamp:1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header><button class="icon" id="back" aria-label="Back to WalkerFlix"></button><h1>Downloads</h1></header>
+  <div id="list"></div>
+</main>
+<dialog id="menu"></dialog>
+<div id="player">
+  <video id="v" playsinline></video>
+  <div id="tap"></div>
+  <div class="mid hide" id="busy" style="pointer-events:none"><div class="spinner"><i></i></div></div>
+  <div class="mid hide" id="flash"><b></b></div>
+  <div id="words"><span></span></div>
+  <div class="top ui">
+    <div class="head"><img id="logo" alt="" /><div id="name"></div><div id="sub"></div><div id="chips"></div><div id="kind">Downloaded, playing without internet.</div></div>
+    <div class="right"><button id="pip" aria-label="Picture in picture"></button><button id="close" aria-label="Close"></button></div>
+  </div>
+  <div class="mid ui"><div class="transport"><button id="prev"></button><button id="pp"></button><button id="fwd"></button></div></div>
+  <div class="low ui">
+    <div class="line"><span class="clock" id="at"></span><span class="clock" id="ends"></span><span class="fill"></span>
+      <button id="chap" aria-label="Chapters"></button><button id="aud" aria-label="Audio"></button><button id="cc" aria-label="Subtitles"></button><button id="mute" aria-label="Mute"></button><button id="gear" aria-label="Settings"></button><button id="full" aria-label="Full screen"></button></div>
+    <div id="bar" role="slider" aria-label="Timeline" tabindex="0"><div class="track"><i></i></div><div class="knob"></div><div id="tip"><video id="peek" muted playsinline></video><span></span></div></div>
+  </div>
+  <button id="skip" class="corner hide"></button>
+  <div id="next" class="corner hide"></div>
+  <div id="nerds" class="panel hide"></div>
+  <div id="opts" class="panel hide"></div>
+  <div id="blocked" class="mid hide"><button aria-label="Play"></button><span>Tap to play</span></div>
+  <div id="ask" class="full hide"></div>
+  <div id="oops" class="full hide"></div>
+</div>
+<!-- The version is for browsers and tunnels holding on to an old copy: raise it here, in sw.js, dl-worker.js, offline-lib.js and src/lib/webDownloads.ts when any of these files change. -->
+<script src="/offline-lib.js?v=41"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
+// The app's own icons (Ionicons and Material), as [width, ascent, height, path] from their fonts.
+const ICON = {
+  back: [1000, 887, 1025, "M465 -701Q465 -701 465 -701Q480 -705 498 -697Q514 -689 520 -674Q525 -658 521 -641Q518 -633 412 -527Q412 -527 307 -422L562 -422L818 -420L826 -416Q842 -408 848 -391Q854 -375 848 -359Q842 -342 826 -334Q826 -334 818 -330L564 -328Q311 -328 311 -327Q311 -326 414 -222Q518 -117 521 -109Q531 -78 506 -59Q492 -47 477 -47Q471 -47 461 -51Q451 -55 305 -200Q158 -346 154 -354Q145 -371 152 -391Q156 -400 301 -546Q445 -691 451 -695Q457 -699 465 -701Z"],
+  close: [1000, 887, 1025, "M266 -639Q266 -639 266 -639Q283 -645 301 -637Q307 -633 404 -537Q404 -537 500 -441L598 -537Q678 -619 691 -630Q705 -641 721 -641Q732 -639 738 -637Q756 -627 762 -611Q770 -592 762 -574Q758 -568 662 -471Q662 -471 566 -375L662 -279Q740 -201 753 -187Q766 -172 766 -158Q766 -137 752 -123Q738 -109 717 -109Q703 -109 688 -122Q674 -135 596 -213Q596 -213 500 -309L404 -213Q326 -135 312 -122Q297 -109 283 -109Q262 -109 248 -123Q234 -137 234 -158Q234 -172 247 -187Q260 -201 338 -279Q338 -279 434 -375L338 -471Q260 -551 247 -564Q234 -578 234 -594Q234 -627 266 -639Z"],
+  play: [1000, 887, 1025, "M250 -732Q250 -732 250 -732Q271 -736 289 -727Q297 -723 539 -578Q781 -434 791 -426Q812 -406 812 -376Q812 -346 791 -326Q783 -316 538 -170Q293 -23 287 -21Q246 -4 211 -35Q197 -51 191 -70Q188 -80 188 -375Q188 -670 191 -680Q197 -699 211 -715Q229 -730 250 -732Z"],
+  pause: [1000, 887, 1025, "M301 -715Q307 -719 360 -719Q414 -719 420 -715Q434 -709 438 -693Q438 -684 438 -370Q438 -57 435 -50Q432 -43 424 -37L418 -33L363 -31Q309 -31 303 -33Q291 -37 285 -49Q281 -55 281 -375Q281 -695 285 -701Q289 -711 301 -715ZM580 -715Q580 -715 580 -715Q586 -719 640 -719Q693 -719 699 -715Q711 -711 715 -701Q719 -693 719 -375Q719 -57 715 -51Q711 -39 701 -35Q693 -31 640 -31Q586 -31 582 -33Q566 -39 564 -57Q562 -66 562 -375Q562 -684 564 -693Q566 -709 580 -715Z"],
+  dots: [1000, 887, 1025, "M486 -779Q533 -787 566 -752Q598 -721 593 -677Q588 -633 549 -607Q514 -584 473 -598Q430 -611 413 -652Q396 -693 418 -732Q439 -773 486 -779ZM480 -467Q506 -473 531 -463Q580 -445 591 -396Q602 -346 566 -309Q537 -281 500 -281Q463 -281 435 -309Q406 -336 406 -375Q406 -408 428 -434Q449 -459 480 -467ZM486 -154Q486 -154 486 -154Q533 -162 566 -127Q598 -96 593 -52Q588 -8 549 18Q514 41 473 27Q430 14 413 -27Q396 -68 418 -107Q439 -148 486 -154Z"],
+  bin: [1000, 887, 1025, "M398 -809Q406 -811 502 -811L600 -811L611 -805Q641 -791 652 -760Q656 -750 656 -719L656 -688L754 -688Q852 -688 857 -684Q867 -678 873 -668Q881 -650 865 -635Q857 -625 830 -625L811 -625L791 -322Q773 -21 770 -8Q758 41 709 59L695 62L500 62L305 62L291 59Q232 37 227 -29Q225 -47 207 -336L189 -625L170 -625Q150 -625 146 -627Q133 -631 127 -645Q123 -656 129 -669Q135 -682 146 -686Q148 -688 246 -688L344 -688L344 -719Q344 -750 348 -760Q361 -797 398 -809ZM590 -744L586 -750L502 -750Q420 -750 416 -748Q406 -744 406 -713L406 -688L500 -688L594 -688L594 -713Q594 -740 590 -744ZM748 -617L748 -625L500 -625L252 -625L252 -615Q254 -605 271 -316Q285 -88 288 -52Q291 -16 299 -10Q301 -6 308 -3Q314 0 500 0Q686 0 693 -4Q707 -10 711 -31Q711 -45 729 -327Q746 -609 748 -617ZM346 -559Q350 -561 359 -562Q369 -562 373 -559Q385 -553 389 -543Q391 -539 398 -318Q406 -98 406 -90Q402 -62 375 -62Q352 -62 346 -86Q344 -92 336 -314Q328 -537 330 -543Q336 -553 346 -559ZM484 -557Q494 -564 507 -562Q520 -559 527 -547L531 -541L531 -312L531 -84L527 -78Q518 -62 500 -62Q482 -62 473 -78L469 -84L469 -312L469 -541L473 -547Q477 -553 484 -557ZM625 -559Q625 -559 625 -559Q631 -562 643 -561Q662 -561 668 -543Q668 -543 672 -535L664 -312Q656 -92 654 -86Q650 -74 641 -66Q627 -59 611 -65Q596 -72 594 -90Q594 -98 602 -318Q609 -539 611 -543Q615 -553 625 -559Z"],
+  off: [1000, 887, 1025, "M121 -781Q129 -783 141 -777Q145 -775 523 -396Q902 -16 904 -8Q910 10 897 22Q885 35 867 29Q859 27 479 -352Q100 -730 98 -734Q90 -748 96 -762Q102 -777 115 -779Q119 -781 121 -781ZM475 -750Q480 -750 509 -749Q537 -748 547 -746Q646 -730 715 -660Q781 -592 805 -486L809 -467L824 -463Q887 -451 932 -413Q977 -375 992 -324Q1012 -256 988 -189Q975 -156 947 -127Q928 -105 914 -105Q900 -105 891 -115Q871 -139 898 -164Q938 -203 938 -266Q938 -299 924 -324Q891 -395 791 -404Q768 -408 760 -416Q752 -424 748 -447Q740 -506 717 -551Q660 -664 541 -684Q521 -688 492 -686Q438 -684 393 -660Q371 -650 359 -652Q348 -656 341 -669Q334 -682 340 -695Q344 -705 363 -717Q408 -740 455 -746Q469 -748 475 -750ZM166 -545Q166 -545 166 -545Q178 -549 184 -549Q207 -549 213 -525Q217 -514 209 -502Q205 -492 186 -484Q78 -445 64 -342Q59 -301 68 -266Q76 -234 94 -209Q113 -182 141 -162Q174 -141 219 -129Q234 -127 436 -125Q436 -125 637 -125L643 -119Q658 -109 656 -92Q654 -74 639 -66Q633 -62 455 -62Q242 -61 207 -68Q154 -80 113 -105Q-6 -182 0 -324Q4 -408 57 -471Q98 -520 166 -545Z"],
+  again: [1000, 887, 1025, "M496 -793Q496 -793 496 -793Q504 -795 516 -789Q520 -787 603 -704Q686 -621 687 -613Q688 -605 688 -604Q688 -602 687 -597Q686 -592 602 -508Q518 -424 512 -420Q500 -416 488 -420Q469 -428 469 -449Q469 -459 479 -471Q488 -482 529 -523Q547 -541 559 -553Q570 -564 576 -571Q582 -578 582 -578Q580 -580 533 -582Q467 -582 432 -572Q361 -555 308 -504Q254 -453 232 -385Q205 -297 232 -215Q262 -127 335 -73Q408 -20 500 -20Q592 -20 666 -74Q740 -129 768 -217Q777 -248 779 -285Q781 -309 785 -316Q789 -324 801 -330Q812 -334 824 -330Q844 -320 844 -293Q844 -246 826 -193Q801 -117 743 -60Q686 -2 609 25Q500 61 391 25Q297 -6 234 -82Q172 -158 158 -256Q154 -299 158 -340Q170 -428 220 -499Q270 -570 350 -609Q398 -633 451 -641Q469 -645 514 -645Q559 -645 566 -643Q566 -643 576 -641L523 -693Q482 -734 476 -744Q469 -754 469 -764Q469 -771 476 -780Q482 -789 490 -791Q494 -791 496 -793Z"],
+  prev: [1000, 887, 1025, "M205 -746Q205 -746 205 -746Q213 -750 219 -750Q227 -750 236 -743Q246 -736 248 -729Q250 -723 250 -588Q250 -453 251 -453Q252 -453 478 -588Q703 -723 712 -728Q721 -732 730 -732Q758 -736 779 -722Q801 -707 809 -682Q809 -682 812 -670L812 -375L812 -80L809 -68Q795 -25 752 -16Q732 -14 715 -21Q707 -23 479 -160Q252 -297 251 -297Q250 -297 250 -162Q250 -27 248 -21Q244 -4 225 0Q195 4 189 -25Q188 -33 188 -375Q188 -717 188 -725Q191 -740 205 -746Z"],
+  next: [1000, 887, 1025, "M770 -746Q770 -746 770 -746Q783 -754 796 -747Q809 -740 812 -725Q812 -717 812 -375Q812 -33 811 -25Q805 4 775 0Q756 -4 752 -21Q750 -27 750 -162Q750 -297 749 -297Q748 -297 521 -160Q293 -23 285 -21Q268 -14 248 -16Q205 -25 191 -68Q191 -68 188 -80L188 -375L188 -670L191 -682Q199 -707 221 -722Q242 -736 270 -732Q279 -732 288 -728Q297 -723 522 -588Q748 -453 749 -453Q750 -453 750 -588Q750 -723 752 -729Q756 -740 770 -746Z"],
+  list: [1000, 887, 1025, "M146 -654Q176 -660 198 -641Q221 -621 219 -590Q217 -566 200 -550Q184 -533 160 -531Q131 -531 111 -551Q80 -582 100 -621Q115 -650 146 -654ZM298 -639Q303 -641 594 -641L887 -641L895 -637Q912 -627 920 -609Q926 -590 917 -573Q908 -557 891 -551L881 -547L594 -547Q352 -547 322 -548Q293 -549 281 -559Q266 -574 267 -596Q268 -617 283 -631Q293 -637 298 -639ZM133 -434Q143 -438 158 -437Q174 -436 182 -432Q203 -422 213 -402Q217 -391 217 -375Q217 -359 213 -348Q191 -307 148 -312Q121 -316 105 -339Q90 -361 96 -385Q102 -420 133 -434ZM297 -420Q305 -422 596 -422L887 -420L895 -416Q934 -396 918 -357Q910 -338 893 -332Q883 -328 594 -328Q305 -328 297 -330Q273 -340 268 -365Q264 -383 272 -397Q281 -412 297 -420ZM139 -217Q160 -223 182 -213Q203 -203 213 -182Q227 -152 209 -123Q193 -98 164 -95Q135 -92 113 -113Q90 -135 96 -166Q98 -186 111 -199Q123 -211 139 -217ZM303 -201Q303 -201 303 -201Q309 -203 598 -203Q598 -203 887 -203L896 -197Q918 -186 921 -162Q924 -139 906 -123Q898 -115 891 -112Q883 -109 595 -109Q307 -109 297 -111Q279 -119 271 -138Q262 -156 270 -174Q279 -197 303 -201Z"],
+  loud: [1000, 887, 1025, "M508 -688Q545 -693 559 -658Q562 -648 562 -375Q562 -102 559 -92Q553 -76 535 -66Q516 -57 496 -66Q488 -70 398 -145L309 -219L238 -219Q180 -219 166 -220Q152 -221 143 -229Q137 -234 131 -244L125 -252L125 -375L125 -498L129 -504Q137 -520 150 -525L160 -531L234 -531L309 -533L398 -605Q488 -680 494 -683Q500 -686 508 -688ZM768 -619Q773 -623 781 -623Q799 -623 811 -605Q857 -525 871 -441Q873 -424 875 -391Q877 -277 828 -178Q807 -135 795 -129Q781 -121 767 -129Q752 -137 750 -154Q750 -162 770 -201Q795 -254 804 -292Q812 -330 811 -387Q809 -479 764 -562Q752 -582 750 -588Q746 -607 768 -619ZM674 -527Q674 -527 674 -527Q686 -533 701 -527Q711 -523 723 -500Q770 -396 736 -287Q721 -240 711 -230Q699 -219 688 -219Q676 -219 664 -229Q650 -244 664 -271Q684 -318 686 -369Q688 -422 664 -475Q654 -500 660 -512Q664 -521 674 -527Z"],
+  mute: [1000, 887, 1025, "M113 -746Q125 -752 137 -746Q145 -744 493 -395Q842 -45 842 -39Q846 -20 831 -7Q816 6 799 -4Q793 -6 445 -354Q98 -703 96 -709Q92 -721 96 -730Q102 -742 113 -746ZM799 -715Q812 -723 826 -715Q836 -711 852 -686Q938 -543 938 -375Q938 -262 904 -172Q885 -123 876 -116Q867 -109 846 -131Q830 -146 830 -151Q830 -156 838 -174Q883 -283 873 -418Q865 -541 799 -648Q781 -678 781 -688Q781 -707 799 -715ZM438 -685Q443 -686 453 -686Q475 -688 488 -670Q496 -660 498 -648Q500 -637 500 -576L500 -508L496 -504Q490 -498 484 -498Q479 -498 421 -556Q363 -613 363 -620Q363 -627 365 -629Q367 -631 395 -653Q422 -676 428 -680Q432 -684 438 -685ZM705 -621Q717 -627 727 -623Q740 -619 756 -590Q807 -502 812 -404Q816 -312 791 -236Q783 -211 771 -211Q764 -211 750 -227Q734 -242 732 -247Q730 -252 736 -270Q752 -326 750 -391Q746 -479 701 -561Q688 -584 688 -594Q688 -611 705 -621ZM100 -529Q105 -531 141 -531Q176 -531 181 -528Q186 -525 340 -371Q494 -217 497 -210Q500 -203 500 -154Q500 -94 489 -81Q479 -68 463 -64Q453 -61 443 -63Q434 -66 429 -69Q424 -72 336 -145L246 -219L172 -219Q98 -219 92 -223Q74 -230 66 -248L62 -256L62 -375Q62 -492 66 -500Q74 -525 100 -529ZM615 -529Q615 -529 615 -529Q623 -533 633 -529Q646 -525 658 -504Q693 -430 688 -354Q686 -330 682 -322Q678 -314 668 -314Q660 -314 643 -332Q643 -332 625 -352L625 -369Q625 -428 598 -482Q590 -500 596 -513Q602 -525 615 -529Z"],
+  gear: [1000, 887, 1025, "M396 -818L402 -824L500 -824L598 -824L604 -818Q609 -814 610 -811Q611 -807 621 -748L629 -688L648 -678Q668 -668 686 -656L705 -643L762 -666Q811 -686 821 -688Q832 -689 840 -684Q846 -678 891 -598Q928 -533 934 -521Q939 -508 934 -500Q932 -494 883 -457L836 -420L836 -412Q838 -361 836 -344L834 -330L883 -293Q930 -258 932 -254Q939 -246 936 -234Q936 -229 889 -148Q852 -86 843 -74Q834 -62 826 -62Q820 -62 764 -84L705 -107L686 -96Q666 -82 648 -72L629 -62L621 -2Q613 47 611 56Q609 64 602 70Q596 74 500 74Q404 74 398 70Q391 64 389 56Q387 47 379 -2L371 -62L350 -72Q330 -84 312 -96L295 -107L238 -84Q189 -64 179 -62Q168 -61 160 -66Q154 -72 109 -152Q72 -217 66 -229Q61 -240 64 -250Q68 -254 115 -291L164 -330L164 -338Q162 -389 164 -406L166 -420L121 -453Q78 -488 72 -492Q61 -504 62 -516Q64 -521 111 -602Q148 -664 157 -676Q166 -688 174 -688Q180 -688 236 -666L295 -643L314 -654Q334 -668 352 -678L371 -686L379 -746Q387 -805 389 -810Q391 -814 396 -818ZM537 -527Q537 -527 537 -527Q523 -529 508 -531Q453 -533 408 -501Q363 -469 350 -414Q338 -375 350 -336Q355 -309 371 -285Q391 -260 420 -240Q465 -213 518 -219Q551 -225 580 -240Q609 -260 629 -285Q645 -309 650 -336Q660 -373 652 -410Q643 -447 619 -475Q586 -516 537 -527Z"],
+  full: [1000, 887, 1025, "M148 -748Q150 -750 266 -750Q381 -750 387 -746Q404 -738 405 -720Q406 -701 391 -691L383 -688L307 -688L232 -686L334 -586Q436 -484 436 -477Q439 -463 434 -453Q428 -441 416 -439Q410 -438 408 -438Q406 -438 398 -438Q391 -439 289 -541L189 -643L188 -568L188 -492L184 -484Q174 -469 158 -469Q143 -469 131 -482L125 -488L125 -609L125 -729L131 -736Q137 -744 148 -748ZM613 -746Q619 -750 736 -750L855 -750L861 -744Q867 -738 871 -734Q875 -730 875 -609L875 -488L869 -482Q857 -467 842 -469Q826 -471 816 -484L812 -492L812 -568L811 -643L711 -541Q609 -439 602 -438Q594 -438 592 -438Q590 -438 584 -439Q572 -441 566 -453Q561 -463 564 -477Q564 -484 666 -586L768 -686L693 -688L617 -688L609 -691Q594 -701 595 -720Q596 -738 613 -746ZM392 -309Q396 -311 406 -312Q416 -312 420 -309Q434 -303 436 -291Q438 -285 438 -283Q438 -281 437 -273Q436 -266 334 -165Q232 -64 232 -63Q232 -62 309 -62L385 -62L391 -57Q416 -43 402 -18Q398 -12 393 -6L387 0L270 0Q152 0 146 -2Q141 -4 134 -11Q127 -18 126 -23Q125 -29 125 -145L125 -262L131 -268Q141 -281 156 -281Q174 -281 184 -266L188 -258L188 -182L189 -107L287 -207Q387 -307 392 -309ZM580 -311Q580 -311 580 -311Q584 -311 593 -312Q602 -312 606 -311Q611 -309 711 -207Q711 -207 811 -107L812 -182Q812 -258 816 -264Q824 -281 844 -281Q859 -281 869 -268Q869 -268 875 -262L875 -145Q875 -29 874 -23Q873 -18 866 -11Q859 -4 854 -2Q848 0 730 0Q730 0 613 0L607 -6Q602 -12 598 -18Q584 -43 609 -57Q609 -57 615 -62L691 -62Q768 -62 768 -63Q768 -64 666 -165Q564 -266 564 -273Q559 -297 580 -311Z"],
+  tick: [1000, 887, 1025, "M803 -654Q803 -654 803 -654Q812 -658 820 -654Q836 -650 842 -635Q848 -619 839 -607Q830 -596 611 -347Q393 -98 389 -98Q379 -92 367 -96Q359 -98 261 -196Q162 -295 158 -299Q150 -316 162 -330Q178 -352 201 -340Q205 -338 289 -254Q289 -254 373 -170L377 -176Q381 -180 585 -413Q789 -646 793 -649Q797 -652 803 -654Z"],
+  alert: [1000, 887, 1025, "M471 -779Q500 -781 525 -779Q686 -770 795 -654Q883 -561 902 -430Q906 -410 906 -375Q906 -340 902 -320Q887 -213 822 -129Q791 -84 746 -53Q662 12 555 27Q535 31 500 31Q465 31 445 27Q338 12 254 -53Q209 -84 178 -129Q113 -213 98 -320Q94 -340 94 -375Q94 -410 98 -430Q113 -535 178 -621Q209 -664 254 -697Q354 -771 471 -779ZM555 -715Q543 -717 511 -718Q479 -719 469 -717Q414 -711 377 -695Q291 -662 233 -592Q176 -521 160 -428Q158 -410 158 -375Q158 -340 160 -322Q174 -238 223 -172Q271 -105 348 -66Q418 -31 500 -31Q582 -31 652 -66Q727 -105 775 -171Q824 -236 840 -320Q842 -338 842 -374Q842 -410 840 -428Q820 -545 738 -623Q660 -695 555 -715ZM482 -590Q512 -604 531 -580Q541 -566 541 -547Q541 -523 536 -416Q531 -309 529 -305Q525 -289 512 -283Q500 -279 488 -283Q475 -289 471 -305Q469 -309 464 -416Q459 -523 459 -547Q457 -561 461 -566Q467 -582 482 -590ZM488 -232Q488 -232 488 -232Q500 -236 512 -232Q533 -227 538 -204Q543 -182 525 -166Q500 -143 475 -166Q457 -182 462 -204Q467 -227 488 -232Z"],
+  audio: [1000, 1000, 1000, "M500 -875L791 -875L791 -750L625 -750L625 -291L623 -291Q615 -221 562 -173Q510 -125 438 -125Q359 -125 305 -180Q250 -234 250 -312Q250 -391 305 -445Q359 -500 438 -500Q465 -500 500 -488Z"],
+  cc: [1000, 1000, 1000, "M834 -416L834 -500L416 -500L416 -416ZM834 -250L834 -334L666 -334L666 -250ZM584 -250L584 -334L166 -334L166 -250ZM166 -500L166 -416L334 -416L334 -500ZM834 -834Q867 -834 892 -809Q916 -783 916 -750L916 -250Q916 -217 892 -191Q867 -166 834 -166L166 -166Q133 -166 108 -191Q84 -217 84 -250L84 -750Q84 -783 108 -809Q133 -834 166 -834Z"],
+  ccoff: [1000, 1000, 1000, "M834 -834L285 -834L617 -500L834 -500L834 -416L701 -416L906 -211Q916 -230 916 -250L916 -750Q916 -785 892 -810Q867 -834 834 -834ZM43 -838L94 -789Q84 -770 84 -750L84 -250Q84 -215 108 -190Q133 -166 166 -166L715 -166L838 -43L898 -102L102 -898ZM334 -500L334 -416L166 -416L166 -500ZM584 -299L584 -250L166 -250L166 -334L549 -334Z"],
+  pip: [1000, 1000, 1000, "M875 -207L875 -793L125 -793L125 -207ZM959 -209Q959 -176 934 -150Q908 -125 875 -125L125 -125Q92 -125 66 -150Q41 -176 41 -209L41 -793Q41 -826 66 -851Q92 -875 125 -875L875 -875Q908 -875 934 -851Q959 -826 959 -793ZM791 -541L791 -291L459 -291L459 -541Z"],
+};
+const icon = (n) => { const [w, up, h, d] = ICON[n], s = document.createElement('template'); s.innerHTML = `<svg viewBox="0 ${-up} ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`; return s.content.firstChild; };
+for (const [id, n] of Object.entries({ back: 'back', close: 'close', chap: 'list', aud: 'audio', cc: 'cc', gear: 'gear', full: 'full', pip: 'pip', prev: 'prev', fwd: 'next' })) $(id).append(icon(n));
+const bytes = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.round(b / 2 ** 20)} MB`);
+const clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const zz = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- The list ----
+let me = null, films = [], online = navigator.onLine, live = {};
+const mine = () => films.filter((f) => me && f.user === me.user && f.profile === me.profile);
+const upTo = (f) => live[f.id]?.t ?? f.parts?.at(-1)?.frags.at(-1)?.[0] ?? 0;
+const percent = (f) => (f.duration ? Math.min(99, Math.round((upTo(f) / f.duration) * 100)) : 0);
+function how(f) {
+  if (f.state === 'ready') {
+    const p = f.pos, m = p && !p.watched ? Math.max(1, Math.round((p.duration - p.position) / 60)) : 0;
+    return [bytes(f.size ?? 0), p?.watched ? 'Watched' : m ? (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`) : null].filter(Boolean).join(' · ');
+  }
+  if (f.state === 'going') return `Downloading · ${percent(f)}%`;
+  if (f.state === 'finding') return 'Finding a release…';
+  if (f.state === 'paused') return `Paused · ${percent(f)}%`;
+  if (f.state === 'failed') return f.note || 'Didn’t work';
+  return f.note || (online ? 'Waiting its turn' : 'Waiting for a connection');
+}
+const label = (f) => (f.type === 'tv' ? `S${f.season} E${f.episode} · ${f.episodeTitle || `Episode ${f.episode}`}` : f.title);
+async function draw() {
+  films = await WF.films();
+  const box = $('list'), l = mine(), room = await navigator.storage?.estimate?.().catch(() => null);
+  const out = [];
+  if (!online) out.push(el('div', { className: 'card note' }, icon('off'), el('div', {}, el('b', { textContent: 'No connection to your server' }), 'These still play. What you watch is synced when you’re back.'), el('button', { className: 'btn', textContent: 'Retry', onclick: () => check(true) })));
+  if (!me) out.push(el('p', { className: 'hint', textContent: 'Sign in to WalkerFlix in this browser to see its downloads.' }));
+  else if (!l.length) out.push(el('p', { className: 'hint', textContent: 'Nothing here yet. Open a movie or a season and choose Download, and you can watch it in this browser without internet.' }));
+  else {
+    out.push(el('p', { className: 'hint', textContent: [`${me.name ? `${me.name} · ` : ''}${bytes(l.reduce((n, f) => n + (f.size ?? 0), 0))} used`, room?.quota ? `${bytes(room.quota - room.usage)} free` : null].filter(Boolean).join(' · ') }));
+    if (l.some((f) => WF.ACTIVE.includes(f.state)) && online) out.push(el('p', { className: 'hint', textContent: 'Keep WalkerFlix open while it downloads. If it’s closed, it carries on next time.' }));
+    const groups = new Map();
+    for (const f of l) { const k = `${f.type}:${f.tmdbId}`; groups.set(k, [...(groups.get(k) ?? []), f]); }
+    for (const g of [...groups.values()].sort((a, b) => Math.max(...b.map((f) => f.addedAt)) - Math.max(...a.map((f) => f.addedAt)))) {
+      if (g[0].type === 'tv') out.push(el('h2', { textContent: g[0].title }));
+      const card = el('div', { className: 'card', style: g[0].type === 'tv' ? '' : 'margin-top:14px' });
+      for (const f of g.sort((a, b) => (a.season ?? 0) * 1e4 + (a.episode ?? 0) - (b.season ?? 0) * 1e4 - (b.episode ?? 0))) card.append(row(f));
+      out.push(card);
+    }
+  }
+  box.replaceChildren(...out);
+}
+function row(f) {
+  const ready = f.state === 'ready', p = f.pos;
+  const line = ready ? (p && !p.watched && p.duration ? (p.position / p.duration) * 100 : 0) : percent(f);
+  const pic = el('button', { className: 'pic', ariaLabel: ready ? `Play ${label(f)}` : `Options for ${label(f)}`, onclick: () => (ready ? play(f.id) : menu(f)) });
+  if (f.image) pic.append(el('img', { src: f.image, alt: '' }));
+  if (ready) pic.append(el('span', { className: 'go' }, icon('play')));
+  if (line > 0) { const b = el('span', { className: 'bar' }, el('i')); b.firstChild.style.width = `${line}%`; if (!ready) b.firstChild.style.background = 'var(--ok)'; pic.append(b); }
+  const s = el('span', { textContent: how(f) }); s.dataset.how = f.id;
+  if (!ready) s.style.color = f.state === 'failed' ? 'var(--bad)' : f.state === 'paused' ? '' : 'var(--brand)';
+  const what = el('button', { className: 'what', onclick: () => (ready ? play(f.id) : menu(f)) }, el('b', { textContent: label(f) }), s);
+  const more = el('button', { className: 'icon', ariaLabel: 'Download options', onclick: () => menu(f) }, icon('dots'));
+  return el('div', { className: 'row' }, pic, what, more);
+}
+function menu(f) {
+  const m = $('menu'), it = (n, words, go, bad) => el('button', { className: bad ? 'bad' : '', onclick: async () => { m.close(); await go(); await draw(); } }, icon(n), words);
+  m.replaceChildren(el('p', {}, el('b', { textContent: f.type === 'tv' ? `${f.title} · S${f.season} E${f.episode}` : f.title }), `${how(f)} · ${f.quality}p`));
+  if (f.state === 'ready') m.append(it('play', 'Play', () => play(f.id)));
+  if (WF.ACTIVE.includes(f.state)) m.append(it('pause', 'Pause', () => WF.pause([f.id])));
+  if (f.state === 'paused') m.append(it('play', 'Carry on', () => WF.start([f.id])));
+  if (f.state === 'failed') m.append(it('again', 'Try again', () => WF.start([f.id])));
+  m.append(it('bin', 'Delete download', () => WF.remove([f.id]), true), it('close', 'Cancel', () => {}));
+  m.showModal();
+}
+$('menu').onclick = (e) => { if (e.target === $('menu')) $('menu').close(); };
+/** Is the server there? Then send what it's missing, and carry on downloading. */
+async function check(leave) {
+  const r = navigator.onLine === false ? null : await fetch('/api/auth/session', { credentials: 'include', signal: AbortSignal.timeout?.(8000) }).catch(() => null);
+  const was = online;
+  online = !!r && r.status < 500;
+  if (online) {
+    void WF.flush().then(async (sent) => {
+      // Watched further somewhere else since: carry on from there.
+      const st = sent && me ? await fetch(`/api/watch/${me.profile}`, { credentials: 'include' }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
+      let any = false;
+      for (const f of st?.progress ? mine() : []) {
+        const p = st.progress[WF.keyOf(f)];
+        if (p && !(f.pos?.updatedAt >= p.updatedAt) && on?.f.id !== f.id) any = (await WF.patch(f.id, { pos: { position: p.position, duration: p.duration || f.duration, watched: p.watched, updatedAt: p.updatedAt } })) || any;
+      }
+      if (any) void draw();
+    });
+    void readSet();
+    void WF.run(); if (leave && location.pathname !== '/offline.html') return location.reload();
+  }
+  if (was !== online || leave) await draw();
+}
+// Opened from the app: back to the page it was opened on.
+const cameFromApp = location.pathname === '/offline.html' && (() => { try { return !!sessionStorage.getItem('wf-away'); } catch { return false; } })();
+$('back').onclick = () => (cameFromApp ? history.back() : location.assign('/'));
+WF.on((m) => {
+  if (m.list) return void draw();
+  live[m.id] = m;
+  const f = films.find((x) => x.id === m.id), s = document.querySelector(`[data-how="${CSS.escape(m.id)}"]`);
+  if (f && s) { f.size = m.size; s.textContent = how(f); }
+});
+addEventListener('online', () => check());
+addEventListener('offline', () => check());
+
+// ---- The player ----
+// Looks and works like the app's (src/components/VideoPlayer.tsx: change them together), minus what
+// needs a server: other sound tracks, quality and audio timing. The file's pieces are fed to the
+// browser as it needs them.
+const v = $('v'), P = $('player'), MS = self.ManagedMediaSource ?? self.MediaSource, KIND = 'video/mp4; codecs="avc1.640028, mp4a.40.2"';
+const hide = (id, off) => $(id).classList.toggle('hide', !!off);
+const signed = (s) => `${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(s).toFixed(2).replace(/\.?0+$/, '')} s`;
+let on = null; // what's playing
+let inARow = 0; // episodes started by themselves with nobody touching anything
+
+// Your player settings: the profile's own (src/lib/subtitlePrefs.ts has the same defaults and words).
+const SET = { subSize: 'normal', subColor: 'white', subLook: 'outline', subPos: 'bottom', autoPlay: true, nextAfter: 10, stillAfter: 3 };
+const LABEL = { xsmall: 'Extra small', small: 'Small', normal: 'Normal', large: 'Large', huge: 'Huge', white: 'White', yellow: 'Yellow', outline: 'Outline', shadow: 'Shadow', box: 'Dark box', bottom: 'Bottom', raised: 'Higher up' };
+const LISTS = { subSize: ['xsmall', 'small', 'normal', 'large', 'huge'], subColor: ['white', 'yellow'], subLook: ['outline', 'shadow', 'box'], subPos: ['bottom', 'raised'] };
+let set = { ...SET };
+const readSet = async () => { set = { ...SET, ...(me && WF.prefs ? await WF.prefs(me).catch(() => null) : null) }; dress(); };
+const change = (k, to) => { set[k] = to; dress(); if (me) void WF.setPrefs?.(me, { [k]: to }).catch(() => {}); };
+function dress() {
+  const w = $('words');
+  w.className = [set.subLook, set.subPos].join(' ');
+  w.style.setProperty('--size', { xsmall: 0.6, small: 0.8, normal: 1, large: 1.3, huge: 1.6 }[set.subSize]);
+  w.style.color = { white: '#FFFFFF', yellow: '#FFE14D' }[set.subColor];
+}
+
+const cues = (f) => {
+  const secs = (t) => t.trim().split(':').reduce((n, x) => n * 60 + Number(x), 0), out = [];
+  (f.parts ?? []).forEach((p, i) => {
+    const until = f.parts.slice(i + 1).find((q) => q.frags.length)?.frags[0][0] ?? Infinity;
+    for (const block of (p.subs ?? '').replace(/\r/g, '').split(/\n\n+/)) {
+      const lines = block.split('\n'), n = lines.findIndex((x) => x.includes('-->'));
+      if (n < 0) continue;
+      const [a, b] = lines[n].split('-->'), text = lines.slice(n + 1).join('\n').replace(/<[^>]+>/g, '').replace(/\{[^}]*\}/g, '').trim();
+      const from = p.subsAt + secs(a);
+      if (text && from < until) out.push({ from, to: p.subsAt + secs(b.trim().split(' ')[0]), text });
+    }
+  });
+  return out;
+};
+const filmTime = () => (on ? v.currentTime + on.base : 0);
+const length = () => (on ? on.f.duration || (v.duration ? v.duration + on.base : 0) : 0);
+const chapters = () => on?.f.chapters ?? [];
+const chapterAt = (t) => chapters().findIndex((c) => t >= c.start && t < c.end);
+function broke(why) {
+  const out = el('button', { className: 'btn main', textContent: 'Go back', onclick: shut });
+  $('oops').replaceChildren(icon('alert'), el('b', { textContent: 'Playback stopped' }), el('div', { id: 'why', textContent: why }), el('div', { className: 'small', textContent: on?.f.release?.title ?? '' }), out);
+  hide('oops', false); hide('busy', true);
+}
+
+// The words at the top
+const VC = { h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9', mpeg2video: 'MPEG-2' }, AC = { truehd: 'TrueHD', eac3: 'DD+', ac3: 'Dolby Digital', dts: 'DTS', aac: 'AAC', flac: 'FLAC', opus: 'Opus', mp3: 'MP3' }, CH = { 1: 'Mono', 2: 'Stereo', 6: '5.1', 7: '6.1', 8: '7.1' };
+const lang = (c) => { try { return c && c !== 'und' ? new Intl.DisplayNames(['en'], { type: 'language' }).of(c) : ''; } catch { return ''; } };
+const tall = (w = 0, h = 0) => (h >= 2000 || w >= 3600 ? '4K' : h >= 1000 || w >= 1800 ? '1080p' : h >= 700 || w >= 1200 ? '720p' : h ? `${h}p` : '');
+const sound = (a) => [lang(a.language), AC[a.codec] ?? a.codec?.toUpperCase(), a.channels ? (CH[a.channels] ?? `${a.channels}ch`) : ''].filter(Boolean).join(' ');
+const long = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return [h ? `${h} hour${h > 1 ? 's' : ''}` : '', m ? `${m} minute${m > 1 ? 's' : ''}` : ''].filter(Boolean).join(' '); };
+function header(f) {
+  const mins = f.runtimeMinutes ?? (f.duration ? Math.round(f.duration / 60) : 0), day = f.airDate ? new Date(`${f.airDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  $('name').textContent = f.title; hide('name', !!f.logo);
+  hide('logo', !f.logo); if (f.logo) { $('logo').src = f.logo; $('logo').alt = f.title; }
+  $('sub').textContent = (f.type === 'tv' ? [`S${f.season}`, `E${f.episode}`, f.episodeTitle, day, mins ? `${mins} minutes` : ''] : [f.year ? String(f.year) : '', mins ? long(mins) : '']).filter(Boolean).join(' • ');
+  const x = f.video;
+  $('chips').replaceChildren(...[
+    x ? `${[tall(x.width, x.height), x.hdr ? 'HDR' : '', VC[x.codec] ?? x.codec?.toUpperCase()].filter(Boolean).join(' ')} → ${f.quality}p H.264` : `${f.quality}p H.264`,
+    f.track ? `${sound(f.track)} → AAC Stereo` : null,
+  ].filter(Boolean).map((t) => el('span', { textContent: t })));
+}
+
+// Full screen, for the whole page as in the app. Where only a video can (an iPad's Home Screen app, iPhones), Apple's player:
+// see src/lib/fullscreen.ts
+const onlyVideo = () => { const d = document.documentElement; return navigator.standalone === true || !(d.requestFullscreen ?? d.webkitRequestFullscreen); };
+let track = null, paused = 0;
+const videoWords = (go) => {
+  if (!go && !track) return;
+  track ??= v.addTextTrack('subtitles', 'Subtitles');
+  track.mode = 'hidden';
+  for (const c of [...(track.cues ?? [])]) track.removeCue(c);
+  const by = on ? on.late - on.base : 0;
+  if (go && on?.subs) for (const c of on.cues) if (c.to + by > Math.max(0, c.from + by)) track.addCue(new VTTCue(Math.max(0, c.from + by), Number.isFinite(c.to) ? c.to + by : c.from + by + 5, c.text));
+  track.mode = go ? 'showing' : 'disabled';
+};
+const full = () => {
+  if (onlyVideo() && v.webkitEnterFullscreen) { try { v.webkitEnterFullscreen(); } catch { /* nothing loaded yet */ } return; }
+  isFull() ? noFull() : goFull();
+};
+const isFull = () => !!(document.fullscreenElement ?? document.webkitFullscreenElement);
+const goFull = () => { const d = document.documentElement; if (isFull() || onlyVideo()) return; if (d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else d.webkitRequestFullscreen?.(); };
+const noFull = () => { if (isFull()) (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : document.webkitExitFullscreen?.()); };
+
+/** The stored pieces, put into a video as it needs them. */
+const settled = (sb) => new Promise((r) => (sb.updating ? sb.addEventListener('updateend', r, { once: true }) : r()));
+async function source(video) {
+  const ms = new MS();
+  video.disableRemotePlayback = true;
+  video.src = URL.createObjectURL(ms);
+  await new Promise((r) => ms.addEventListener('sourceopen', r, { once: true }));
+  URL.revokeObjectURL(video.src);
+  return [ms, ms.addSourceBuffer(KIND)];
+}
+const pieceAt = (list, t) => { let n = 0; while (n + 1 < list.length && list[n + 1].t <= t) n++; return n; };
+
+async function play(id) {
+  goFull();
+  const f = await WF.film(id);
+  if (!f || f.state !== 'ready') return;
+  stop();
+  void readSet(); // read when the page opened too, so a slow server doesn't hold up playing
+  const list = WF.pieces(f), base = f.parts.find((p) => p.frags.length)?.zero ?? 0;
+  const me2 = (on = { f, list, base, cues: cues(f), saved: 0, subs: f.sub >= 0 && f.subLang !== null, late: 0, scrub: null, menu: null, hid: false, count: null, asking: false, stats: false });
+  P.classList.add('on');
+  for (const x of ['oops', 'ask', 'blocked', 'skip', 'next', 'nerds', 'opts', 'flash']) hide(x, true);
+  hide('busy', false); $('words').firstChild.textContent = '';
+  header(f);
+  const next = after(), tv = f.type === 'tv', ch = chapters();
+  hide('prev', !tv); hide('fwd', !tv); $('fwd').disabled = !next && !ch.length;
+  $('prev').ariaLabel = ch.length ? 'Previous chapter' : 'Back to the start'; $('fwd').ariaLabel = next ? 'Next episode' : 'Next chapter';
+  hide('chap', !ch.length); hide('cc', !me2.cues.length); hide('pip', !document.pictureInPictureEnabled);
+  $('cc').replaceChildren(icon(me2.subs ? 'cc' : 'ccoff'));
+  $('bar').querySelectorAll('u').forEach((u) => u.remove());
+  if (f.duration) for (const c of ch.slice(1)) { const u = el('u'); u.style.left = `${Math.min(100, (c.start / f.duration) * 100)}%`; $('bar').firstChild.append(u); }
+  if (!history.state?.playing) history.pushState({ playing: id }, '');
+  poke();
+  if (!MS || !MS.isTypeSupported(KIND)) return broke('This browser can’t play downloads. Chrome, Edge, Firefox or Safari on a computer can.');
+  try { me2.file = await (await (await WF.dir()).getFileHandle(id)).getFile(); } catch { return broke('The file has gone. The browser may have cleared it to make room.'); }
+  if (on !== me2) return;
+  const [ms, sb] = await source(v);
+  if (on !== me2) return;
+  const read = async (a, b) => me2.file.slice(a, b).arrayBuffer();
+  if (f.duration) ms.duration = Math.max(1, f.duration - base);
+  const p = f.pos, begin = p && !p.watched && p.position > 30 ? p.position - 5 : 0;
+  let nextUp = 0, part = -1, jump = begin;
+  const has = (t) => { for (let i = 0; i < v.buffered.length; i++) if (t >= v.buffered.start(i) - 0.1 && t < v.buffered.end(i) - 0.1) return v.buffered.end(i); return 0; };
+  v.onseeking = () => { hide('busy', false); if (!has(v.currentTime)) jump = v.currentTime + base; };
+  if (begin) v.currentTime = Math.max(0, begin - base);
+  v.play().catch((e) => { if (on === me2 && e.name === 'NotAllowedError') { hide('blocked', false); hide('busy', true); } });
+  try {
+    while (on === me2) {
+      if (jump !== null) { nextUp = pieceAt(list, jump); jump = null; part = -1; }
+      const ahead = has(v.currentTime) - v.currentTime;
+      if (nextUp < list.length && ahead < 40) {
+        const x = list[nextUp];
+        await settled(sb);
+        if (x.part !== part) {
+          const q = f.parts[x.part];
+          if (ms.readyState === 'open') sb.abort();
+          sb.timestampOffset = q.zero - base;
+          sb.appendBuffer(await read(q.init[0], q.init[1])); await settled(sb);
+          part = x.part;
+        }
+        // Several short pieces at a time.
+        let last = nextUp; while (last + 1 < list.length && list[last + 1].part === part && list[last + 1].a === list[last].b && list[last + 1].b - x.a < 4e6) last++;
+        const data = await read(x.a, list[last].b);
+        if (jump !== null || on !== me2) continue;
+        try { sb.appendBuffer(data); await settled(sb); nextUp = last + 1; }
+        catch (e) { if (e.name !== 'QuotaExceededError') throw e; await zz(1000); }
+        const old = v.currentTime - 30;
+        if (sb.buffered.length && old - sb.buffered.start(0) > 20) { sb.remove(0, old); await settled(sb); }
+        if (nextUp >= list.length && ms.readyState === 'open') ms.endOfStream();
+        continue;
+      }
+      await zz(200);
+    }
+  } catch (e) { if (on === me2) broke(`It stopped playing (${e.message}).`); }
+}
+
+/** The picture shown while dragging along the timeline: read from the same file, in a small video of its own. */
+const peek = $('peek');
+let peeking = null, want = null, looking = false;
+async function look(t) {
+  want = t;
+  if (looking || !on?.file) return;
+  looking = true;
+  try {
+    while (want !== null && on?.file) {
+      const at = want, now = on;
+      want = null;
+      if (peeking?.of !== now) { const [ms, sb] = await source(peek); peeking = { of: now, ms, sb }; }
+      const { sb, ms } = peeking, x = now.list[pieceAt(now.list, at)];
+      if (!x) break;
+      const q = now.f.parts[x.part], place = Math.max(0, x.t - now.base);
+      if (sb.buffered.length) { sb.remove(0, Infinity); await settled(sb); }
+      if (ms.readyState === 'open') sb.abort();
+      sb.timestampOffset = q.zero - now.base;
+      sb.appendBuffer(await now.file.slice(q.init[0], q.init[1]).arrayBuffer()); await settled(sb);
+      sb.appendBuffer(await now.file.slice(x.a, x.b).arrayBuffer()); await settled(sb);
+      if (!sb.buffered.length) continue;
+      const seen = new Promise((r) => { peek.onseeked = r; setTimeout(r, 1500); });
+      peek.currentTime = Math.min(Math.max(at - now.base, place, sb.buffered.start(0) + 0.05), sb.buffered.end(sb.buffered.length - 1) - 0.05);
+      await seen;
+    }
+  } catch { peeking = null; } finally { looking = false; }
+}
+
+// How long it's really been playing, for Watch Stats: a copy of src/lib/playClock.ts.
+const timer = () => (on.timer ??= { id: Math.random().toString(36).slice(2, 12), seconds: 0, last: null });
+const played = () => ({ play: timer().id, played: Math.round(timer().seconds) });
+function count(now = Date.now()) {
+  const c = timer(), l = c.last;
+  c.last = { at: now, media: v.currentTime };
+  if (!l) return;
+  const real = (now - l.at) / 1000, moved = v.currentTime - l.media;
+  if (real > 0 && real < 3 && moved > 0 && moved < real + 1) c.seconds += Math.min(moved, real);
+}
+function save(force) {
+  if (!on || !v.duration || (v.seeking && !force)) return;
+  on.saved = Date.now();
+  void WF.watched(on.f, filmTime(), length(), played()).catch(() => {});
+}
+function stop() {
+  if (!on) return;
+  save(true);
+  on = null;
+  v.onseeking = null; v.pause(); v.removeAttribute('src'); v.load();
+  if (peeking) { peeking = null; peek.removeAttribute('src'); peek.load(); }
+}
+function leave() { if (!on) return; stop(); noFull(); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); P.classList.remove('on'); void draw(); }
+onpopstate = leave;
+const shut = () => { if (history.state?.playing) history.back(); else leave(); };
+$('close').onclick = shut;
+const after = () => on && on.f.type === 'tv' ? films.find((x) => x.state === 'ready' && x.user === on.f.user && x.profile === on.f.profile && x.tmdbId === on.f.tmdbId && x.type === 'tv' && ((x.season === on.f.season && x.episode === on.f.episode + 1) || (x.season === on.f.season + 1 && x.episode === 1))) : null;
+function goOn(auto) {
+  const n = after();
+  if (!n || !on) return;
+  if (auto && set.stillAfter > 0 && inARow >= set.stillAfter) return ask(n);
+  void WF.watched(on.f, length(), length(), played());
+  inARow = auto ? inARow + 1 : 0;
+  on = null;
+  void play(n.id);
+}
+function ask(n) {
+  on.asking = true; v.pause(); save(); menuTo(null);
+  $('ask').replaceChildren(
+    el('div', { className: 'lead', textContent: 'Are you still watching' }), el('h3', { textContent: `${n.title}?` }), el('div', { className: 'small', textContent: `Next: S${n.season} E${n.episode}${n.episodeTitle ? ` · ${n.episodeTitle}` : ''}` }),
+    el('button', { className: 'btn main', onclick: () => goOn() }, icon('play'), 'Continue watching'), el('button', { className: 'btn no', textContent: 'I’m done', onclick: shut }));
+  hide('ask', false); $('ask').querySelector('button').focus();
+}
+
+// Showing and hiding the controls
+let hiding;
+function controls(yes) { P.classList.toggle('show', yes); P.style.cursor = yes ? '' : 'none'; }
+function poke() {
+  controls(true);
+  clearTimeout(hiding);
+  if (on && !v.paused && !on.menu && on.scrub === null) hiding = setTimeout(() => controls(false), 3500);
+}
+const show = poke;
+const acted = () => { inARow = 0; };
+const toggle = () => { acted(); hide('blocked', true); if (v.paused) void v.play().catch(() => {}); else v.pause(); poke(); };
+const seek = (t) => { if (!on) return; const d = length(); v.currentTime = Math.max(0, (d ? Math.min(t, d - 2) : t) - on.base); paint(); poke(); };
+let total = 0, flashing;
+const skip = (by) => {
+  acted(); total += by;
+  $('flash').style.alignItems = total < 0 ? 'flex-start' : 'flex-end'; $('flash').firstChild.textContent = total > 0 ? `+${total}s` : `${total}s`; hide('flash', false);
+  clearTimeout(flashing); flashing = setTimeout(() => { total = 0; hide('flash', true); }, 900);
+  seek(filmTime() + by);
+};
+// Double-tap a side: back 10 / forward 30; each further tap on it adds another.
+let lastTap = 0, tapping, run2 = { side: 0, until: 0 };
+$('tap').onclick = (e) => {
+  acted();
+  const w = innerWidth, side = e.clientX < w / 3 ? -1 : e.clientX > (w * 2) / 3 ? 1 : 0, now = Date.now(), touch = w < 900 || 'ontouchstart' in window;
+  if (side && (now - lastTap < 400 || (run2.side === side && now < run2.until))) { clearTimeout(tapping); lastTap = 0; run2 = { side, until: now + 700 }; return skip(side < 0 ? -10 : 30); }
+  run2 = { side: 0, until: 0 }; lastTap = now; clearTimeout(tapping);
+  const single = () => { if (!on) return; if (on.menu) menuTo(null); else if (!touch) toggle(); else if (P.classList.contains('show') && !v.paused) controls(false); else poke(); };
+  if (!side && !touch) single(); else tapping = setTimeout(single, 400);
+};
+P.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && on) poke(); });
+$('pp').onclick = toggle;
+$('blocked').firstElementChild.append(icon('play'));
+$('blocked').querySelector('button').onclick = () => { goFull(); toggle(); };
+$('prev').onclick = () => { acted(); const c = chapters(), t = filmTime(), i = chapterAt(t); seek(i < 0 ? 0 : t - c[i].start > 3 || i === 0 ? c[i].start : c[i - 1].start); };
+$('fwd').onclick = () => { acted(); if (after()) return goOn(); const c = chapters().find((x) => x.start > filmTime() + 1); if (c) seek(c.start); };
+$('mute').onclick = () => { v.muted = !v.muted; };
+v.onvolumechange = () => { $('mute').replaceChildren(icon(v.muted ? 'mute' : 'loud')); $('mute').ariaLabel = v.muted ? 'Unmute' : 'Mute'; };
+$('full').onclick = full;
+v.addEventListener('pause', () => (paused = Date.now()));
+v.addEventListener('webkitbeginfullscreen', () => videoWords(true));
+// Apple pauses on the way out.
+v.addEventListener('webkitendfullscreen', () => { videoWords(false); setTimeout(() => { if (on && v.paused && Date.now() - paused < 1000) v.play().catch(() => {}); }, 400); });
+$('pip').onclick = () => (document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch(() => {});
+
+// The menus
+function menuTo(which) {
+  if (!on) return;
+  on.menu = on.menu === which ? null : which;
+  for (const [b, m] of [['chap', 'chapters'], ['aud', 'audio'], ['cc', 'subtitles'], ['gear', 'settings']]) $(b).classList.toggle('sel', on.menu === m);
+  hide('opts', !on.menu);
+  if (on.menu) fill();
+  poke();
+}
+function fill() {
+  const f = on.f, m = on.menu, was = $('opts').querySelector('.items')?.scrollTop ?? 0, close = () => menuTo(null);
+  const cycle = (k, what) => [`${what}: ${LABEL[set[k]]}`, false, () => { const l = LISTS[k]; change(k, l[(l.indexOf(set[k]) + 1) % l.length]); fill(); }];
+  const subs = (yes) => [yes ? f.subLabel || 'On' : 'Off', on.subs === yes, () => { on.subs = yes; $('cc').replaceChildren(icon(yes ? 'cc' : 'ccoff')); close(); tick(); }];
+  const late = (by) => () => { on.late = Math.round((on.late + by) * 100) / 100; fill(); tick(); };
+  const [title, hint, items] = {
+    chapters: ['Chapters', '', chapters().map((c, i) => [`${clock(c.start)}   ${c.title}`, i === chapterAt(filmTime()), () => { close(); seek(c.start); }])],
+    audio: ['Audio', 'Only this one was downloaded, in stereo.', [[f.track ? [sound(f.track), f.track.title].filter(Boolean).join(' · ') : 'Default', true, close]]],
+    subtitles: ['Subtitles', '', [subs(false), subs(true)]],
+    settings: ['Player settings', 'Press a setting to change it. Saved to your profile.', [
+      [`Stats for nerds: ${on.stats ? 'On' : 'Off'}`, false, () => { on.stats = !on.stats; nerds(); close(); }],
+      ...(f.type === 'tv' ? [[`Auto-play next episode: ${set.autoPlay ? 'On' : 'Off'}`, false, () => { change('autoPlay', !set.autoPlay); fill(); }]] : []),
+      cycle('subSize', 'Subtitle size'), cycle('subColor', 'Subtitle colour'), cycle('subLook', 'Subtitle style'), cycle('subPos', 'Subtitle position'),
+      ...(on.cues.length ? [[`Subtitles earlier (timing ${signed(on.late)})`, false, late(-0.25)], ['Subtitles later', false, late(0.25)]] : []),
+    ]],
+  }[m];
+  const list = el('div', { className: 'items' }, ...items.map(([words, sel, go]) => el('button', { className: sel ? 'sel' : '', onclick: () => { acted(); go(); } }, el('span', { textContent: words }), sel ? icon('tick') : null)));
+  $('opts').replaceChildren(...[el('div', { className: 'ph' }, title, el('button', { ariaLabel: 'Close menu', onclick: close }, icon('close'))), hint ? el('p', { textContent: hint }) : null, list].filter(Boolean));
+  if (m === 'chapters' && !was) list.querySelector('.sel')?.scrollIntoView({ block: 'center' }); else list.scrollTop = was;
+}
+for (const [b, m] of [['chap', 'chapters'], ['aud', 'audio'], ['cc', 'subtitles'], ['gear', 'settings']]) $(b).onclick = () => { acted(); menuTo(m); };
+function nerds() {
+  hide('nerds', !on?.stats);
+  if (!on?.stats) return;
+  const f = on.f, x = f.video, q = v.getVideoPlaybackQuality?.(), end = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : v.currentTime, s = f.segments ?? {}, c = chapterAt(filmTime());
+  const rows = [
+    ['File', f.path?.split('/').pop()], ['Size', `${bytes(f.size ?? 0)} here`],
+    ['Video', x ? [VC[x.codec] ?? x.codec, x.width ? `${x.width}×${x.height}` : ''].filter(Boolean).join(' · ') : null], ['Bit rate', f.bitrate ? `${(f.bitrate / 1e6).toFixed(1)} Mbit/s` : null],
+    ['Delivery', `Downloaded: re-encoded to ${f.quality}p H.264, audio → AAC stereo`], ['Audio', f.track ? sound(f.track) : 'Default'], ['Subtitles', on.subs ? f.subLabel || 'On' : 'Off'],
+    ['Showing', v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : null], ['Buffered ahead', `${Math.max(0, end - v.currentTime).toFixed(1)} s`], ['Dropped frames', q ? `${q.droppedVideoFrames} / ${q.totalVideoFrames}` : null],
+    ['Chapters', chapters().length ? `${chapters().length}${c >= 0 ? ` (in ${chapters()[c].title})` : ''}` : null], ['Position', `${clock(filmTime())} / ${clock(length())}`],
+    ['Skip intro', s.intro ? `${clock(s.intro.start)}–${s.intro.end !== null ? clock(s.intro.end) : 'end'} (${s.source})` : 'not known for this one'], ['Release', f.release?.title],
+  ];
+  $('nerds').replaceChildren(el('div', { className: 'ph' }, 'Stats for nerds', el('button', { ariaLabel: 'Close stats', onclick: () => { on.stats = false; nerds(); } }, icon('close'))), el('dl', {}, ...rows.filter((r) => r[1]).map(([k, w]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: w })))));
+}
+
+// The timeline
+const bar = $('bar'), tip = $('tip');
+const where = (e) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * length(); };
+const drag = (t) => { on.scrub = t; bar.classList.toggle('drag', t !== null); if (t !== null) void look(t); else want = null; paint(); poke(); };
+bar.onpointerdown = (e) => { if (!on || !length()) return; acted(); bar.setPointerCapture(e.pointerId); drag(where(e)); };
+bar.onpointermove = (e) => { if (on && on.scrub !== null) drag(where(e)); };
+bar.onpointerup = (e) => { if (!on || on.scrub === null) return; const t = where(e); drag(null); seek(t); };
+bar.onpointercancel = () => { if (on) drag(null); };
+function paint() {
+  if (!on) return;
+  const t = on.scrub ?? filmTime(), all = length(), at = `${all ? Math.min(100, (t / all) * 100) : 0}%`;
+  bar.firstChild.firstChild.style.width = at; bar.querySelector('.knob').style.left = at; tip.style.left = at;
+  bar.ariaValueText = clock(t);
+  $('at').textContent = `${clock(t)} / ${all ? clock(all) : '--:--'}`;
+  $('ends').textContent = all ? `Ends ${new Date(Date.now() + (all - t) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+  const c = chapterAt(t);
+  if (on.scrub !== null) tip.lastChild.textContent = clock(t) + (c >= 0 ? `  ${chapters()[c].title}` : '');
+}
+
+/** What depends on where it's up to: the words, Skip intro and Up next. */
+function tick() {
+  if (!on) return;
+  paint();
+  const t = filmTime(), all = length(), s = on.f.segments ?? {}, w = t - on.late;
+  const words = on.subs ? on.cues.filter((c) => w >= c.from && w < c.to).map((c) => c.text).join('\n') : '';
+  if ($('words').firstChild.textContent !== words) $('words').firstChild.textContent = words;
+  $('words').style.display = words ? '' : 'none';
+  const n = after(), credits = s.credits?.start > all * 0.6 ? s.credits.start : all - 40;
+  const upNext = !!n && all > 300 && t >= credits && t < all && !on.hid && !on.asking;
+  if (upNext && on.count === null) {
+    on.count = set.nextAfter;
+    const go = () => { acted(); goOn(); };
+    const pict = el('button', { className: 'pict', ariaLabel: 'Play next episode', onclick: go });
+    if (n.image) pict.append(el('img', { src: n.image, alt: '' }));
+    $('next').replaceChildren(pict, el('div', { className: 'body' }, el('small', { textContent: 'UP NEXT' }), el('b', { textContent: n.episodeTitle || `Episode ${n.episode}` }), el('em', { textContent: `S${n.season} E${n.episode}${n.runtimeMinutes ? ` · ${n.runtimeMinutes} min` : ''}` }),
+      el('div', { className: 'acts' }, el('button', { id: 'now', onclick: go }, icon('play'), el('span')), el('button', { textContent: 'Hide', onclick: () => { acted(); on.hid = true; tick(); } }))));
+  } else if (!upNext) on.count = null;
+  hide('next', !upNext);
+  if (upNext) $('now').lastChild.textContent = !v.paused && set.autoPlay ? `Play now · ${Math.max(0, on.count)}` : 'Play now';
+  const inside = (g) => g && g.end !== null && t >= g.start && t < g.end - 1;
+  const to = upNext ? null : inside(s.intro) ? ['Skip intro', s.intro.end] : inside(s.recap) ? ['Skip recap', s.recap.end] : null;
+  hide('skip', !to);
+  if (to && on.skipTo !== to[1]) { on.skipTo = to[1]; $('skip').replaceChildren(to[0], icon('next')); $('skip').onclick = () => { acted(); seek(to[1]); }; }
+}
+setInterval(() => {
+  if (!on) return;
+  if (on.stats) nerds();
+  if (on.count === null || v.paused || !set.autoPlay || on.asking) return;
+  if (--on.count <= 0) goOn(true); else tick();
+}, 1000);
+
+addEventListener('keydown', (e) => {
+  if (!on || on.asking || e.metaKey || e.ctrlKey || e.altKey) return;
+  // Enter and Space on a button press that button.
+  if (e.key === ' ' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
+  const k = { ' ': toggle, k: toggle, ArrowLeft: () => skip(-10), j: () => skip(-10), ArrowRight: () => skip(30), l: () => skip(30), f: () => $('full').onclick(), m: () => $('mute').onclick(), Escape: () => (on.menu ? menuTo(null) : isFull() ? noFull() : shut()) }[e.key];
+  if (k) { e.preventDefault(); acted(); k(); }
+});
+const mark = () => { $('pp').replaceChildren(icon(v.paused ? 'play' : 'pause')); $('pp').classList.toggle('play', v.paused); $('pp').ariaLabel = v.paused ? 'Play' : 'Pause'; };
+v.onplay = () => { mark(); hide('blocked', true); poke(); };
+v.onpause = () => { mark(); poke(); save(); };
+v.onwaiting = () => on && hide('busy', false);
+v.onplaying = v.onseeked = v.oncanplay = () => hide('busy', true);
+v.onended = () => { if (!on) return; save(true); if (after() && set.autoPlay && !on.hid) goOn(true); else shut(); };
+v.onerror = () => { if (on && v.error) broke('This browser couldn’t play it. Delete it and download it again.'); };
+v.ontimeupdate = () => { if (!on) return; count(); tick(); if (!v.paused && Date.now() - on.saved > 10000) save(); };
+mark(); v.onvolumechange();
+addEventListener('pagehide', () => save(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+
+(async () => {
+  me = await WF.get('me').catch(() => null);
+  await draw();
+  await check();
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (id) { history.replaceState({}, '', location.pathname); if (films.some((f) => f.id === id && f.state === 'ready')) void play(id); }
+})();
+</script>
+</body>
+</html>
