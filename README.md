@@ -2,6 +2,8 @@
 
 # WalkerFlix
 
+<img src="docs/images/hero.jpg" alt="WalkerFlix on a tablet, a phone and a foldable" width="100%">
+
 Stream movies and TV straight from Usenet. Press **Play** and it finds the best
 release for your screen and streams it. No downloads, no Radarr, Sonarr or Plex.
 
@@ -11,6 +13,22 @@ streaming. If you like this, give them a star too.
 
 **Already running Sonarr and Radarr?** Use [WalkerLab](https://github.com/jaso1000/WalkerLab) instead. It
 manages the whole arr stack from one app.
+
+## Take a look
+
+<img src="docs/images/find.jpg" alt="Find something to watch" width="100%">
+
+<img src="docs/images/track.jpg" alt="Keep track of it all" width="100%">
+
+<img src="docs/images/player.jpg" alt="The player" width="100%">
+
+<img src="docs/images/people.jpg" alt="Profiles, stats, settings and downloads" width="100%">
+
+<img src="docs/images/tablet.jpg" alt="WalkerFlix on a tablet" width="100%">
+
+<img src="docs/images/fold.jpg" alt="WalkerFlix on a foldable" width="100%">
+
+**[See the full gallery](docs/GALLERY.md)**
 
 ## What you need
 
@@ -158,6 +176,9 @@ too. New episodes are added as they air, and it stops when space runs low. Add y
 All other options are in [`docker-compose.yml`](docker-compose.yml).
 
 ## Credits
+
+Player pictures show [*Sintel*](https://durian.blender.org), © copyright Blender Foundation,
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 - **[InfiniDysk](https://github.com/infinidysk/infinidysk)** streams everything. Thank you to
   everyone who works on it. WalkerFlix is a separate project, so please report its problems here, not there.
