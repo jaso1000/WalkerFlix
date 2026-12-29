@@ -32,6 +32,8 @@ export interface AdminDevice {
   /** The one you're using. */
   here: boolean;
   watching?: string;
+  /** Left over from an earlier sign-in, or not used for a week (server/src/devices.ts). */
+  old?: boolean;
 }
 export interface AdminState {
   watching: { key: string; who: string; title: string; type: string; season?: number; episode?: number; device: string; state?: 'playing' | 'paused' | 'loading'; percent: number; away: boolean }[];
@@ -54,6 +56,10 @@ export const loadAdmin = () => apiFetch<AdminState>('/api/admin');
 export const changeDevice = (id: string, body: DeviceChange) => apiFetch<AdminDevice[]>(`/api/admin/devices/${id}`, { method: 'PATCH', body });
 export const signOutDevice = (id: string) => apiFetch<AdminDevice[]>(`/api/admin/devices/${id}`, { method: 'DELETE' });
 
+export const signOutOld = () => apiFetch<AdminDevice[]>('/api/admin/devices/old', { method: 'DELETE' });
+
+/** It has said what it is. The rest signed in before 0.3.81 and haven't been back. */
+export const isKnown = (d: AdminDevice) => d.here || !!d.seen;
 const WEEK = 7 * 86_400_000;
 /** Not used for a week, so out of the way. */
 export const isOld = (d: AdminDevice, now = Date.now()) => !d.here && (!d.seen || now - d.seen > WEEK);

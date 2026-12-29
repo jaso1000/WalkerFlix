@@ -183,10 +183,13 @@ export interface SessionRecord {
   expiresAt: string;
   /** This device only gets this profile (deviceLock.ts). */
   lock?: string;
+  /** The browser's or app's own id, so signing in there again takes this one's place. Never sent to anyone. */
+  unit?: string;
   about?: DeviceAbout;
   rules?: DeviceRules;
   own?: DeviceOwn;
 }
+export const cleanUnit = (v: unknown) => (typeof v === 'string' && /^[a-f0-9]{32,64}$/.test(v) ? v : undefined);
 /** What's been set on the device itself, as it told us. */
 export interface DeviceOwn {
   noDts?: boolean;

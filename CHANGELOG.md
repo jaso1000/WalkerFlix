@@ -2,6 +2,13 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.82 (2026-12-29)
+
+### Changed
+
+- **The Admin page counts devices, not sign-ins.** Signing in again on the same device takes the old entry's place, and keeps its name, limits and notifications. A different browser on the same device still counts as its own.
+- **Sign out old ones together.** One button signs out the sign-ins that are left over, or haven't been used for a week. Blocked devices stay.
+
 ## 0.3.81 (2026-12-29)
 
 ### New

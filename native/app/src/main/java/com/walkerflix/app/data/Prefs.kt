@@ -116,6 +116,12 @@ class DevicePrefs(ctx: Context) {
     /** Chosen on this device. */
     val ownNoDts: StateFlow<Boolean> = _noDts
     fun setNoDts(v: Boolean) { _noDts.value = v; prefs.edit().putBoolean("noDts", v).apply(); onOwn() }
+    /** This app on this device, so the server knows it when it signs in again instead of listing it twice. The same after it's put in again. */
+    val unit: String by lazy {
+        val android = runCatching { android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val id = android ?: prefs.getString("unit", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("unit", it).apply() }
+        java.security.MessageDigest.getInstance("SHA-256").digest("${ctx.packageName}|${com.walkerflix.app.BuildConfig.TV}|$id".toByteArray()).joinToString("") { "%02x".format(it) }
+    }
     /** Something set on this device changed (AppState.tellOwn). */
     var onOwn: () -> Unit = {}
     /** Chosen by the admin, and used instead of this device's own. Every answer from the server says, and it's remembered for the next start. */

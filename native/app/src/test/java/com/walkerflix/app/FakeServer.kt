@@ -118,6 +118,7 @@ class FakeServer {
     /** Settings > Admin. */
     val deviceCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile var signedOut = false
+    @Volatile var oldOut = false
     /** What the admin has set for this device. */
     @Volatile var noDts: Boolean? = null
     @Volatile var adminLimits: String? = null
@@ -131,7 +132,8 @@ class FakeServer {
             if (signedOut) null else d("d1", "Lounge TV", "TV app - Sony BRAVIA 4K", "tv", now - 20_000, ""","version":"0.3.81","limits":{"maxMbps":25},"limitText":"25 Mbps","prefer":true,"own":{"known":true,"noDts":false,"now":{"maxHeight":720,"maxMbps":10,"cellHeight":-1,"cellMbps":5},"profiles":[{"id":"p2","name":"Robin","text":"720p and 10 Mbps, 5 Mbps on mobile data","only":true},{"id":"default","name":"Sam","text":"1080p","only":false}]},"noDts":true,"watching":"Harbour Lights S1 E2""""),
             d("d2", "Phone app - Pixel 8", "Phone app - Pixel 8", "phone", now, ""","version":"0.3.81","here":true"""),
             d("d3", "Safari on iPad", "Safari on iPad", "tablet", now - 3 * 3_600_000, ""","lock":{"id":"p2","name":"Robin"}"""),
-            d("d4", "Firefox on Linux", "Firefox on Linux", "computer", now - 20 * 86_400_000L, ""),
+            if (oldOut) null else d("d4", "Firefox on Linux", "Firefox on Linux", "computer", now - 20 * 86_400_000L, ""","old":true"""),
+            if (oldOut) null else d("d5", "Unknown device", "Unknown device", "unknown", 0, ""","old":true"""),
         ).joinToString(",") + "]"
     }
     private fun watchingNow(details: Boolean): String {
@@ -263,7 +265,7 @@ class FakeServer {
             path == "/api/auth/session" -> ok("""{"state":"authenticated","username":"sam","role":"${if (lock != null) "user" else "admin"}"${lock?.let { ",\"lock\":{\"id\":\"$it\",\"name\":\"Robin\"}" }.orEmpty()}}""")
             path == "/api/device/own" -> { owns += body; ok("{\"ok\":true}") }
             path == "/api/admin" -> ok("""{"watching":[{"key":"k","who":"Sam","title":"Harbour Lights","type":"tv","season":1,"episode":2,"device":"Lounge TV","state":"playing","percent":42}],"kept":{"free":89000000000,"size":1900000000000,"titles":12,"saving":2,"stuck":1},"accounts":2,"devices":${devices()}}""")
-            path.startsWith("/api/admin/devices/") -> { deviceCalls += "${r.method} ${path.substringAfterLast('/')} $body"; if (r.method == "DELETE") signedOut = true; ok(devices()) }
+            path.startsWith("/api/admin/devices/") -> { deviceCalls += "${r.method} ${path.substringAfterLast('/')} $body"; if (r.method == "DELETE") { if (path.endsWith("/old")) oldOut = true else signedOut = true }; ok(devices()) }
             path == "/api/auth/here" -> if (impostor) ok("""{"proof":"${"0".repeat(64)}"}""") else ok("""{"proof":"${proofOf("t", r.requestUrl!!.queryParameter("n")!!, r.getHeader("Host")!!)}"}""")
             path == "/api/auth/device/start" -> ok("""{"code":"ABCD-EFGH","secret":"s1","expiresIn":600}""")
             path == "/api/auth/device/collect" -> ok(if (approved) """{"state":"ready","username":"sam","sessionId":"t"}""" else """{"state":"waiting"}""")

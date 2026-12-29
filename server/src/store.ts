@@ -240,8 +240,18 @@ export function deleteUserData(userId: string) {
 
 // --- Sessions ----------------------------------------------------------------
 
-export function createSession(sessionId: string, userId: string, expiresAt: Date) {
-  data.sessions[sessionId] = { userId, expiresAt: expiresAt.toISOString() };
+/** `unit`: the device's own id. What it was signed in with before goes, and its name, what the admin set and its notifications stay. */
+export function createSession(sessionId: string, userId: string, expiresAt: Date, unit?: string) {
+  const s: SessionRecord = (data.sessions[sessionId] = { userId, expiresAt: expiresAt.toISOString(), ...(unit ? { unit } : {}) });
+  for (const [id, was] of unit ? Object.entries(data.sessions) : []) {
+    if (id === sessionId || was.userId !== userId || was.unit !== unit) continue;
+    s.about ??= was.about;
+    s.rules ??= was.rules;
+    s.own ??= was.own;
+    for (const d of data.pushDevices[userId] ?? []) if (d.device === deviceOf(id)) d.device = deviceOf(sessionId);
+    delete data.sessions[id];
+    lastPersistedExpiry.delete(id);
+  }
   save();
 }
 
@@ -329,7 +339,7 @@ export function sessionOf(device: string): string | undefined {
 export const sessionsNow = () => Object.entries(data.sessions).filter(([, s]) => Date.parse(s.expiresAt) > Date.now());
 export const getSession = (sessionId: string): SessionRecord | undefined => data.sessions[sessionId];
 /** `keep` false: only in memory until something else is saved, which touchSession does every hour. */
-export function changeSession(sessionId: string, change: Pick<SessionRecord, 'about' | 'rules' | 'own'>, keep = true) {
+export function changeSession(sessionId: string, change: Pick<SessionRecord, 'about' | 'rules' | 'own' | 'unit'>, keep = true) {
   const s = data.sessions[sessionId];
   if (!s) return;
   Object.assign(s, change);

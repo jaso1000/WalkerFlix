@@ -3,6 +3,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { NzbRelease } from '../api/newznab';
+import { deviceUnit } from './unit';
 import { adminLimits, apiFetch, onAdminLimits } from './backendApi';
 import { onMobileData } from './mobileData';
 import { usesServer } from './serverMode';
@@ -38,7 +39,7 @@ export async function tellOwn() {
   try {
     const ids = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(hereKey(''))).map((k) => k.slice(hereKey('').length));
     const all = await Promise.all(ids.map(async (id) => [id, await limitsHere(id)] as const));
-    await apiFetch('/api/device/own', { method: 'PUT', body: { limits: Object.fromEntries(all.filter(([, l]) => l)) } });
+    await apiFetch('/api/device/own', { method: 'PUT', body: { device: deviceUnit(), limits: Object.fromEntries(all.filter(([, l]) => l)) } });
   } catch {
     // Only for show; it's sent again next time.
   }

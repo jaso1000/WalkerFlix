@@ -1,7 +1,7 @@
 // /api/admin - Settings > Admin: what's going on, and the devices that are signed in (devices.ts).
 import { Router } from 'express';
 import { requireAdmin } from './auth';
-import { changeDevice, deviceList, signOutDevice } from './devices';
+import { changeDevice, deviceList, signOutDevice, signOutOld } from './devices';
 import { watchingList } from './history';
 import { keepSummary } from './keepRoutes';
 import { getUsers } from './store';
@@ -20,6 +20,11 @@ adminRouter.get('/', (req, res) => {
 adminRouter.patch('/devices/:id', (req, res) => {
   const wrong = changeDevice(req.params.id, req.device!, (req.body ?? {}) as Record<string, unknown>);
   if (wrong) return void res.status(wrong.status).json({ error: wrong.error });
+  res.json(deviceList(req.device!));
+});
+
+adminRouter.delete('/devices/old', (req, res) => {
+  signOutOld(req.device!);
   res.json(deviceList(req.device!));
 });
 

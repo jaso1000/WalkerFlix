@@ -4,7 +4,7 @@ import { NextFunction, Request, Response } from 'express';
 import { deviceName, isHomeAddress, playingOn } from './history';
 import { limitText } from './limits';
 import { changeSession, deleteSession, deviceOf, getPlayerPrefs, getProfiles, getSession, getUserById, rulesOf, sessionOf, sessionsNow, setSessionLock } from './store';
-import { cleanLimits, DeviceOwn, DeviceRules, SessionRecord } from './types';
+import { cleanLimits, cleanUnit, DeviceOwn, DeviceRules, SessionRecord } from './types';
 
 const SEEN_MS = 30_000;
 const versionOf = (v: string | undefined) => (v && /^\d[\d.]{0,15}$/.test(v) ? v : undefined);
@@ -34,7 +34,7 @@ const OWN = ['maxHeight', 'maxMbps', 'cellHeight', 'cellMbps'] as const;
 export function noteOwn(req: Request, res: Response) {
   const id = sessionOf(req.device!);
   const s = id && getSession(id);
-  const b = (req.body ?? {}) as { noDts?: unknown; limits?: Record<string, Record<string, unknown>> };
+  const b = (req.body ?? {}) as { device?: unknown; noDts?: unknown; limits?: Record<string, Record<string, unknown>> };
   if (id && s) {
     const own: DeviceOwn = { limits: {} };
     if (typeof b.noDts === 'boolean') own.noDts = b.noDts;
@@ -43,7 +43,9 @@ export function noteOwn(req: Request, res: Response) {
       const l = Object.fromEntries(OWN.flatMap((k) => (Number.isInteger(from?.[k]) && (from![k] as number) >= -1 && (from![k] as number) <= 4320 ? [[k, from![k] as number]] : [])));
       if (Object.keys(l).length) own.limits[p.id] = l;
     }
-    if (JSON.stringify(own) !== JSON.stringify(s.own)) changeSession(id, { own });
+    // Signed in before it had one.
+    const unit = s.unit ?? cleanUnit(b.device);
+    if (unit !== s.unit || JSON.stringify(own) !== JSON.stringify(s.own)) changeSession(id, { own, unit });
   }
   res.json({ ok: true });
 }
@@ -106,6 +108,10 @@ const cleanOnes = (v: unknown) => {
 
 const hasLimits = (r: DeviceRules) => !!limitsSaid(r);
 
+const WEEK = 7 * 86_400_000;
+/** Left over: it has never said what it is (signed in before 0.3.81 and not back since), or not for a week. One the admin blocked or locked is there on purpose. */
+const isOld = (s: SessionRecord) => !s.rules?.blocked && (!s.about || (!s.lock && Date.now() - s.about.seen > WEEK));
+
 /** `here`: the one asking. */
 export function deviceList(here: string) {
   const playing = playingOn();
@@ -124,7 +130,7 @@ export function deviceList(here: string) {
         lock: s.lock ? { id: s.lock, name: profiles.find((p) => p.id === s.lock)?.name ?? 'a profile' } : undefined,
         limits: rules.limits ?? {}, awayLimits: rules.awayLimits ?? {}, limitText: limitsSaid(rules), prefer: rules.prefer ?? !hasLimits(rules), noDts: rules.noDts, blocked: rules.blocked === true,
         own: { known: !!s.own, noDts: s.own?.noDts === true, now: ownNow(s), profiles: ownText(s) },
-        here: device === here, watching: playing.get(device) ?? playing.get(`${device}:cast`),
+        here: device === here, watching: playing.get(device) ?? playing.get(`${device}:cast`), old: device !== here && isOld(s),
       }];
     })
     .sort((a, b) => Number(!!b.watching) - Number(!!a.watching) || (b.seen ?? 0) - (a.seen ?? 0));
@@ -151,6 +157,11 @@ export function changeDevice(device: string, here: string, body: Record<string, 
   if (lock === null || typeof lock === 'string') setSessionLock(id, lock || undefined);
   if (blocked === true || typeof lock === 'string') cutOff(device);
   return undefined;
+}
+
+/** Signs out all the old ones at once. */
+export function signOutOld(here: string) {
+  for (const d of deviceList(here)) if (d.old && !d.watching) signOutDevice(d.id);
 }
 
 export function signOutDevice(device: string) {

@@ -369,6 +369,12 @@ class PhoneScreensTest : Screens() {
         if (tv) { focusedOn("Lounge TV"); key(Key.DirectionDown); key(Key.DirectionCenter); settle(600) } else { scrollTo("Phone app - Pixel 8"); see("This device · sam · Sam"); tap("Phone app - Pixel 8"); settle(600) }
         "You’re using this one, so it can’t be locked or signed out here.".let { if (tv) see(it) else scrollTo(it) }; check(!found("Sign out") && !found("Turn off playing")); if (!tv) scrollTo("AWAY FROM HOME", up = true); shot("admin-here")
         if (!tv) { ui.onAllNodesWithText("Highest quality").onLast().performClick(); settle(500); tap("720p"); settle(600); check(server.deviceCalls.last().startsWith("PATCH d2 {\"awayLimits\":{\"maxHeight\":720")) { server.deviceCalls.last() } }
+        // One that never said what it is isn't counted or listed, and goes with the other old ones.
+        back(); settle(600); check(!found("Unknown device")); val clear = "Sign out 2 old sign-ins"
+        if (tv) { repeat(8) { if (runCatching { focusedOn(clear) }.isFailure) key(Key.DirectionDown) }; focusedOn(clear); key(Key.DirectionCenter) } else { scrollTo(clear); tap(clear) }
+        settle(600); see("$clear?"); shot("admin-old"); if (tv) { menuKey(Key.DirectionDown); menuKey(Key.DirectionCenter) } else ui.onAllNodesWithText("Sign out").onLast().performClick()
+        settle(900); check(server.deviceCalls.last().startsWith("DELETE old")) { server.deviceCalls.last() }; check(!found(clear))
+        if (tv) { key(Key.DirectionUp); check(ui.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().isNotEmpty()) { "nothing to move from" }; shot("admin-cleared") }
     }
 
     /** The admin turned playing off, or locked this device to a profile, while it was in use. */

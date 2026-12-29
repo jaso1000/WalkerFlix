@@ -9,7 +9,7 @@ import { PromptModal } from '../../src/components/PromptModal';
 import { ActionButton, CardBlock, GroupLabel, Hint, ListRow, SettingsPage } from '../../src/components/SettingsKit';
 import { useAuth } from '../../src/context/AuthContext';
 import { useProfiles } from '../../src/context/ProfilesContext';
-import { AdminDevice, AdminState, changeDevice, DeviceChange, isOld, loadAdmin, rulesText, seenText, signOutDevice } from '../../src/lib/admin';
+import { AdminDevice, AdminState, changeDevice, DeviceChange, isKnown, isOld, loadAdmin, rulesText, seenText, signOutDevice, signOutOld } from '../../src/lib/admin';
 import { alert } from '../../src/lib/alert';
 import { formatBytes } from '../../src/lib/format';
 import { LIMIT_HEIGHTS, LIMIT_MBPS } from '../../src/lib/users';
@@ -159,8 +159,16 @@ export default function AdminScreen() {
   const device = state?.devices.find((d) => d.id === open);
   if (device) return <SettingsPage key={device.id} title={device.name}><Device d={device} onChanged={(devices) => setState((s) => s && { ...s, devices })} onDone={() => setOpen(null)} /></SettingsPage>;
   const kept = state?.kept;
-  const shown = state?.devices.filter((d) => old || !isOld(d)) ?? [];
-  const hidden = (state?.devices.length ?? 0) - shown.length;
+  const known = state?.devices.filter(isKnown) ?? [];
+  const shown = known.filter((d) => old || !isOld(d));
+  const hidden = known.length - shown.length;
+  const stale = state?.devices.filter((d) => d.old && !d.watching).length ?? 0;
+  const staleText = `Sign out ${stale} old ${stale === 1 ? 'sign-in' : 'sign-ins'}`;
+  const clearOld = () =>
+    signOutOld().then(
+      (devices) => (setState((s) => s && { ...s, devices }), setError(null)),
+      (e) => setError(why(e))
+    );
   const own = activeProfile.id === 'default';
   return (
     <SettingsPage key="list" title="Admin">
@@ -187,7 +195,7 @@ export default function AdminScreen() {
             <Hint>Nobody’s watching.</Hint>
           )}
 
-          <GroupLabel>{`DEVICES (${state.devices.length})`}</GroupLabel>
+          <GroupLabel>{`DEVICES (${known.length})`}</GroupLabel>
           <CardBlock>
             {shown.map((d) => (
               <ListRow
@@ -201,6 +209,18 @@ export default function AdminScreen() {
             ))}
           </CardBlock>
           {hidden ? <ActionButton label={`Show ${hidden} not used this week`} onPress={() => setOld(true)} /> : null}
+          {stale ? (
+            <ActionButton
+              label={staleText}
+              icon="log-out-outline"
+              onPress={() =>
+                alert(`${staleText}?`, 'Any still in use will need the password again.', [
+                  { text: 'Sign out', style: 'destructive', onPress: () => void clearOld() },
+                  { text: 'Cancel', style: 'cancel' },
+                ])
+              }
+            />
+          ) : null}
         </>
       ) : error ? null : (
         <ActivityIndicator color={colors.brand} />

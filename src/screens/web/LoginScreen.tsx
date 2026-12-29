@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { alert } from '../../lib/alert';
 import { colors } from '../../theme/colors';
+import { deviceUnit } from '../../lib/unit';
 
 export function LoginScreen({ onComplete }: { onComplete: () => void }) {
   const [username, setUsername] = useState('');
@@ -23,7 +24,7 @@ export function LoginScreen({ onComplete }: { onComplete: () => void }) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ username: username.trim(), password, device: deviceUnit() }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));

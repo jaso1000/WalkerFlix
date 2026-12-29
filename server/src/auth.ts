@@ -122,9 +122,9 @@ export function authState(req: Request, res: Response): AuthState {
 }
 
 /** A session with no cookie, for a device that keeps the id itself. */
-export function newSession(userId: string): string {
+export function newSession(userId: string, unit?: string): string {
   const sessionId = randomToken();
-  createSession(sessionId, userId, new Date(Date.now() + SESSION_DURATION_MS));
+  createSession(sessionId, userId, new Date(Date.now() + SESSION_DURATION_MS), unit);
   return sessionId;
 }
 
@@ -136,8 +136,8 @@ export function newSession(userId: string): string {
 // protection for browsers - that guards against a *different* script
 // reading `document.cookie`, not the page's own fetch call reading its own
 // response.
-export function issueSession(req: Request, res: Response, userId: string): string {
-  const sessionId = newSession(userId);
+export function issueSession(req: Request, res: Response, userId: string, unit?: string): string {
+  const sessionId = newSession(userId, unit);
   setCookie(req, res, sessionId, SESSION_DURATION_MS);
   return sessionId;
 }

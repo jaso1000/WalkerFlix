@@ -157,6 +157,7 @@ data class AdminDevice(
     val account: String = "", val profile: String? = null, val profiles: List<DeviceProfile> = emptyList(), val lock: DeviceProfile? = null,
     /** The limits are a preference: something bigger still plays when that's all there is. */ val prefer: Boolean = false, /** What's set on the device itself. */ val own: DeviceOwn? = null,
     val limits: Limits = Limits(), /** Used instead away from home. 0 is the same as at home. */ val awayLimits: Limits = Limits(), val limitText: String = "", /** Null: up to the device. */ val noDts: Boolean? = null, val blocked: Boolean = false, /** The one you're using. */ val here: Boolean = false, val watching: String? = null,
+    /** Left over from an earlier sign-in, or not used for a week (server/src/devices.ts). */ val old: Boolean = false,
 )
 /** `only`: for this device, not everywhere that profile is used. */
 @Serializable data class OwnLimits(val id: String, val name: String = "", val text: String = "", val only: Boolean = false)
@@ -315,6 +316,8 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
     suspend fun admin(): AdminState = api.get("/api/admin")
     /** Changes what's given: `name`, `limits`, `awayLimits`, `prefer`, `noDts`, `blocked`, or `lock` (a profile's id, or JsonNull to let it go). */
     suspend fun changeDevice(id: String, vararg what: Pair<String, JsonElement>): List<AdminDevice> = json.decodeFromJsonElement(api.raw("PATCH", "/api/admin/devices/$id", JsonObject(mapOf(*what))))
+    /** All the ones left over from earlier. */
+    suspend fun signOutOld() = signOutDevice("old")
     suspend fun signOutDevice(id: String): List<AdminDevice> = json.decodeFromJsonElement(api.raw("DELETE", "/api/admin/devices/$id"))
     suspend fun users(): List<ServerUser> = api.get("/api/auth/users")
     suspend fun addUser(name: String, password: String, shared: Boolean, limits: Limits) {

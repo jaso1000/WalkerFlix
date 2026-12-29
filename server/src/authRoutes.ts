@@ -17,7 +17,7 @@ import {
 } from './auth';
 import { collectLink, findLink, startLink } from './deviceLink';
 import { deleteUserData, getProfiles, getUserById, getUserByUsername, getUsers, hasAnyUsers, imageTokenForSession, updateUser } from './store';
-import { cleanLimits, UserRecord } from './types';
+import { cleanLimits, cleanUnit, UserRecord } from './types';
 
 export const authRouter = Router();
 
@@ -90,7 +90,7 @@ authRouter.post('/login', authAttemptLimiter, async (req, res) => {
   // mode (src/lib/serverMode.ts), which stores the session id itself and
   // replays it as a Bearer header, and puts the image token (good for the
   // image proxy only, see store.ts) in `<Image>` URLs.
-  const sessionId = issueSession(req, res, user.id);
+  const sessionId = issueSession(req, res, user.id, cleanUnit(req.body.device));
   res.json({ username: user.username, sessionId, imageToken: imageTokenForSession(sessionId) });
 });
 
@@ -139,7 +139,7 @@ authRouter.post('/device/collect', (req, res) => {
     res.status(410).json({ error: 'That code has run out.' });
     return;
   }
-  res.json({ state: 'ready', username: user.username, sessionId: newSession(user.id) });
+  res.json({ state: 'ready', username: user.username, sessionId: newSession(user.id, cleanUnit(req.body.device)) });
 });
 authRouter.get('/device/waiting', requireAuth, linkLimiter, (req, res) => {
   const w = findLink(codeOf(req.query.code));

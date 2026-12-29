@@ -55,6 +55,8 @@ internal fun AdminPage(app: AppState, nav: Nav, back: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var open by keep("device") { mutableStateOf<String?>(null) }
     var all by keep("all") { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val profile by app.profile.collectAsState()
     LaunchedEffect(Unit) { while (true) { try { state = app.server.admin(); error = null } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }; delay(10_000) } }
     val device = state?.devices?.find { it.id == open }
@@ -82,8 +84,10 @@ internal fun AdminPage(app: AppState, nav: Nav, back: () -> Unit) {
                             ) { if (own) nav.section("stats") }
                         }
                     }
-                    val shown = s.devices.filter { all || !old(it) }
-                    GroupLabel("DEVICES (${s.devices.size})")
+                    // The rest signed in before 0.3.81 and haven't said what they are.
+                    val known = s.devices.filter { it.here || it.seen > 0 }
+                    val shown = known.filter { all || !old(it) }
+                    GroupLabel("DEVICES (${known.size})")
                     CardBlock {
                         shown.forEachIndexed { i, d ->
                             val set = rules(d)
@@ -94,8 +98,15 @@ internal fun AdminPage(app: AppState, nav: Nav, back: () -> Unit) {
                             ) { open = d.id }
                         }
                     }
-                    val more = s.devices.size - shown.size
+                    val more = known.size - shown.size
                     if (more > 0) ActionButton("Show $more not used this week") { all = true }
+                    val stale = s.devices.count { it.old && it.watching == null }
+                    val clear = "Sign out $stale old ${if (stale == 1) "sign-in" else "sign-ins"}"
+                    if (stale > 0) ActionButton(clear, Ion.logOutOutline) { clearing = true }
+                    if (clearing && stale > 0) Confirm("$clear?", "Any still in use will need the password again.", "Sign out", { clearing = false }) {
+                        clearing = false
+                        scope.launch { try { val l = app.server.signOutOld(); state = state?.copy(devices = l) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } }
+                    }
                 }
                 GroupLabel("PEOPLE")
                 val k = s?.kept

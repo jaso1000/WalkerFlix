@@ -84,6 +84,7 @@ class AppState(ctx: Context) {
             if (!session.signedIn || offline.value) return@launch
             runCatching {
                 api.raw("PUT", "/api/device/own", buildJsonObject {
+                    put("device", prefs.unit)
                     put("noDts", prefs.ownNoDts.value)
                     put("limits", JsonObject(_profiles.value.mapNotNull { p -> player.hereFor(p.id)?.let { p.id to json.encodeToJsonElement(it) } }.toMap()))
                 })
@@ -108,7 +109,7 @@ class AppState(ctx: Context) {
 
     suspend fun login(server: String, username: String, password: String) {
         val url = tidyUrl(server)
-        val body = buildJsonObject { put("username", username.trim()); put("password", password) }
+        val body = buildJsonObject { put("username", username.trim()); put("password", password); put("device", prefs.unit) }
         val r = json.decodeFromJsonElement<LoginResult>(api.raw("POST", "/api/auth/login", body, server = url, auth = false))
         signedIn(url, r)
     }
@@ -124,7 +125,7 @@ class AppState(ctx: Context) {
     /** True once it's been approved, and this device is signed in. */
     suspend fun collectLink(server: String, secret: String): Boolean {
         val url = tidyUrl(server)
-        val r = json.decodeFromJsonElement<LinkResult>(api.raw("POST", "/api/auth/device/collect", buildJsonObject { put("secret", secret) }, server = url, auth = false))
+        val r = json.decodeFromJsonElement<LinkResult>(api.raw("POST", "/api/auth/device/collect", buildJsonObject { put("secret", secret); put("device", prefs.unit) }, server = url, auth = false))
         if (r.state != "ready") return false
         signedIn(url, LoginResult(r.username, r.sessionId))
         return true
