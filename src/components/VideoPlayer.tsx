@@ -141,6 +141,15 @@ const useTVEventHandler: (handler: (e: TvKey) => void) => void =
 const MSE_TYPE = 'video/mp4; codecs="avc1.640028, mp4a.40.2"';
 const AHEAD_S = 90;
 const BEHIND_S = 30;
+// Safari (so every iPad and iPhone) has much less room, and when it's short it throws away video that hasn't
+// been watched yet, without a word: playback then stops at the hole and never gets past it. So it's given
+// less, by size as well as time.
+const SAFARI_AHEAD_S = 40;
+const SAFARI_AHEAD_BYTES = 40_000_000;
+const SAFARI_BEHIND_S = 12;
+const isSafari = () => typeof window !== 'undefined' && 'GestureEvent' in window;
+/** Not moving for this long, with more to show already here, is stuck. */
+const STUCK_MS = 8000;
 // iPhones only have Apple's own version of it, with less room. A plain <video src> never plays there: Safari
 // wants to ask for any part of the file, and this is made as it goes.
 const managedSource = () => (typeof window !== 'undefined' ? (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource : undefined);
@@ -152,10 +161,12 @@ interface Feed {
 function mseSupported(): boolean {
   return typeof window !== 'undefined' && !!feedSource()?.isTypeSupported(MSE_TYPE);
 }
-function startFeed(url: string, startAt: number, tell: (bytes: number) => Promise<unknown>, onFail: (message: string, cantShow?: boolean) => void, onStart?: (at: number, subsAt: number, sent: string | null) => void): Feed {
+function startFeed(url: string, startAt: number, tell: (bytes: number) => Promise<unknown>, onFail: (message: string, cantShow?: boolean) => void, onStuck: () => void, onStart?: (at: number, subsAt: number, sent: string | null) => void): Feed {
   const Source = feedSource()!;
   const ms = new Source();
-  const most = Source === managedSource() ? 40 : AHEAD_S;
+  const small = isSafari() || Source === managedSource();
+  const most = small ? SAFARI_AHEAD_S : AHEAD_S;
+  const mostBytes = small ? SAFARI_AHEAD_BYTES : Infinity;
   const src = URL.createObjectURL(ms);
   const abort = new AbortController();
   let stopped = false;
@@ -173,6 +184,37 @@ function startFeed(url: string, startAt: number, tell: (bytes: number) => Promis
   const reports = setInterval(report, 1000);
   const sleep = (ms2: number) => new Promise((r) => setTimeout(r, ms2));
   const video = () => (typeof document !== 'undefined' ? document.querySelector('video') : null);
+  // How far the stream has been handed over, and how much that took. Not what `buffered` says is there:
+  // it gets shorter when some is thrown away, and we'd go on filling it up.
+  let given: { end: number; bytes: number }[] = [];
+  const reach = () => given[given.length - 1]?.end ?? 0;
+  // Playback that doesn't move with more already here won't start again by itself.
+  let at = -1;
+  let since = Date.now();
+  const watch = setInterval(() => {
+    const v = video();
+    const now = Date.now();
+    if (stopped || !v || v.src !== src) return;
+    if (v.currentTime !== at || v.paused || v.ended || document.hidden) {
+      at = v.currentTime;
+      since = now;
+      return;
+    }
+    if (now - since < 2000) return;
+    // A small hole just ahead: over it.
+    for (let i = 0; i < v.buffered.length; i++) {
+      const gap = v.buffered.start(i) - v.currentTime;
+      if (gap > 0 && gap < 1.5 && v.buffered.end(i) - v.buffered.start(i) > 0.5) {
+        v.currentTime = v.buffered.start(i) + 0.05;
+        since = now;
+        return;
+      }
+    }
+    if (now - since >= STUCK_MS && reach() - v.currentTime > 3) {
+      since = now;
+      onStuck();
+    }
+  }, 500);
   ms.addEventListener(
     'sourceopen',
     async () => {
@@ -180,9 +222,17 @@ function startFeed(url: string, startAt: number, tell: (bytes: number) => Promis
       const settled = () => new Promise<void>((r) => (sb.updating ? sb.addEventListener('updateend', () => r(), { once: true }) : r()));
       const aheadNow = () => {
         const v = video();
-        return v && sb.buffered.length ? sb.buffered.end(sb.buffered.length - 1) - v.currentTime : 0;
+        return v && given.length ? reach() - v.currentTime : 0;
       };
-      const trim = async (keep = BEHIND_S) => {
+      const bytesAhead = () => {
+        const t = video()?.currentTime ?? 0;
+        while (given.length > 1 && given[1].end <= t) given.shift();
+        return given.length ? took - given[0].bytes : 0;
+      };
+      // Always a little, however heavy it is, or it could wait for a picture that hasn't come yet.
+      const enough = () => target <= 0 && (aheadNow() >= most || (bytesAhead() >= mostBytes && aheadNow() >= 12));
+      let target = 0;
+      const trim = async (keep = small ? SAFARI_BEHIND_S : BEHIND_S) => {
         const v = video();
         if (!v || !sb.buffered.length) return;
         const start = sb.buffered.start(0);
@@ -207,19 +257,23 @@ function startFeed(url: string, startAt: number, tell: (bytes: number) => Promis
         if (Number.isFinite(began)) onStart?.(began, Number.isFinite(subsAt) ? subsAt : began, res.headers.get('X-Stream-Quality'));
         // The stream starts a little before what was asked for (silence, and when copying the
         // keyframe before) - jump to the exact second once it's in.
-        let target = Number.isFinite(began) ? Math.max(0, startAt - began) : 0;
+        target = Number.isFinite(began) ? Math.max(0, startAt - began) : 0;
         const reader = res.body.getReader();
         while (!stopped) {
           const { done, value } = await reader.read();
           if (done || stopped) break;
           // Far enough ahead: wait for playback to catch up (the server pauses too - backpressure).
-          while (!stopped && aheadNow() >= most) await sleep(1000);
+          while (!stopped && enough()) await sleep(1000);
           await trim();
           for (let tries = 0; ; tries++) {
             try {
               sb.appendBuffer(value);
               await settled();
               took += value.length;
+              if (sb.buffered.length) {
+                const end = sb.buffered.end(sb.buffered.length - 1);
+                if (end > reach()) given.push({ end, bytes: took });
+              }
               if (took - told > 8_000_000) report();
               const v = video();
               if (target > 0 && v && sb.buffered.length && sb.buffered.end(sb.buffered.length - 1) > target + 0.5) {
@@ -250,6 +304,7 @@ function startFeed(url: string, startAt: number, tell: (bytes: number) => Promis
     stop() {
       stopped = true;
       clearInterval(reports);
+      clearInterval(watch);
       abort.abort();
       URL.revokeObjectURL(src);
     },
@@ -424,6 +479,8 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const feedRef = useRef<Feed | null>(null);
   // Set further down (it needs restart()): carries on after the stream breaks.
   const recoverRef = useRef<(message: string, cantShow?: boolean) => void>((m) => setError(m));
+  const stuckRef = useRef<() => void>(() => undefined);
+  const stuckAt = useRef<number | null>(null);
   const recovering = useRef<ReturnType<typeof setTimeout> | null>(null);
   const breaks = useRef<number[]>([]);
   const loadConverted = (at: number, audio: number) => {
@@ -437,7 +494,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       // second time - which reloads it, and a MediaSource can only be attached once ("Format error").
       const sid = sidRef.current;
       const used = (bytes: number) => apiFetch(`/api/stream/${stream.profileId}/used`, { method: 'POST', body: { sid, bytes } });
-      const feed = startFeed(`${url}&hold=1`, at, used, (m, cantShow) => recoverRef.current(m, cantShow), (began, subsAt, sent) => {
+      const feed = startFeed(`${url}&hold=1`, at, used, (m, cantShow) => recoverRef.current(m, cantShow), () => stuckRef.current(), (began, subsAt, sent) => {
         setSent(sent as Quality | null);
         setOffset(began);
         setSubZero(subsAt);
@@ -749,6 +806,19 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       }
       restart(at, audioIndex);
     }, n * 1000);
+  };
+  // Loaded, but it won't move: the same spot again. Stuck there twice, the server converts it instead.
+  stuckRef.current = () => {
+    if (!converted || recovering.current) return;
+    const { position: here } = posRef.current;
+    const again = stuckAt.current !== null && Math.abs(here - stuckAt.current) < 30;
+    stuckAt.current = here;
+    if (again && (qualityRef.current === 'auto' || qualityRef.current === 'original')) {
+      qualityRef.current = '1080';
+      setQuality('1080');
+    }
+    setLoading(true);
+    restart(here, audioIndex);
   };
   const seekTo = useCallback(
     (t: number) => {
@@ -1180,6 +1250,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const rowsFor = (live: Live): [string, string][] => [
     ['File', stream.fileName],
     ['Size', stream.size ? `${(stream.size / 1e9).toFixed(1)} GB` : '?'],
+    ['Coming from', stream.path.startsWith('disk:') ? 'The server’s drive' : 'Usenet (InfiniDysk)'],
     ...(probe
       ? ([
           ['Video', [CODEC_V[probe.video?.codec ?? ''] ?? probe.video?.codec, probe.video?.width ? `${probe.video.width}×${probe.video.height}` : ''].filter(Boolean).join(' · ')],

@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Keeps count of what the player doesn't: how fast the film arrives and from where, the waits, and the decoders. */
 @OptIn(UnstableApi::class)
-class StreamWatch : AnalyticsListener, TransferListener {
+class StreamWatch(/** Kept on the server, so nothing comes from Usenet. */ private val onDrive: Boolean = false) : AnalyticsListener, TransferListener {
     private val bytes = AtomicLong()
     private val began = SystemClock.elapsedRealtime()
     /** Total bytes at a few recent moments, for the speed. */
@@ -41,7 +41,8 @@ class StreamWatch : AnalyticsListener, TransferListener {
     override fun onTransferInitializing(source: DataSource, spec: DataSpec, isNetwork: Boolean) {}
     override fun onTransferStart(source: DataSource, spec: DataSpec, isNetwork: Boolean) {
         val u = source.uri ?: return
-        host = if ("/api/stream/" in u.path.orEmpty()) "Through the WalkerFlix server" else "Straight from InfiniDysk"
+        val relayed = "/api/stream/" in u.path.orEmpty()
+        host = if (onDrive) "The server’s drive" else if (relayed) "Usenet, through the WalkerFlix server" else "Usenet, straight from InfiniDysk"
     }
     override fun onBytesTransferred(source: DataSource, spec: DataSpec, isNetwork: Boolean, count: Int) { bytes.addAndGet(count.toLong()) }
     override fun onTransferEnd(source: DataSource, spec: DataSpec, isNetwork: Boolean) {}

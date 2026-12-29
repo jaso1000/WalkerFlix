@@ -254,7 +254,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
     val noDts = remember { app.prefs.noDts }
     val dodged = remember { booleanArrayOf(false) }
     val dolby = remember { DolbyVision.Use() }
-    val watch = remember { StreamWatch() }
+    val watch = remember { StreamWatch(stream.path.startsWith("disk:")) }
     val player = remember {
         val data = if (local != null) DefaultDataSource.Factory(ctx)
             else if (converted != null) OkHttpDataSource.Factory(Http.client.newBuilder().cache(null).build()).setDefaultRequestProperties(mapOf("Authorization" to "Bearer ${app.session.token}")).setTransferListener(watch)

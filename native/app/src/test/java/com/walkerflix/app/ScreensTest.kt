@@ -1568,7 +1568,7 @@ class TvScreensTest : Screens() {
         // The player tells the server how it's doing, and when it closes.
         repeat(20) { if (server.nowReports.isEmpty()) settle(500) }
         val told = server.nowReports.toList().first()
-        for (x in listOf("\"tmdbId\":4", "Converted by the server", "Coming from", "Through the WalkerFlix server", "Downloading", "Stalls", "\"App\"")) check(x in told) { "$x: $told" }
+        for (x in listOf("\"tmdbId\":4", "Converted by the server", "Coming from", "Usenet, through the WalkerFlix server", "Downloading", "Stalls", "\"App\"")) check(x in told) { "$x: $told" }
         check("http" !in told && "Bearer" !in told) { "an address or key: $told" }
         back(); if (!found("Choose release")) back(); see("Choose release"); settle(1500)
         check(server.converted.any { it.startsWith("DELETE") && it.endsWith(at) }) { "still converting: ${server.converted}" }

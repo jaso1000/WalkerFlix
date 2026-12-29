@@ -2,6 +2,17 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.83 (2026-12-29)
+
+### Fixed
+
+- **Freezing part-way on iPads and iPhones** should no longer happen. Safari can throw away video it has loaded but not shown yet, so it's now given less at a time.
+- **The web player gets itself going again** when it's stuck with more video loaded: from the same spot, and with the server converting it if it sticks there twice.
+
+### Changed
+
+- **Stats for nerds and the Stats page say where a video comes from**: the server's drive, or Usenet.
+
 ## 0.3.82 (2026-12-29)
 
 ### Changed
