@@ -2,7 +2,7 @@
 
 # WalkerFlix
 
-<img src="docs/images/hero.jpg" alt="WalkerFlix on a tablet, a phone and a foldable" width="100%">
+<img src="docs/images/hero.jpg" alt="WalkerFlix on a TV, a phone and a tablet" width="100%">
 
 Stream movies and TV straight from Usenet. Press **Play** and it finds the best
 release for your screen and streams it. No downloads, no Radarr, Sonarr or Plex.
@@ -23,6 +23,8 @@ manages the whole arr stack from one app.
 <img src="docs/images/player.jpg" alt="The player" width="100%">
 
 <img src="docs/images/people.jpg" alt="Profiles, stats, settings and downloads" width="100%">
+
+<img src="docs/images/tv.jpg" alt="WalkerFlix on a TV" width="100%">
 
 <img src="docs/images/tablet.jpg" alt="WalkerFlix on a tablet" width="100%">
 

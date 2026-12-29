@@ -142,5 +142,46 @@ Click any picture to see it bigger.
 </tr>
 </table>
 
+## TV
+
+<table>
+<tr>
+<td align="center"><a href="images/tv/home.jpg"><img src="images/tv/home.jpg" width="400" alt="Home"></a><br>Home</td>
+<td align="center"><a href="images/tv/trending.jpg"><img src="images/tv/trending.jpg" width="400" alt="Trending"></a><br>Trending</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/movie.jpg"><img src="images/tv/movie.jpg" width="400" alt="A movie"></a><br>A movie</td>
+<td align="center"><a href="images/tv/show.jpg"><img src="images/tv/show.jpg" width="400" alt="A show"></a><br>A show</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/my-shows.jpg"><img src="images/tv/my-shows.jpg" width="400" alt="My shows"></a><br>My shows</td>
+<td align="center"><a href="images/tv/my-movies.jpg"><img src="images/tv/my-movies.jpg" width="400" alt="My movies"></a><br>My movies</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/franchises.jpg"><img src="images/tv/franchises.jpg" width="400" alt="Franchises"></a><br>Franchises</td>
+<td align="center"><a href="images/tv/franchise.jpg"><img src="images/tv/franchise.jpg" width="400" alt="Watch in order"></a><br>Watch in order</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/spin.jpg"><img src="images/tv/spin.jpg" width="400" alt="Spin"></a><br>Spin</td>
+<td align="center"><a href="images/tv/studio.jpg"><img src="images/tv/studio.jpg" width="400" alt="A studio"></a><br>A studio</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/search.jpg"><img src="images/tv/search.jpg" width="400" alt="Search"></a><br>Search</td>
+<td align="center"><a href="images/tv/stats.jpg"><img src="images/tv/stats.jpg" width="400" alt="Stats"></a><br>Stats</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/profiles.jpg"><img src="images/tv/profiles.jpg" width="400" alt="Who’s watching"></a><br>Who’s watching</td>
+<td align="center"><a href="images/tv/settings.jpg"><img src="images/tv/settings.jpg" width="400" alt="Settings"></a><br>Settings</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/sintel.jpg"><img src="images/tv/sintel.jpg" width="400" alt="Ready to play"></a><br>Ready to play</td>
+<td align="center"><a href="images/tv/player.jpg"><img src="images/tv/player.jpg" width="400" alt="Player"></a><br>Player</td>
+</tr>
+<tr>
+<td align="center"><a href="images/tv/seek.jpg"><img src="images/tv/seek.jpg" width="400" alt="Seek preview"></a><br>Seek preview</td>
+<td align="center"><a href="images/tv/subtitles.jpg"><img src="images/tv/subtitles.jpg" width="400" alt="Subtitles"></a><br>Subtitles</td>
+</tr>
+</table>
+
 The player pictures show [*Sintel*](https://durian.blender.org), © copyright Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 Other artwork belongs to its owners. Names in the pictures are made up.
