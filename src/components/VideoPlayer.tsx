@@ -835,12 +835,21 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   }, [countdown, showUpNext, prefs.autoPlay, playNext]);
 
   // --- Controls ---
+  // Until when a skip keeps the controls down: only the slim bar shows, even while the new spot loads.
+  const quiet = useRef(0);
   const poke = useCallback(() => {
+    quiet.current = 0;
     setControls(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => setControls(false), HIDE_AFTER_MS);
   }, []);
   useEffect(() => {
+    const left = quiet.current - Date.now();
+    if (left > 0 && !menu && scrub === null && !tvOn) {
+      if (playing) return;
+      const t = setTimeout(() => setControls(true), left);
+      return () => clearTimeout(t);
+    }
     if (!playing || menu || scrub !== null || tvOn) {
       setControls(true);
       if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -945,7 +954,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const skipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skip = useCallback(
-    (by: number) => {
+    (by: number, slim = false) => {
       pendingSkip.current += by;
       const total = pendingSkip.current;
       setSkipFlash(total > 0 ? `+${total}s` : `${total}s`);
@@ -960,7 +969,8 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
         },
         converted ? 550 : 0
       );
-      poke();
+      if (slim) quiet.current = Date.now() + 8000;
+      else poke();
     },
     [seekTo, poke, converted]
   );
@@ -1102,7 +1112,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       tapTimer.current = null;
       lastTap.current = 0;
       skipping.current = { side, until: now + 700 };
-      skip(side < 0 ? -10 : 30);
+      // With the controls hidden they stay hidden: just where you are, for a moment, as on a TV.
+      if (!controls) showPeek();
+      skip(side < 0 ? -10 : 30, !controls);
       return;
     }
     skipping.current = { side: 0, until: 0 };
@@ -1258,6 +1270,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const [barFocused, setBarFocused] = useState(false);
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Taps still being added up count already.
+  const peekAt = Math.max(0, Math.min(duration || Infinity, position + pendingSkip.current));
+  const peekShare = duration ? (peekAt / duration) * 100 : 0;
   const showPeek = () => {
     setPeek(true);
     if (peekTimer.current) clearTimeout(peekTimer.current);
@@ -1682,7 +1697,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       ) : null}
 
       {cue ? (
-        <View style={[styles.cueWrap, { bottom: controls ? 130 : prefs.subPos === 'raised' ? 120 : 40 }]} pointerEvents="none">
+        <View style={[styles.cueWrap, { bottom: controls ? 130 : prefs.subPos === 'raised' ? 120 : peek ? 72 + bottomGap : 40 }]} pointerEvents="none">
           <Text
             style={[
               styles.cue,
@@ -1908,7 +1923,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
 
       {skipTarget && !showUpNext ? (
         <Pressable
-          style={(st) => [styles.skipIntro, { bottom: (controls ? (tv ? 104 : 120) : 40) + bottomGap, right: 24 + insets.right }, fx(st)]}
+          style={(st) => [styles.skipIntro, { bottom: (controls ? (tv ? 104 : 120) : peek ? 72 : 40) + bottomGap, right: 24 + insets.right }, fx(st)]}
           focusable={!tv || controls}
           onPress={() => {
             userActed();
@@ -1921,7 +1936,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       ) : null}
 
       {showUpNext && next && !asking ? (
-        <View style={[styles.upNext, shortScreen && styles.upNextShort, { bottom: (controls ? (tv ? 104 : 120) : 40) + bottomGap, right: 24 + insets.right }]}>
+        <View style={[styles.upNext, shortScreen && styles.upNextShort, { bottom: (controls ? (tv ? 104 : 120) : peek ? 72 : 40) + bottomGap, right: 24 + insets.right }]}>
           <Pressable style={shortScreen ? styles.upNextSide : styles.upNextImage} focusable={!tv} onPress={() => playNext(false)} accessibilityLabel="Play next episode">
             {next.image ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${next.image}` }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
           </Pressable>
@@ -1948,13 +1963,20 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       ) : null}
 
       {peek && !controls ? (
-        <View style={styles.peek} pointerEvents="none">
-          <Text style={[styles.time, tv && styles.tvTime]}>{clock(position)}</Text>
-          <View style={[styles.barTrack, { flex: 1 }]}>
-            <View style={[styles.barFill, { width: `${duration ? Math.min(100, (position / duration) * 100) : 0}%` }]} />
+        <LinearGradient
+          colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.8)']}
+          style={[styles.peek, { paddingBottom: 24 + bottomGap, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }]}
+          pointerEvents="none"
+        >
+          <Text style={[styles.peekTime, tv && styles.tvTime]}>{clock(peekAt)}</Text>
+          <View style={styles.peekBar} accessibilityLabel="Position">
+            <View style={styles.barTrack}>
+              <View style={[styles.barFill, { width: `${peekShare}%` }]} />
+            </View>
+            <View style={[styles.knob, { left: `${peekShare}%` }]} />
           </View>
-          <Text style={[styles.time, styles.timeDim, tv && styles.tvTime]}>-{clock(duration - position)}</Text>
-        </View>
+          <Text style={[styles.peekTime, tv && styles.tvTime]}>{duration ? clock(duration) : '--:--'}</Text>
+        </LinearGradient>
       ) : null}
 
       {stats ? (
@@ -2129,7 +2151,9 @@ const styles = StyleSheet.create({
   upNextPlayText: { color: '#fff', fontSize: 14, fontWeight: '800' },
   upNextHide: { borderRadius: 6, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.surfaceAlt },
   upNextHideText: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
-  peek: { position: 'absolute', left: 32, right: 32, bottom: 24, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  peek: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 48, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  peekBar: { flex: 1, height: 22, justifyContent: 'center' },
+  peekTime: { ...OVER_PICTURE, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
   roundButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(29,31,39,0.75)', alignItems: 'center', justifyContent: 'center' },
   title: { ...OVER_PICTURE, fontSize: 20, fontWeight: '800' },
   subtitle: { color: colors.textSecondary, fontSize: 14, marginTop: 3 },

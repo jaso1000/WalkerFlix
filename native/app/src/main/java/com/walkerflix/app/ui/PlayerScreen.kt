@@ -355,7 +355,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
         skipState.target = (skipState.target + by).coerceIn(0.0, if (duration > 0) duration - 1 else Double.MAX_VALUE)
         seekTo(skipState.target)
         flash = if (skipState.sum > 0) "+${skipState.sum}s" else "-${-skipState.sum}s"
-        if (tv && !controls) peek = now
+        if (!controls) peek = now
     }
     fun toggle() { if (player.playWhenReady) player.pause() else { if (ended) seekTo(0.0); player.play() } }
     fun playNext(auto: Boolean) {
@@ -715,7 +715,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
                     this.player = player
                 }
             },
-            modifier = Modifier.fillMaxSize(), update = { styleSubtitles(it, look, controls) }, onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize(), update = { styleSubtitles(it, look, controls || (!tv && peek > 0)) }, onRelease = { it.player = null },
         )
         if (pip) return@BoxWithConstraints
 
@@ -838,7 +838,7 @@ private fun VideoPlayer(app: AppState, nav: Nav, req: PlayRequest, stream: Strea
 
         // Skipping with the controls hidden: just where you are, for a moment. Kept clear of the edge some TVs cut off.
         if (peek > 0 && !controls && error == null && !asking) Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))).then(edge).padding(top = 48.dp, bottom = 32.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))).then(edge).padding(top = 48.dp, bottom = if (tv) 32.dp else bottomGap),
             Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
         ) {
             val at = if (duration > 0) (position.doubleValue / duration).toFloat().coerceIn(0f, 1f) else 0f

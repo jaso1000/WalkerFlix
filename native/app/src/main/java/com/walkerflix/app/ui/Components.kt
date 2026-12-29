@@ -537,7 +537,8 @@ fun ListRow(
 fun Tabs(tabs: List<Pair<String, String>>, active: String, tint: Color = C.brand, onPick: (String) -> Unit) {
     val tv = LocalTv.current
     val haptics = rememberHaptics()
-    LazyRow(Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = side() - 6.dp, vertical = if (tv) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 6.dp)) {
+    // On a TV no further left than the rows under them, or Left from a row would come up here instead of to the menu.
+    LazyRow(Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = if (tv) side() else side() - 6.dp, vertical = if (tv) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 6.dp)) {
         itemsIndexed(tabs, key = { _, t -> t.first }) { _, (id, label) ->
             val on = id == active
             Focusable(shape = RoundedCornerShape(8.dp), zoom = 1.04f, memoryKey = "tab-$id", onClick = { if (!on) haptics.tap(); onPick(id) }) {

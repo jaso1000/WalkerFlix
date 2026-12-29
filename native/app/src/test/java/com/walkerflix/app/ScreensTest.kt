@@ -438,6 +438,20 @@ class PhoneMoreTest : Screens() {
         tap("Stats for nerds: Off"); see("Buffered ahead"); shot("player-stats")
     }
 
+    /** Double-tapping a side with the controls hidden shows the TV's slim line, not all the controls. */
+    @Test fun phoneSkip() {
+        assumeFalse(BuildConfig.TV)
+        open("w780dp-h360dp-land-xhdpi")
+        tap("Second Orbit"); settle(800)
+        fun at(x: Float, times: Int) { ui.onAllNodes(isRoot())[0].performTouchInput { repeat(times) { click(Offset(width * x, height * 0.25f)) } }; settle(600) }
+        fun up() = found("Pause")
+        if (up()) at(0.4f, 1)
+        check(!up() && !found("Position"))
+        at(0.75f, 2); check(found("Position") && found("+30s") && !up()) { "the line, on its own" }; shot("player-skip")
+        settle(4000); check(!found("Position")) { "the line should go away" }
+        at(0.4f, 1); check(up()); at(0.2f, 2); check(up() && !found("Position")) { "the controls have their own" }
+    }
+
     @Test fun pictureInPicture() {
         assumeFalse(BuildConfig.TV)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
@@ -931,6 +945,11 @@ class WideScreensTest : Screens() {
             ui.onAllNodesWithContentDescription("Stats").onFirst().performClick(); settle(1500)
         }
         see("WATCHING NOW"); see("25m of 1h 30m"); see("42h 0m"); shot("stats")
+        if (tv) { // Left from a row opens the menu, not the tabs above; Up still goes to them.
+            focusedOn("Who"); key(Key.DirectionLeft); settle(500); focusedOn("Stats"); key(Key.DirectionRight); settle(500)
+            fun upTo(what: String, k: Key) { var n = 0; while (!focusOn(what) && n++ < 8) key(k); focusedOn(what) }
+            key(Key.DirectionUp, 4); upTo("7 days", Key.DirectionLeft); upTo("Who", Key.DirectionDown)
+        }
         // Opening a card shows all its player says, asked for every few seconds.
         check(server.nowAsked == 0)
         if (tv) { key(Key.DirectionUp, 2); key(Key.DirectionCenter) } else ui.onNodeWithContentDescription("Playback details", useUnmergedTree = true).performTouchInput { click() }

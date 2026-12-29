@@ -2,6 +2,16 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.86 (2026-12-30)
+
+### Changed
+
+- **Double-tap to skip** on phones, tablets and the web shows just the slim timeline, as on a TV, instead of all the controls or nothing.
+
+### Fixed
+
+- **Left on the TV's Stats page** opens the menu, instead of jumping up to the tabs.
+
 ## 0.3.85 (2026-12-30)
 
 ### Fixed
