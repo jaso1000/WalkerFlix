@@ -1,6 +1,6 @@
 {
   "name": "walkerplay-server",
-  "version": "0.3.79",
+  "version": "0.3.80",
   "private": true,
   "main": "dist/index.js",
   "scripts": {

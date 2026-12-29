@@ -60,6 +60,7 @@ fun NoticesPage(app: AppState, back: () -> Unit) {
                     runCatching { ctx.startActivity(if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName) else Intent(Settings.ACTION_SETTINGS)) }
                 }
             }
+            if (on) Hint("With this on for more than one profile, each notification says whose list it’s from.")
             said?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
             val p = prefs ?: return@Body
             GroupLabel("TELL ME ABOUT")

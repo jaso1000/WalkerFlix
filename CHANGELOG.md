@@ -2,6 +2,18 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.80 (2026-12-29)
+
+### New
+
+- **Notifications say whose list they're from** when a phone or browser has them turned on for more than one profile. The same news from two lists comes as one notification with both names.
+
+### Changed
+
+- The README points to [WalkerLab](https://github.com/jaso1000/WalkerLab) if you already run Sonarr and Radarr.
+
+Update the server too: the names come from there.
+
 ## 0.3.79 (2026-12-29)
 
 ### New

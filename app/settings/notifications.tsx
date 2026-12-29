@@ -82,10 +82,13 @@ export default function NotificationSettingsScreen() {
       <Hint>{`Hear when something on ${activeProfile.name}’s My List comes out, even with WalkerFlix closed.`}</Hint>
       <GroupLabel>THIS DEVICE</GroupLabel>
       {support === 'ok' ? (
-        <CardBlock>
-          <ListRow label="Notifications on this device" detail={busy ? 'One moment…' : 'Turn them on once on each device you want them on'} toggle={on} onPress={() => void toggle()} />
-          {on ? <ListRow label="Send a test" icon="notifications-outline" tint={colors.accent} chevron={false} onPress={() => void test()} /> : null}
-        </CardBlock>
+        <>
+          <CardBlock>
+            <ListRow label="Notifications on this device" detail={busy ? 'One moment…' : 'Turn them on once on each device you want them on'} toggle={on} onPress={() => void toggle()} />
+            {on ? <ListRow label="Send a test" icon="notifications-outline" tint={colors.accent} chevron={false} onPress={() => void test()} /> : null}
+          </CardBlock>
+          {on ? <Hint>With this on for more than one profile, each notification says whose list it’s from.</Hint> : null}
+        </>
       ) : (
         <Hint color={colors.accent}>
           {

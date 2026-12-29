@@ -43,7 +43,7 @@ data class NoticePrefs(val episodes: Boolean = true, val seasons: Boolean = true
 @Serializable
 data class Notice(val id: Long, val title: String, val body: String, val type: String, val tmdbId: Int, val poster: String? = null)
 @Serializable
-private data class NewNotices(val last: Long = 0, val notices: List<Notice> = emptyList())
+private data class NewNotices(val last: Long = 0, val notices: List<Notice> = emptyList(), val name: String? = null)
 
 /**
  * Settings > Notifications on a phone. The server works out what's new; this phone asks it now and then,
@@ -92,18 +92,31 @@ class Notices(private val ctx: Context, private val app: AppState) {
     suspend fun look(): Boolean {
         if (!allowed || !app.session.signedIn) return true
         var ok = true
-        for (k in mine) {
+        val keys = mine
+        // By title, then whose list it's on: one notification each, however many lists that is.
+        val news = LinkedHashMap<String, LinkedHashMap<String, Notice>>()
+        val names = HashMap<String, String>()
+        val upTo = HashMap<String, Long>()
+        for (k in keys) {
             val profile = k.substringAfterLast('|')
             val after = prefs.getLong(k, 0)
             try {
                 val r = app.api.get<NewNotices>("/api/notices/$profile/new?after=$after")
-                r.notices.takeLast(MOST).forEach { show(it) }
-                if (prefs.contains(k)) prefs.edit().putLong(k, r.last).apply()
+                r.name?.let { names[profile] = it }
+                r.notices.takeLast(MOST).forEach { news.getOrPut("${it.type}:${it.tmdbId}") { LinkedHashMap() }[profile] = it }
+                upTo[k] = r.last
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 // That profile is gone, or it's a server from before notifications.
                 if ((e as? ApiError)?.status == 404) prefs.edit().remove(k).apply() else ok = false
             }
         }
+        for (whose in news.values) {
+            // Only one profile has it on here: there's nobody to tell apart.
+            val text = if (keys.size < 2) whose.values.last().body
+            else whose.entries.groupBy({ it.value.body }, { names[it.key] }).map { (body, who) -> listOfNotNull(together(who.filterNotNull()), body).joinToString(" · ") }.joinToString("\n")
+            show(whose.values.last().copy(body = text))
+        }
+        for ((k, last) in upTo) if (prefs.contains(k)) prefs.edit().putLong(k, last).apply()
         if (versions && mine.isNotEmpty()) {
             app.updates.look()
             app.updates.newer.value?.takeIf { it.version != prefs.getString("told", null) }?.let {
@@ -113,6 +126,9 @@ class Notices(private val ctx: Context, private val app: AppState) {
         }
         return ok
     }
+
+    /** "Sam", "Sam and Alex", "Sam, Alex and Jo". */
+    private fun together(names: List<String>) = if (names.size < 2) names.firstOrNull() else names.dropLast(1).joinToString(", ") + " and " + names.last()
 
     private suspend fun show(n: Notice) {
         val art = withContext(Dispatchers.IO) { runCatching { Img.poster(n.poster)?.let { u -> Http.client.newCall(Request.Builder().url(u).build()).execute().use { r -> BitmapFactory.decodeStream(r.body!!.byteStream()) } } }.getOrNull() }
@@ -125,7 +141,7 @@ class Notices(private val ctx: Context, private val app: AppState) {
         val channel = if (id == 1) "versions" else "releases"
         if (Build.VERSION.SDK_INT >= 26) m.createNotificationChannel(NotificationChannel(channel, if (id == 1) "New versions of WalkerFlix" else "New on My List", NotificationManager.IMPORTANCE_DEFAULT))
         val go = PendingIntent.getActivity(ctx, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val note = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_notice).setColor(0xFF5B8CFF.toInt()).setContentTitle(title).setContentText(text).setLargeIcon(art).setContentIntent(go).setAutoCancel(true).build()
+        val note = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_notice).setColor(0xFF5B8CFF.toInt()).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setLargeIcon(art).setContentIntent(go).setAutoCancel(true).build()
         // Turned off in between.
         try { m.notify(tag, id, note) } catch (_: SecurityException) {}
     }

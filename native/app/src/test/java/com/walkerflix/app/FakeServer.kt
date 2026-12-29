@@ -35,6 +35,7 @@ class FakeServer {
     /** Notifications: what was asked, what there is, and each profile's settings. */
     val noticeAsks = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile var newNotices = """{"last":7,"notices":[]}"""
+    val noticesFor = java.util.concurrent.ConcurrentHashMap<String, String>()
     val noticePrefs = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
     val playerPrefs = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
     val requests = ConcurrentLinkedQueue<String>()
@@ -286,7 +287,7 @@ class FakeServer {
             path.startsWith("/api/notices/") -> {
                 val id = path.split('/')[3]
                 when {
-                    path.endsWith("/new") -> { noticeAsks += r.path!!; ok(newNotices) }
+                    path.endsWith("/new") -> { noticeAsks += r.path!!; ok(noticesFor[id] ?: newNotices) }
                     path.endsWith("/stop") -> { noticeAsks += "stop"; ok("{}") }
                     else -> { if (r.method == "PUT") noticePrefs[id] = Json.parseToJsonElement(body).jsonObject; ok("""{"key":"k","prefs":${noticePrefs[id]?.get("prefs") ?: """{"episodes":true,"seasons":true,"home":true,"cinema":true}"""}}""") }
                 }

@@ -7,8 +7,21 @@ self.addEventListener('push', (event) => {
     m = event.data.json();
   } catch (e) {}
   // iPhones turn notifications off for a site that gets one and shows nothing.
-  event.waitUntil(self.registration.showNotification(m.title || 'WalkerFlix', { body: m.body || '', icon: m.icon || '/icon-192.png', tag: m.tag, data: { url: m.url || '/' } }));
+  event.waitUntil(show(m));
 });
+async function show(m) {
+  let who = m.who ? [m.who] : [];
+  let body = m.body || '';
+  if (m.who && m.tag) {
+    // The same news from another profile's list is still there: one notification with both names.
+    const had = (await self.registration.getNotifications({ tag: m.tag }).catch(() => []))[0]?.data;
+    if (had?.who?.length && had.text === m.text) {
+      who = [...had.who.filter((n) => n !== m.who), m.who];
+      body = `${who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0]} · ${m.text}`;
+    }
+  }
+  await self.registration.showNotification(m.title || 'WalkerFlix', { body, icon: m.icon || '/icon-192.png', tag: m.tag, data: { url: m.url || '/', who, text: m.text } });
+}
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = event.notification.data?.url || '/';

@@ -232,7 +232,7 @@ async function checkProfile(userId: string, profileId: string) {
   });
   const some = added.slice(0, added.length > BURST ? BURST - 1 : BURST);
   for (const n of some) await push(userId, profileId, { title: n.title, body: n.body, url: `/discover/${n.type}/${n.tmdbId}`, icon: n.poster ? `https://image.tmdb.org/t/p/w185${n.poster}` : undefined, tag: `${n.type}:${n.tmdbId}` });
-  if (added.length > some.length) await push(userId, profileId, { title: `${added.length - some.length} more new things in your list`, body: added.slice(some.length).map((n) => n.title).join(', ').slice(0, 200), url: '/library', tag: 'more' });
+  if (added.length > some.length) await push(userId, profileId, { title: `${added.length - some.length} more new things in your list`, body: added.slice(some.length).map((n) => n.title).join(', ').slice(0, 200), url: '/library', tag: `more:${profileId}` });
 }
 
 let busy = false;
@@ -277,6 +277,12 @@ export const pushKey = () => getOrCreateVapidKeys().publicKey;
 export const addBrowser = (userId: string, profileId: string, device: string, subscription: Subscription) => registerPushDevice(userId, { subscription, profileId, device });
 
 type Message = { title: string; body: string; url: string; icon?: string; tag?: string };
+/** Whose list it's from, for a browser that gets more than one profile's. Its worker puts two names on one (public/notification-sw.js). */
+function named(userId: string, profileId: string, endpoint: string, m: Message) {
+  const here = new Set(getPushDevices(userId).filter((d) => d.subscription.endpoint === endpoint).map((d) => d.profileId));
+  const who = here.size > 1 && m.tag !== 'test' && getProfiles(userId).find((p) => p.id === profileId)?.name;
+  return who ? { ...m, body: `${who} · ${m.body}`, who, text: m.body } : m;
+}
 /** Sealed for that one browser: Apple, Google and Mozilla only pass it on. Says how many it went to. */
 async function push(userId: string, profileId: string, m: Message, only?: string): Promise<number> {
   const keys = getOrCreateVapidKeys();
@@ -284,7 +290,7 @@ async function push(userId: string, profileId: string, m: Message, only?: string
   for (const d of browsers(userId, profileId)) {
     if (only && d.subscription.endpoint !== only) continue;
     try {
-      await webpush.sendNotification(d.subscription, JSON.stringify(m), { vapidDetails: { subject: 'https://github.com/jaso1000/WalkerFlix', publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 2 * 86400, timeout: 15_000 });
+      await webpush.sendNotification(d.subscription, JSON.stringify(named(userId, profileId, d.subscription.endpoint, m)), { vapidDetails: { subject: 'https://github.com/jaso1000/WalkerFlix', publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 2 * 86400, timeout: 15_000 });
       sent++;
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode;

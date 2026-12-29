@@ -9,6 +9,9 @@ Web, Android and Android TV. Powered by
 **[InfiniDysk](https://github.com/infinidysk/infinidysk)**, which does the actual
 streaming. If you like this, give them a star too.
 
+**Already running Sonarr and Radarr?** Use [WalkerLab](https://github.com/jaso1000/WalkerLab) instead. It
+manages the whole arr stack from one app.
+
 ## What you need
 
 - A 64-bit Intel or AMD computer with [Docker](https://docs.docker.com/engine/install/)
@@ -126,6 +129,7 @@ Back up the whole `data` folder. It holds your settings, history and the key tha
   tell, so there they apply whenever you're away from home.
 - **Notifications** for new episodes, new seasons, digital releases and cinema releases on your list. Turn them on
   per device in Settings > Notifications. iPhones and iPads need WalkerFlix on the Home Screen first.
+  With more than one profile turned on, each one says whose list it's from.
 
 ### Family
 - **Profiles** each have their own list, history, settings and optional PIN.
@@ -155,6 +159,7 @@ All other options are in [`docker-compose.yml`](docker-compose.yml).
 
 - **[InfiniDysk](https://github.com/infinidysk/infinidysk)** streams everything. Thank you to
   everyone who works on it. WalkerFlix is a separate project, so please report its problems here, not there.
+- **[WalkerLab](https://github.com/jaso1000/WalkerLab)**: WalkerFlix began as a fork of it.
 - [TMDB](https://www.themoviedb.org): titles, posters and dates. This product uses the TMDB API but is not
   endorsed or certified by TMDB.
 - [OMDb](https://www.omdbapi.com), [TheIntroDB](https://theintrodb.org) and [IntroDB](https://introdb.app): ratings and intro times.

@@ -23,7 +23,9 @@ noticeRouter.put('/:profileId', (req, res) => {
 
 noticeRouter.get('/:profileId/new', (req, res) => {
   const after = Number(req.query.after);
-  res.json(noticesAfter(req.userId!, req.params.profileId, req.query.after !== undefined && Number.isSafeInteger(after) && after >= 0 ? after : undefined));
+  // The name is for a phone with more than one profile's: it asks with the app closed, so it may not know it.
+  const name = getProfiles(req.userId!).find((p) => p.id === req.params.profileId)?.name;
+  res.json({ ...noticesAfter(req.userId!, req.params.profileId, req.query.after !== undefined && Number.isSafeInteger(after) && after >= 0 ? after : undefined), name });
 });
 noticeRouter.post('/:profileId/stop', (req, res) => {
   stopPolling(req.userId!, req.params.profileId);
