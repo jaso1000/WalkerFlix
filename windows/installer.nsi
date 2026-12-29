@@ -15,7 +15,7 @@
 ; write to its data folder and the folders chosen for "Keep on server", and nothing else. It can't change its
 ; own program, so updating is a scheduled task that runs as SYSTEM, which it may start and nothing more.
 ;
-; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/MOVIES=D:\Movies] [/TV=D:\TV] [/D=C:\path]   (/D last)
+; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/MOVIES="D:\My movies"] [/TV=D:\TV] [/D=C:\path]   (/D last)
 ; Silent uninstall: uninstall.exe /S [/PURGE]   (/PURGE also deletes the data folder)
 
 Unicode true

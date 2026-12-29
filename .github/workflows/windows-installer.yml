@@ -59,7 +59,7 @@ jobs:
       - name: Install
         run: |
           New-Item -ItemType Directory 'C:\Films & more', 'C:\Shows' | Out-Null
-          $p = Start-Process (Resolve-Path setups\WalkerFlix-Server-Setup.exe) -ArgumentList "/S /PORT=$env:PORT `"/MOVIES=C:\Films & more`" /TV=C:\Shows" -Wait -PassThru
+          $p = Start-Process (Resolve-Path setups\WalkerFlix-Server-Setup.exe) -ArgumentList "/S /PORT=$env:PORT /MOVIES=`"C:\Films & more`" /TV=C:\Shows" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
           $ok = $false
           for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
