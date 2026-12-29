@@ -1,4 +1,4 @@
-// Casting: a Chromecast fetches the film from this server by itself, and it can't sign in. So the app asks
+// Casting: a Chromecast (or a TV with AirPlay) fetches the film from this server by itself, and it can't sign in. So the app asks
 // for an address made for one film, with a long random part nobody could guess. It only opens that film, and
 // stops working when casting ends, when the one who made it signs out, or after a day.
 import crypto from 'crypto';
@@ -15,6 +15,8 @@ export interface Cast {
   sub?: number;
   /** For a screen that can't play 1080p (a Nest Hub): 720p. */
   small?: boolean;
+  /** For AirPlay. Asked for ahead of time, so it isn't playing yet. */
+  air?: boolean;
   session: string;
   until: number;
 }
@@ -22,6 +24,7 @@ const LASTS_MS = 24 * 3600_000;
 const casts = new Map<string, Cast>();
 
 export const castDevice = (device: string) => `${device}:cast`;
+export const deviceFrom = (c: Cast) => c.device.slice(0, -':cast'.length);
 
 /** One at a time for each device: a new one ends the last. */
 export function startCast(c: Omit<Cast, 'device' | 'session' | 'until'>, sessionId: string, now = Date.now()): string {

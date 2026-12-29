@@ -15,7 +15,7 @@ import { createReadStream, existsSync, statSync } from 'fs';
 import { pipeline } from 'stream/promises';
 import { Response, Router } from 'express';
 import { requestSessionId, validateIdParam } from './auth';
-import { castFor, endCast, isSmartDisplay, startCast } from './castStore';
+import { castFor, deviceFrom, endCast, isSmartDisplay, startCast } from './castStore';
 import { handOver, limitsOf, mayOpen, paceFor, startStream, tighter, tooMany, serviceFor } from './limits';
 import { countParts, master, part, playlist, soundOf, stopConverting, wordsOf } from './convert';
 import { mayPlay } from './devices';
@@ -276,7 +276,7 @@ streamRouter.get('/:profileId/probe', async (req, res) => {
 
 // For the phone and TV apps when a file is above what the account may play: converted to fit (convert.ts).
 // The file's path is part of the address, so the playlists' relative addresses keep it.
-interface Asked { userId: string; profileId: string; device: string; path: string; audio?: number; sub?: number; small?: boolean }
+interface Asked { userId: string; profileId: string; device: string; path: string; audio?: number; sub?: number; small?: boolean; only?: boolean }
 async function sendHls(who: Asked, name: string, res: Response, how: string) {
   const { userId, device } = who;
   try {
@@ -317,14 +317,14 @@ streamRouter.get('/:profileId/hls/:file/:name', (req, res) =>
 );
 
 // ---- Casting (see castStore.ts) ----
-/** The app wants this film on a Chromecast: an address for it that needs no sign-in. */
+/** The app wants this film on a Chromecast, or over AirPlay: an address for it that needs no sign-in. */
 streamRouter.post('/:profileId/cast', (req, res) => {
   try {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const { path } = setup({ userId: req.userId, device: req.device, params: { profileId: req.params.profileId }, query: b });
     const index = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : undefined);
-    const token = startCast({ userId: req.userId!, profileId: req.params.profileId, path, audio: index(b.audio), sub: index(b.sub), small: b.small === true }, requestSessionId(req)!);
-    handOver(req.userId!, req.device!);
+    const token = startCast({ userId: req.userId!, profileId: req.params.profileId, path, audio: index(b.audio), sub: index(b.sub), small: b.small === true, air: b.air === true }, requestSessionId(req)!);
+    if (b.air !== true) handOver(req.userId!, req.device!);
     res.json({ token, url: `/api/cast/${token}/master.m3u8` });
   } catch (e) {
     fail(res, e);
@@ -332,7 +332,10 @@ streamRouter.post('/:profileId/cast', (req, res) => {
 });
 streamRouter.delete('/:profileId/cast/:token', (req, res) => {
   const c = endCast(req.params.token, req.device!);
-  if (c) stopConverting(c.device, `${c.userId}:${c.profileId}:${c.path}`);
+  if (c) {
+    stopConverting(c.device, `${c.userId}:${c.profileId}:${c.path}`);
+    if (c.air) handOver(c.userId, c.device); // it carries on where it was sent from
+  }
   res.json({ ok: !!c });
 });
 /** Not behind the sign-in: the address itself is the key. */
@@ -352,7 +355,11 @@ castRouter.get('/:token/:name', (req, res) => {
     if (isSmartDisplay(req.get('user-agent'), req.get('cast-device-capabilities'))) c.small = true;
     console.log(`[cast] fetched by ${/CrKey\/[\d.]+( DeviceType\/\w+)?/.exec(req.get('user-agent') ?? '')?.[0] ?? 'something else'}, ${c.small ? '720p' : '1080p'} at most`);
   }
-  void sendHls(c, req.params.name, res, 'Converting for a Chromecast');
+  if (!c.air) return void sendHls(c, req.params.name, res, 'Converting for a Chromecast');
+  // The track numbers come with the address: they can change without asking for another.
+  const index = (v: unknown) => (typeof v === 'string' && /^\d{1,2}$/.test(v) ? Number(v) : undefined);
+  if (req.params.name === 'master.m3u8') handOver(c.userId, deviceFrom(c));
+  void sendHls({ ...c, audio: index(req.query.audio), sub: index(req.query.sub), only: true }, req.params.name, res, 'Converting for AirPlay');
 });
 
 /** The player closed: nothing more to make. */

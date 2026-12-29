@@ -111,7 +111,7 @@ Back up the whole `data` folder. It holds your settings, history and the key tha
   countdown, picture-in-picture, and frame rate matching on Android TV.
 - **In a browser**, video it can't play is converted as you watch.
 - **Chromecast** from the Android phone app, Chrome or Edge. Nothing to install on the TV.
-  iPhones and iPads can't cast.
+- **AirPlay** from the web app in Safari, on iPhone, iPad and Mac. Android can't send to AirPlay.
 
 ### Finding something
 - **Home** has Continue Watching, new episodes from your list, recommendations, trending, coming soon

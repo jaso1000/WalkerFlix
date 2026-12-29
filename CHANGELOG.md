@@ -2,6 +2,12 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.84 (2026-12-30)
+
+### Added
+
+- **AirPlay** from the web app in Safari, on iPhone, iPad and Mac, to an Apple TV or a TV with AirPlay. The button is at the top of the player. The TV gets up to 1080p with stereo sound, and has to be able to reach your server's address by itself.
+
 ## 0.3.83 (2026-12-29)
 
 ### Fixed

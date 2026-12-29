@@ -2,7 +2,7 @@
   "expo": {
     "name": "WalkerFlix",
     "slug": "walkerplay",
-    "version": "0.3.83",
+    "version": "0.3.84",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",

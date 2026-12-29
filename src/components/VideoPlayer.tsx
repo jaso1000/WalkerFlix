@@ -29,6 +29,7 @@ import { useServers } from '../context/ServersContext';
 import { apiFetch } from '../lib/backendApi';
 import { enterFullscreen, exitFullscreen, isFullscreen, videoFullscreen, videoWords } from '../lib/fullscreen';
 import { hevcBroke, playsHevc } from '../lib/webHevc';
+import { AirAddress, airAddress, airPlayHere, carriesOn, endAir, onTv, setCarry, showTvs, watchTv } from '../lib/airplay';
 import { castFilm, connectCast, loadCast, useCast } from '../lib/cast';
 import { NextEpisode, nextEpisode } from '../lib/nextEpisode';
 import { PlayClock } from '../lib/playClock';
@@ -443,6 +444,19 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
               : subs.find((x) => x.forced && x.language === audioLang && !x.image);
         subRef.current = wanted?.index ?? -1;
         setSubIndex(subRef.current);
+        if (airPlayHere() && stream.profileId) {
+          const a = airAddress(stream.profileId, stream.path)
+            .then((x) => {
+              if (cancelled) endAir(stream.profileId!, x);
+              else airRef.current = x;
+            })
+            .catch(() => undefined);
+          if (carriesOn()) {
+            await a;
+            if (cancelled) return;
+            if (airRef.current) return startAir(resumeAt, def, 12_000);
+          }
+        }
         loadConverted(resumeAt, def);
       });
     return () => {
@@ -483,7 +497,56 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const stuckAt = useRef<number | null>(null);
   const recovering = useRef<ReturnType<typeof setTimeout> | null>(null);
   const breaks = useRef<number[]>([]);
+  // AirPlay (see lib/airplay.ts). `airing`: playing the TV's address, whether or not a TV has been picked yet.
+  const airRef = useRef<AirAddress | null>(null);
+  const airing = useRef(false);
+  const airTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [air, setAir] = useState(false);
+  const [tvOn, setTvOn] = useState(false);
+  const loadAir = (at: number, audio: number) => {
+    const v = document.querySelector('video');
+    const a = airRef.current;
+    if (!v || !a) return;
+    feedRef.current?.stop();
+    feedRef.current = null;
+    if (recovering.current) clearTimeout(recovering.current);
+    recovering.current = null;
+    setSent(null);
+    setError(null);
+    setCues([]);
+    v.disableRemotePlayback = false;
+    const sub = subRef.current;
+    const src = serverUrl(`${a.url}?audio=${audio}${sub >= 0 ? `&sub=${sub}` : ''}`);
+    v.addEventListener(
+      'loadedmetadata',
+      () => {
+        if (!airing.current || !v.src.endsWith(src)) return;
+        if (at > 0) v.currentTime = at;
+        // From here on the video's own time is the film's.
+        setOffset(0);
+        setSubZero(0);
+        setTime(at);
+        for (const t of Array.from(v.textTracks ?? [])) t.mode = 'showing';
+      },
+      { once: true }
+    );
+    v.src = src;
+    v.load();
+    void v.play().catch(() => undefined);
+  };
+  /** Changes to the TV's address. Without a TV after `wait`, changes back. */
+  const startAir = (at: number, audio: number, wait: number) => {
+    airing.current = true;
+    setAir(true);
+    setOffset(at);
+    setTime(0);
+    loadAir(at, audio);
+    if (airTimer.current) clearTimeout(airTimer.current);
+    airTimer.current = setTimeout(() => !onTv(document.querySelector('video')) && endAirRef.current(), wait);
+  };
+  const endAirRef = useRef<() => void>(() => undefined);
   const loadConverted = (at: number, audio: number) => {
+    if (airing.current) return loadAir(at, audio);
     feedRef.current?.stop();
     feedRef.current = null;
     const url = sourceFor(at, audio);
@@ -515,9 +578,23 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     () => () => {
       feedRef.current?.stop();
       if (recovering.current) clearTimeout(recovering.current);
+      if (airTimer.current) clearTimeout(airTimer.current);
+      if (airRef.current && stream.profileId) endAir(stream.profileId, airRef.current);
     },
     []
   );
+  useEffect(() => {
+    const v = airPlayHere() ? document.querySelector('video') : null;
+    if (!v) return;
+    return watchTv(v, (on) => {
+      setTvOn(on);
+      setCarry(on);
+      if (!airing.current) return;
+      if (on && airTimer.current) clearTimeout(airTimer.current);
+      // Changing the film can say it stopped, just for a moment.
+      if (!on) airTimer.current = setTimeout(() => !onTv(v) && endAirRef.current(), 2000);
+    });
+  }, []);
 
   const save = useCallback(() => {
     const { position: p, duration: d } = posRef.current;
@@ -765,11 +842,11 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     hideTimer.current = setTimeout(() => setControls(false), HIDE_AFTER_MS);
   }, []);
   useEffect(() => {
-    if (!playing || menu || scrub !== null) {
+    if (!playing || menu || scrub !== null || tvOn) {
       setControls(true);
       if (hideTimer.current) clearTimeout(hideTimer.current);
     } else poke();
-  }, [playing, menu, scrub, poke]);
+  }, [playing, menu, scrub, tvOn, poke]);
 
   // Web: a new server stream from `at` (jumps, audio/subtitle/quality changes).
   const restart = useCallback(
@@ -787,6 +864,11 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   // with damage), then a little further on each time. Only a stream that keeps breaking shows the error.
   recoverRef.current = (message, cantShow) => {
     if (!converted) return setError(message);
+    if (airing.current) {
+      setNote('AirPlay couldn’t play it. The TV has to be able to reach this address by itself.');
+      setTimeout(() => setNote(null), 9000);
+      return endAirRef.current();
+    }
     if (recovering.current) return;
     const now = Date.now();
     breaks.current = [...breaks.current.filter((t) => now - t < 60_000), now];
@@ -807,6 +889,32 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       restart(at, audioIndex);
     }, n * 1000);
   };
+  // Back to playing it here, with a new address ready for next time.
+  endAirRef.current = () => {
+    if (!airing.current || leaving.current) return;
+    airing.current = false;
+    setCarry(false);
+    setAir(false);
+    if (airTimer.current) clearTimeout(airTimer.current);
+    const old = airRef.current;
+    airRef.current = null;
+    if (old && stream.profileId) {
+      endAir(stream.profileId, old);
+      void airAddress(stream.profileId, stream.path).then((x) => (airRef.current = x)).catch(() => undefined);
+    }
+    restart(posRef.current.position, audioIndex);
+  };
+  const airPlay = () => {
+    const v = document.querySelector('video');
+    if (!v) return;
+    if (!airing.current) {
+      if (!airRef.current) return;
+      save();
+      startAir(posRef.current.position, audioIndex, 60_000);
+    }
+    showTvs(v);
+    poke();
+  };
   // Loaded, but it won't move: the same spot again. Stuck there twice, the server converts it instead.
   stuckRef.current = () => {
     if (!converted || recovering.current) return;
@@ -824,7 +932,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     (t: number) => {
       const d = posRef.current.duration;
       const target = Math.max(0, d ? Math.min(t, d - 2) : t);
-      if (converted) {
+      if (converted && !airing.current) {
         restart(target, audioIndex);
       } else {
         player.currentTime = target;
@@ -889,7 +997,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   // Web text subtitles: fetch what the server has extracted so far, every second and a half.
   const activeSub = probe?.subs.find((x) => x.index === subIndex);
   useEffect(() => {
-    if (!converted || !activeSub || activeSub.image) return;
+    if (!converted || air || !activeSub || activeSub.image) return;
     let from = 0;
     let buf = '';
     let sid = sidRef.current;
@@ -910,7 +1018,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     void tick();
     const id = setInterval(tick, 1500);
     return () => clearInterval(id);
-  }, [converted, activeSub, stream.profileId]);
+  }, [converted, air, activeSub, stream.profileId]);
   const [subDelay, setSubDelay] = useState(0); // web: + = subtitles later
   const cue = converted && activeSub && !activeSub.image ? cues.find((c) => position - subDelay - subZero >= c.start && position - subDelay - subZero < c.end) : undefined;
 
@@ -1251,6 +1359,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     ['File', stream.fileName],
     ['Size', stream.size ? `${(stream.size / 1e9).toFixed(1)} GB` : '?'],
     ['Coming from', stream.path.startsWith('disk:') ? 'The server’s drive' : 'Usenet (InfiniDysk)'],
+    ...(tvOn ? ([['Playing on', 'AirPlay']] as [string, string][]) : []),
     ...(probe
       ? ([
           ['Video', [CODEC_V[probe.video?.codec ?? ''] ?? probe.video?.codec, probe.video?.width ? `${probe.video.width}×${probe.video.height}` : ''].filter(Boolean).join(' · ')],
@@ -1259,7 +1368,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       : []),
     [
       'Delivery',
-      converted
+      air
+        ? 'AirPlay: converted by the server to H.264, up to 1080p'
+        : converted
         ? effectiveQuality === 'original'
           ? 'Server: video copied, audio → AAC stereo'
           : `Server: re-encoded to ${effectiveQuality}p H.264 on the ${probe?.gpu && !activeSub?.image ? 'Intel GPU' : 'CPU'}${probe?.video?.hdr && probe?.gpu ? ', HDR tone-mapped to SDR' : ''}${activeSub?.image ? ' with subtitles burned in' : ''}, audio → AAC stereo`
@@ -1296,6 +1407,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     const v = document.querySelector('video');
     return reportPlayback({
       type: request.type, tmdbId: request.tmdbId, season: request.season, episode: request.episode,
+      cast: air || undefined,
       state: closed ? 'closed' : !v || v.paused ? 'paused' : v.readyState < 3 ? 'loading' : 'playing',
       position, duration, rows: closed ? [] : rowsFor(readWeb() ?? {}),
     });
@@ -1463,7 +1575,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
           : []),
       ]
     : [];
-  const formatNote = converted
+  const formatNote = tvOn
+    ? 'Playing over AirPlay'
+    : converted
     ? effectiveQuality === 'original'
       ? 'Converting the audio because this browser can’t play it as it is.'
       : `Converting the video to ${effectiveQuality}p${probe?.gpu ? ' on the GPU' : ''} because this browser can’t play it as it is.`
@@ -1617,6 +1731,11 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
               {formatNote ? <Text style={[styles.fmtNote, tv && styles.tvSubtitle]}>{formatNote}</Text> : null}
             </View>
             <View style={styles.topRight}>
+              {converted && airPlayHere() ? (
+                <Pressable style={styles.topIcon} onPress={airPlay} hitSlop={8} accessibilityLabel="AirPlay">
+                  <MaterialIcons name="airplay" size={26} color={tvOn ? colors.brand : '#fff'} />
+                </Pressable>
+              ) : null}
               {converted && cast.available ? (
                 <Pressable style={styles.topIcon} onPress={() => void castThis()} hitSlop={8} accessibilityLabel="Cast to a TV">
                   <MaterialIcons name="cast" size={26} color="#fff" />

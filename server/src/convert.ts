@@ -48,8 +48,8 @@ export const soundOf = (s: Source) => s.audio.slice(0, MAX_AUDIO);
 /** Picture subtitles (from discs) can't be sent this way. */
 export const wordsOf = (s: Source) => s.subs.filter((x) => !x.image).slice(0, MAX_SUBS);
 
-/** `pick`: what it should start with, for a player that can't be told afterwards (a Chromecast). */
-export function master(s: Source, l: Limits, pick: { audio?: number; sub?: number } = {}): string {
+/** `pick`: what it should start with, for a player that can't be told afterwards (a Chromecast). `only`: and nothing else, for one that goes by its own language settings (AirPlay). */
+export function master(s: Source, l: Limits, pick: { audio?: number; sub?: number; only?: boolean } = {}): string {
   const { height, kbps } = fitting(l);
   const name = (x: { language?: string; title?: string }, i: number, taken: Set<string>) => {
     let n = q(x.title || x.language || `Track ${i + 1}`);
@@ -64,13 +64,14 @@ export function master(s: Source, l: Limits, pick: { audio?: number; sub?: numbe
   const sound = soundOf(s);
   const chosen = sound.findIndex((x) => x.index === pick.audio);
   const main = chosen >= 0 ? chosen : Math.max(0, sound.findIndex((x) => x.default));
-  sound.forEach((x, i) => out.push(`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="${name(x, i, a)}"${lang(x)},DEFAULT=${i === main ? 'YES' : 'NO'},AUTOSELECT=YES,CHANNELS="2",URI="a${x.index}.m3u8"`));
-  wordsOf(s).forEach((x, i) => out.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="words",NAME="${name(x, i, t)}"${lang(x)},DEFAULT=${x.index === pick.sub ? 'YES' : 'NO'},AUTOSELECT=${x.forced ? 'YES,FORCED=YES' : x.index === pick.sub ? 'YES' : 'NO'},URI="s${x.index}.m3u8"`));
+  sound.forEach((x, i) => (!pick.only || i === main) && out.push(`#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="${name(x, i, a)}"${lang(x)},DEFAULT=${i === main ? 'YES' : 'NO'},AUTOSELECT=YES,CHANNELS="2",URI="a${x.index}.m3u8"`));
+  const words = wordsOf(s).filter((x) => !pick.only || x.index === pick.sub);
+  words.forEach((x, i) => out.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="words",NAME="${name(x, i, t)}"${lang(x)},DEFAULT=${x.index === pick.sub ? 'YES' : 'NO'},AUTOSELECT=${x.forced ? 'YES,FORCED=YES' : x.index === pick.sub ? 'YES' : 'NO'},URI="s${x.index}.m3u8"`));
   const w = s.video?.width && s.video.height ? s.video.width / s.video.height : 16 / 9;
   // The height is of a 16:9 picture: a wide film is less tall.
   const tall = Math.min(height, Math.round((height * 16) / 9 / w), s.video?.height ?? height);
   out.push(
-    `#EXT-X-STREAM-INF:BANDWIDTH=${Math.round(kbps * 1250 + (sound.length ? 192_000 : 0))},RESOLUTION=${Math.round((tall * w) / 2) * 2}x${Math.round(tall / 2) * 2},CODECS="avc1.640028${sound.length ? ',mp4a.40.2' : ''}"${sound.length ? ',AUDIO="sound"' : ''}${wordsOf(s).length ? ',SUBTITLES="words"' : ''}`,
+    `#EXT-X-STREAM-INF:BANDWIDTH=${Math.round(kbps * 1250 + (sound.length ? 192_000 : 0))},RESOLUTION=${Math.round((tall * w) / 2) * 2}x${Math.round(tall / 2) * 2},CODECS="avc1.640028${sound.length ? ',mp4a.40.2' : ''}"${sound.length ? ',AUDIO="sound"' : ''}${words.length ? ',SUBTITLES="words"' : ''}`,
     'v.m3u8'
   );
   return out.join('\n') + '\n';
