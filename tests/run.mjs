@@ -27,6 +27,7 @@ const WAYS = {
   'web/sections': ['sect'],
   'web/skip-bar': ['', 'wide'],
   'web/stuck': ['big', 'small'],
+  'web/spin': ['phone', 'small', 'cover', 'side', 'fold', 'tablet', 'computer'],
   'web/windows-server': ['phone', 'wide'],
 };
 const DIRS = ['unit', 'server', 'web'];

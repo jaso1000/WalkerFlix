@@ -2,6 +2,7 @@
 
 package com.walkerflix.app.ui
 
+import android.widget.Toast
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.walkerflix.app.BuildConfig
 import com.walkerflix.app.data.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,6 +54,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import java.time.LocalDate
 
@@ -347,6 +351,34 @@ private fun TvStory(title: String, story: String, lines: Int, size: TextUnit, li
     }
 }
 
+/** The services it's on, as their logos. The ones with their app on this TV come first, and open it. */
+@Composable
+private fun StreamingOn(t: Title, label: String, color: Color, most: Int, modifier: Modifier) {
+    if (t.streaming.isEmpty()) return
+    val ctx = LocalContext.current
+    // Not from a kids profile: what's in there isn't kept to its limits.
+    val may = t.app.profile.value?.kids == null
+    val apps by produceState(emptyMap<Int, StreamingApp>(), t.streaming, may) { value = if (may) withContext(Dispatchers.IO) { StreamingApps.on(ctx, t.streaming) } else emptyMap() }
+    val shown = remember(t.streaming, apps) {
+        // Two plans of one service open the same app.
+        val (here, rest) = t.streaming.partition { it.id in apps }
+        (here.distinctBy { apps[it.id]?.name } + rest).take(most)
+    }
+    var on by remember { mutableStateOf<Provider?>(null) }
+    Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Text(label, color = color, fontSize = 13.sp, maxLines = 1)
+        shown.forEach { p ->
+            key(p.id) {
+                val app = apps[p.id]
+                Focusable(Modifier.size(34.dp).onFocusChanged { if (it.isFocused) on = p else if (on == p) on = null }, RoundedCornerShape(9.dp), zoom = 1.12f, memoryKey = "stream-${p.id}", enabled = app != null, onClick = {
+                    if (app != null && runCatching { ctx.startActivity(app.open) }.isFailure) Toast.makeText(ctx, "Couldn’t open ${app.name}", Toast.LENGTH_SHORT).show()
+                }) { AsyncImage(Img.badge(p.logoPath), p.name, Modifier.fillMaxSize().background(C.surfaceAlt)) }
+            }
+        }
+        on?.let { apps[it.id] }?.let { Text("Open ${it.name}", color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    }
+}
+
 /** Nearly a whole screen tall? Then exactly one, so the next heading isn't sliced by the bottom edge. */
 @Composable
 private fun Modifier.noSliver(): Modifier {
@@ -382,7 +414,7 @@ private fun TvDetail(t: Title) {
                                 listOfNotNull(d.year, t.contentRating, if (t.movie) minutes(d.runtime) else seasonCount(d.numberOfSeasons), if (t.movie) null else d.networks.firstOrNull()?.name, d.voteAverage?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, t.ratings?.tomatoes?.let { "🍅 $it%" }, if (t.movie) "Movie" else "TV Show").joinToString("   ·   "),
                                 color = C.text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp),
                             )
-                            val kind = listOfNotNull(d.genres.take(4).joinToString("  /  ") { it.name }.ifEmpty { null }, if (show && t.streaming.isNotEmpty()) "Also on ${t.streaming.take(2).joinToString(", ") { it.name }}" else null).joinToString("   ·   ")
+                            val kind = d.genres.take(4).joinToString("  /  ") { it.name }
                             if (kind.isNotEmpty()) Text(kind, color = C.textSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = narrow.padding(top = 3.dp))
                             val e = onEpisode.value?.takeIf { it.overview.orEmpty().isNotBlank() }
                             (e?.overview ?: d.overview ?: "").takeIf { it.isNotBlank() || (show && t.episodes?.any { x -> x.overview.orEmpty().isNotBlank() } == true) }
@@ -398,8 +430,10 @@ private fun TvDetail(t: Title) {
                             if (t.movie) ActionButton(if (t.watched) "Watched" else "Mark watched", if (t.watched) Ion.eye else Ion.eyeOutline, memoryKey = "watched") { t.toggleWatched() }
                             else if (t.seasons.isNotEmpty()) ActionButton(if (t.seriesSeen) "Watched" else "Mark watched", if (t.seriesSeen) Ion.eye else Ion.eyeOutline, busy = t.marking, memoryKey = "watched") { t.openWatched() }
                             if (t.hasMore) ActionButton("More", Ion.ellipsisHorizontal, memoryKey = "more") { t.openMore() }
+                            // A show's page has no room for another line.
+                            if (show) StreamingOn(t, "Also on", C.text, 4, Modifier.align(Alignment.CenterVertically).padding(start = 8.dp))
                         }
-                        if (!show && t.streaming.isNotEmpty()) Text("Also streaming on ${t.streaming.take(6).joinToString(", ") { it.name }}", color = C.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp))
+                        if (!show) StreamingOn(t, "Also streaming on", C.textSecondary, 6, Modifier.padding(top = 14.dp).focusRestorer().focusGroup())
                     }
                     if (show) {
                         SeasonTabs(t)

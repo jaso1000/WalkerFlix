@@ -40,6 +40,8 @@ object Img {
         p.startsWith("http") -> p
         else -> poster(p)
     }
+    /** The same picture in the size kept for big ones, if it's TMDB's. */
+    fun larger(url: String) = url.replace("$BASE/w342/", "$BASE/w780/")
 }
 
 fun <T> interleave(a: List<T>, b: List<T>): List<T> = buildList {

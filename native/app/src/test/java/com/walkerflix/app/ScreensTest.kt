@@ -205,15 +205,20 @@ class PhoneScreensTest : Screens() {
         tap("On the wheel · 7"); settle(500)
         ui.onAllNodesWithContentDescription("Harbour Lights").onFirst().performClick(); settle(400); see("On the wheel · 6")
         tap("Save"); see("My wheel"); see("6 titles"); shot("$name-list")
-        tap("My wheel"); settle(1500); shot("$name-ready")
-        tap("Spin"); shot("$name-spinning"); settle(6500); see("Spin again"); shot("$name-landed")
+        pictures.clear(); tap("My wheel"); settle(1500); shot("$name-ready")
+        ui.onAllNodesWithText("Spin").onLast().performClick(); settle(); shot("$name-spinning"); settle(6500); see("Spin again"); shot("$name-landed")
+        // On a big screen it fills most of it, in sight, with pictures sharp enough for that.
+        val button = ui.onAllNodesWithText("Spin again").onFirst().fetchSemanticsNode().boundsInRoot; val all = ui.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().size.height
+        if (name != "spin") check(button.bottom in all * 0.75f..all * 0.97f && pictures.any { "/w780/p" in it }) { "$button of $all" }
         val saved = server.wheels.values.single(); check("6 titles" !in saved && "removeAfterSpin\":false" in saved)
         tap("Open"); settle(1500); see("Choose release"); back(); see("Spin again")
         back(); see("6 titles")
         tap("More for My wheel"); see("Delete"); tap("Delete"); see("will be gone for good"); ui.onAllNodesWithText("Delete").onLast().performClick(); settle(); see("New wheel"); check(server.wheels.isEmpty())
     }
     @Test fun wheelPhone() { assumeFalse(BuildConfig.TV); wheels("w360dp-h780dp-port-xhdpi", "spin") }
+    @Test fun wheelCover() { assumeFalse(BuildConfig.TV); wheels("w360dp-h980dp-port-xhdpi", "spin-cover") }
     @Test fun wheelFold() { assumeFalse(BuildConfig.TV); wheels("w700dp-h840dp-port-xhdpi", "spin-fold") }
+    @Test fun wheelTablet() { assumeFalse(BuildConfig.TV); wheels("w1200dp-h800dp-land-xhdpi", "spin-tablet") }
 
     /** Changes go to the server a moment after they're made. */
     private fun sent(ok: Collection<String>.() -> Boolean) = repeat(40) { if (!server.watchOps.ok()) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); settle(200) } }
@@ -531,6 +536,37 @@ class WideScreensTest : Screens() {
         shot("reordered")
         tap("Sam"); tap("Name & picture"); tap("Change order"); tap("After Robin"); settle()
         check(app.profiles.value.map { it.id } == listOf("p3", "p2", "default")) { "${app.profiles.value.map { it.id }}" }
+    }
+
+    /** The streaming services' logos: the one that's installed comes first and opens. */
+    @Test fun opensStreamingApps() = streamingApps(null)
+    /** What's in there isn't kept to a kids profile's limits. */
+    @Test fun kidsDontOpenStreamingApps() = streamingApps("teens")
+    private fun streamingApps(kids: String?) {
+        assumeTrue(BuildConfig.TV)
+        server.kidsLevel = kids
+        val ctx = ApplicationProvider.getApplicationContext<WalkerFlixApp>()
+        val name = android.content.ComponentName("com.example.netflix", "com.example.netflix.Main")
+        shadowOf(ctx.packageManager).run {
+            installPackage(android.content.pm.PackageInfo().apply { packageName = name.packageName; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = name.packageName; nonLocalizedLabel = "Netflix" } })
+            addActivityIfNotPresent(name)
+            addIntentFilterForActivity(name, android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_LEANBACK_LAUNCHER) })
+        }
+        open("w960dp-h540dp-land-xhdpi")
+        ctx.state.prefs.setRegion("US")
+        fun logos() = ui.onAllNodes(hasContentDescription("Netflix", substring = true) or hasContentDescription("Disney Plus")).fetchSemanticsNodes().sortedBy { it.boundsInRoot.left }.map { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription][0] }.distinct()
+        fun opened() = shadowOf(ctx).nextStartedActivity?.component
+        for ((type, id) in listOf("movie" to 40, "tv" to 44)) {
+            ctx.state.external.value = com.walkerflix.app.ui.Screen.Detail(type, id); settle(2500)
+            see(if (type == "tv") "Also on" else "Also streaming on"); check(logos() == if (kids == null) listOf("Netflix Standard with Ads", "Disney Plus") else listOf("Disney Plus", "Netflix Standard with Ads", "Netflix")) { "${logos()}" }; shot("streaming-$type")
+            if (kids != null) { if (type == "movie") key(Key.DirectionDown) else key(Key.DirectionRight, 5); check(runCatching { focusedOn("Disney Plus") }.isFailure && runCatching { focusedOn("Netflix") }.isFailure) { "a kids profile can open it" }; continue }
+            while (opened() != null) Unit
+            if (type == "movie") key(Key.DirectionDown) else key(Key.DirectionRight, 5)
+            focusedOn("Netflix Standard with Ads"); check(ui.onAllNodesWithText("Open Netflix").fetchSemanticsNodes().isNotEmpty()); shot("streaming-$type-on"); key(Key.DirectionCenter)
+            check(opened() == name) { "didn't open it" }
+            key(Key.DirectionRight); focusedOn("Netflix Standard with Ads") // the other isn't here
+            key(Key.DirectionLeft); if (type == "tv") focusedOn("More")
+        }
     }
 
     @Test fun onlyInTheatres() {

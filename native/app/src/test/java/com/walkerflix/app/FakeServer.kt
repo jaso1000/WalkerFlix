@@ -22,6 +22,8 @@ import java.time.LocalDate
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** A movie that isn't out on digital yet. */
+/** On more than one streaming service. */
+val ON_MANY = setOf(40, 44)
 const val IN_THEATRES = 77
 /** One with a long story and a logo: the most a show's page has to fit. */
 const val LONG_SHOW = 88
@@ -65,7 +67,7 @@ class FakeServer {
                 "keywords":{"keywords":[{"id":1,"name":"friendship"},{"id":2,"name":"road trip"}]},
                 "release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"type":3,"release_date":"${today.minusDays(if (id == IN_THEATRES) 5 else 90)}T00:00:00.000Z"},{"type":4,"release_date":"${today.plusDays(if (id == IN_THEATRES) 60 else -30)}T00:00:00.000Z","certification":"${if (tv) "" else "PG-13"}"}]}]},
                 "content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-14"}]},
-                "watch/providers":{"results":{"${if (id == IN_THEATRES) "XX" else "US"}":{"flatrate":[{"provider_id":8,"provider_name":"Netflix","logo_path":"/n.png"}]}}},
+                "watch/providers":{"results":{"${if (id == IN_THEATRES) "XX" else "US"}":{"flatrate":[${if (id in ON_MANY) """{"provider_id":337,"provider_name":"Disney Plus","logo_path":"/d.png"},{"provider_id":1796,"provider_name":"Netflix Standard with Ads","logo_path":"/na.png"},""" else ""}{"provider_id":8,"provider_name":"Netflix","logo_path":"/n.png"}]}}},
                 "images":{"logos":[${if (id == LONG_SHOW) """{"file_path":"/l.svg","iso_639_1":"en"}""" else if (id == BROKEN_LOGO) """{"file_path":"/broken.png","iso_639_1":"en"}""" else ""}],"posters":[],"backdrops":[{"file_path":"/plain.png","iso_639_1":null}${if (id % 2 == 0) """,{"file_path":"/titled$id.png","iso_639_1":"en"}""" else ""}]}}"""
         }
         else -> page(100 + page * 20) { if (path.contains("/tv") || (it % 3 == 0 && !path.contains("movie"))) "tv" else "movie" }

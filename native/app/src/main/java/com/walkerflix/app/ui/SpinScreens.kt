@@ -176,16 +176,22 @@ fun WheelScreen(app: AppState, nav: Nav, id: String) {
             return@Page
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // As big as fits with the title and buttons below it (a cover screen, a phone on its side).
-            val tile = minOf(260.dp, maxWidth * 0.62f, (maxHeight - LocalClearance.current - 160.dp) / 1.5f).coerceAtLeast(70.dp)
-            val sharp = remember(wheel.items) { mutableStateMapOf<Int, ImageBitmap>() }
+            // As big as fits with the title and buttons below it (a cover screen, a phone on its side), and in
+            // the middle of what's left. With room to spare (a tablet, an open fold) the title grows too.
+            val roomy = !tv && maxWidth >= 600.dp && maxHeight >= 600.dp
+            val tall = !tv && maxHeight >= 700.dp
+            val tile = minOf(if (tv) 260.dp else 480.dp, maxWidth * if (roomy) 0.55f else 0.8f, (maxHeight - LocalClearance.current - if (roomy || tall) 200.dp else 160.dp) / 1.5f).coerceAtLeast(70.dp)
             val ctx = LocalContext.current
             val px = with(LocalDensity.current) { tile.roundToPx() }
+            val sharp = remember(wheel.items, px) { mutableStateMapOf<Int, ImageBitmap>() }
             suspend fun poster(item: WheelItem, width: Int): ImageBitmap? {
-                val url = Img.any(item.posterUrl) ?: return null
+                val url = Img.any(item.posterUrl)?.let { if (width > 400) Img.larger(it) else it } ?: return null
                 val r = ImageRequest.Builder(ctx).data(url).size(width, width * 3 / 2).memoryCachePolicy(CachePolicy.READ_ONLY).build()
                 return SingletonImageLoader.get(ctx).execute(r).image?.toBitmap()?.asImageBitmap()
             }
+            /** Where it stops is worth a sharp picture, even on a big wheel. */
+            suspend fun sharpen(at: Int) = coroutineScope { for (d in -2..2) Math.floorMod(at + d, wheel.items.size).let { i -> if (i !in sharp) launch { poster(wheel.items[i], px)?.let { sharp[i] = it } } } }
+            LaunchedEffect(wheel.items, px) { sharpen(s.at.targetValue.roundToInt()) }
             val haptics = rememberHaptics()
             fun spin() {
                 if (spinning) return
@@ -194,8 +200,7 @@ fun WheelScreen(app: AppState, nav: Nav, id: String) {
                 val n = wheel.items.size
                 val target = left.random()
                 spinning = true; s.result = null
-                // Where it stops is worth a sharp picture, even on a big wheel.
-                scope.launch { for (d in -2..2) Math.floorMod(target + d, n).let { i -> if (i !in sharp) poster(wheel.items[i], px)?.let { sharp[i] = it } } }
+                scope.launch { sharpen(target) }
                 scope.launch(FullSpeed) {
                     try {
                         // Carries on from the title it's resting on, back in the first lap.
@@ -212,12 +217,12 @@ fun WheelScreen(app: AppState, nav: Nav, id: String) {
                     }
                 }
             }
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().padding(bottom = if (tv) 0.dp else LocalClearance.current), if (tv) Arrangement.Top else Arrangement.Center, Alignment.CenterHorizontally) {
                 Strip(s, wheel.items, tile, sharp) { item, most -> poster(item, minOf(px, most)) }
                 val open = remember { FocusRequester() }
                 val result = s.result
-                Text(result?.title ?: "", color = C.text, fontSize = if (tv) 24.sp else 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).heightIn(min = 28.dp))
-                Row(Modifier.padding(top = 12.dp).focusGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Text(result?.title ?: "", color = C.text, fontSize = if (roomy || tall) 28.sp else if (tv) 24.sp else 20.sp, lineHeight = if (roomy || tall) 36.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (roomy || tall) 20.dp else 14.dp).heightIn(min = if (roomy || tall) 36.dp else 28.dp))
+                Row(Modifier.padding(top = if (roomy || tall) 18.dp else 12.dp).focusGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     if (result != null) {
                         ActionButton("Open", primary = true, fill = C.spin, focusRequester = open, memoryKey = "open") { nav.go(Screen.Detail(result.mediaType, result.tmdbId)) }
                         // It just landed: the remote goes to it.

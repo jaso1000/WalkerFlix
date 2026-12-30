@@ -3,7 +3,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { HeaderTitle } from '../../src/components/HeaderTitle';
@@ -16,6 +16,8 @@ import { colors } from '../../src/theme/colors';
 const GAP = 20;
 /** Spare posters before the first lap and after the last, so neither end of the strip ever shows. */
 const SPARE = 8;
+/** TMDB's size for big posters. */
+const larger = (url?: string) => url?.replace('/t/p/w342/', '/t/p/w780/');
 const EASE = { out: Easing.out(Easing.cubic), inOut: Easing.inOut(Easing.cubic), inOutQuad: Easing.inOut(Easing.quad) };
 
 export default function SpinWheelScreen() {
@@ -24,14 +26,30 @@ export default function SpinWheelScreen() {
   const kids = !!activeProfile.kids;
   const clearance = useTabBarClearance();
   const [box, setBox] = useState({ width: 0, height: 0 });
-  // As big as fits with the title and buttons below it (a folded phone's cover screen, a phone on its side).
-  const tile = Math.round(Math.max(80, Math.min(260, box.width * 0.62, (box.height - clearance - 230) / 1.5)));
+  // As big as fits with the title and buttons below it (a folded phone's cover screen, a phone on its side),
+  // and in the middle of what's left. With room to spare (a tablet, a computer) the title grows too.
+  const roomy = box.width >= 600 && box.height >= 600;
+  const tall = box.height >= 700;
+  const tile = Math.round(Math.max(80, Math.min(480, box.width * (roomy ? 0.55 : 0.8), (box.height - clearance - (roomy || tall ? 230 : 180)) / 1.5)));
   const step = tile + GAP;
 
   const [wheel, setWheel] = useState<Wheel | null | undefined>(undefined); // null: gone
   const [error, setError] = useState<string | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<WheelItem | null>(null);
+  /** Titles whose bigger picture is ready: the ones at rest under the pointer. Every poster that size is too much for an iPad. */
+  const [sharp, setSharp] = useState<ReadonlySet<string>>(new Set());
+  const sharpen = (items: WheelItem[], middle: number) => {
+    for (let d = -2; d <= 2; d++) {
+      const item = items[(((middle + d) % items.length) + items.length) % items.length];
+      const url = larger(item.posterUrl);
+      if (url && url !== item.posterUrl) Image.prefetch(url, 'memory-disk').then((ok) => ok && setSharp((s) => (s.has(item.id) ? s : new Set(s).add(item.id))), () => undefined);
+    }
+  };
+  const first = wheel?.items;
+  useEffect(() => {
+    if (tile > 260 && first?.length) sharpen(first, 0);
+  }, [first, tile > 260]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Landed on and taken off the wheel. They stay in the strip until this page is opened again. */
   const landed = useRef(new Set<string>());
 
@@ -104,6 +122,7 @@ export default function SpinWheelScreen() {
     const plan = planSpin(wheel.items.length, wheel.items.indexOf(target));
     setResult(null);
     setSpinning(true);
+    if (tile > 260) sharpen(wheel.items, wheel.items.indexOf(target));
     const done = () => settled(target);
     const run = (m: SpinMove, last: boolean) =>
       withTiming(
@@ -160,13 +179,13 @@ export default function SpinWheelScreen() {
           </TouchableOpacity>
         </View>
       ) : (
-        <>
+        <View style={{ flex: 1, justifyContent: 'center', paddingBottom: clearance }}>
           <View style={{ height: tile * 1.5 + 40, marginTop: 8, overflow: 'hidden', justifyContent: 'flex-end' }}>
             <Animated.View style={[{ flexDirection: 'row', width: strip.length * step }, stripStyle]}>
               {strip.map((item, i) => (
                 <View key={i} style={{ width: step, alignItems: 'center' }}>
                   <View style={[styles.poster, { width: tile, height: tile * 1.5 }]}>
-                    {item.posterUrl ? <Image source={{ uri: item.posterUrl }} style={StyleSheet.absoluteFill} cachePolicy="memory-disk" /> : <Text style={styles.noPoster}>{item.title}</Text>}
+                    {item.posterUrl ? <Image source={{ uri: tile > 260 && sharp.has(item.id) ? larger(item.posterUrl) : item.posterUrl }} style={StyleSheet.absoluteFill} cachePolicy="memory-disk" /> : <Text style={styles.noPoster}>{item.title}</Text>}
                   </View>
                 </View>
               ))}
@@ -176,7 +195,7 @@ export default function SpinWheelScreen() {
             </Animated.View>
           </View>
           <View style={styles.below}>
-            <Text style={styles.title} numberOfLines={2}>
+            <Text style={[styles.title, (roomy || tall) && styles.titleBig]} numberOfLines={2}>
               {result?.title ?? ' '}
             </Text>
             <View style={styles.buttons}>
@@ -190,7 +209,7 @@ export default function SpinWheelScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </>
+        </View>
       )}
     </View>
   );
@@ -206,6 +225,7 @@ const styles = StyleSheet.create({
   pointer: { position: 'absolute', top: 2, transformOrigin: 'top' },
   below: { alignItems: 'center', paddingHorizontal: 16, paddingTop: 18, gap: 14 },
   title: { color: colors.textPrimary, fontSize: 20, lineHeight: 26, minHeight: 26, fontWeight: '700', textAlign: 'center', maxWidth: 420 },
+  titleBig: { fontSize: 28, lineHeight: 34, minHeight: 34, maxWidth: 640 },
   buttons: { flexDirection: 'row', gap: 12 },
   button: { minWidth: 120, alignItems: 'center', paddingHorizontal: 22, paddingVertical: 13, borderRadius: 10 },
   main: { backgroundColor: colors.spin },

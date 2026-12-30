@@ -4,6 +4,17 @@
     <!-- Voice search listens in the app (ui/Voice.kt) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Which streaming apps are here, to open them from a title (data/StreamingApps.kt) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application>
         <provider
             android:name="com.walkerflix.app.search.TitleSearchProvider"
