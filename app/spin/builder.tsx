@@ -11,7 +11,7 @@ import { CardBlock, ListRow } from '../../src/components/SettingsKit';
 import { useProfiles } from '../../src/context/ProfilesContext';
 import { useServers } from '../../src/context/ServersContext';
 import { alert } from '../../src/lib/alert';
-import { watchSummary } from '../../src/lib/recentReleases';
+import { isOutNow, useRecentReleases, watchSummary } from '../../src/lib/recentReleases';
 import { useTabBarClearance } from '../../src/lib/tabBarClearance';
 import { useWatchState } from '../../src/lib/watchState';
 import { getWheels, newWheelId, saveWheel, Wheel, WheelItem, wheelItem } from '../../src/lib/wheels';
@@ -65,6 +65,7 @@ export default function WheelBuilderScreen() {
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Kind>('both');
   const [unwatched, setUnwatched] = useState(false);
+  const [outOnly, setOutOnly] = useState(true);
   const [found, setFound] = useState<{ query: string; items: WheelItem[]; error?: string } | null>(null);
 
   useEffect(() => {
@@ -112,10 +113,17 @@ export default function WheelBuilderScreen() {
     };
   }, [tab, q, tmdb]);
 
+  // Looks up what's out, and says when more is known.
+  const { tick } = useRecentReleases(watch, tmdb);
+  const matching = useMemo(() => watch.list.filter((i) => (kind === 'both' || i.type === kind) && (!q || i.title.toLowerCase().includes(q.toLowerCase()))), [watch, kind, q]);
   const mine = useMemo(() => {
-    const l = watch.list.filter((i) => (kind === 'both' || i.type === kind) && (!q || i.title.toLowerCase().includes(q.toLowerCase())) && (!unwatched || !watchSummary(watch, i).done));
+    const l = matching.filter((i) => {
+      const s = watchSummary(watch, i);
+      // Released works as it does in the library: one you've started stays.
+      return !(unwatched && s.done) && (!outOnly || s.done || !!s.label || isOutNow(i));
+    });
     return l.sort((a, b) => sortTitle(a.title).localeCompare(sortTitle(b.title))).map(wheelItem);
-  }, [watch, kind, q, unwatched]);
+  }, [watch, matching, unwatched, outOnly, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const on = useMemo(() => new Set(items.map((i) => i.id)), [items]);
   const toggle = useMemo(() => (item: WheelItem) => setItems((l) => (l.some((i) => i.id === item.id) ? l.filter((i) => i.id !== item.id) : [...l, item])), []);
@@ -142,7 +150,7 @@ export default function WheelBuilderScreen() {
   const looking = tab === 'all' && !!tmdb && found?.query !== q;
   const data = tab === 'wheel' ? onWheel : tab === 'list' ? mine : looking ? [] : (found?.items ?? []);
   const empty =
-    tab === 'wheel' ? 'Nothing on it yet. Tap titles in My List or All titles.' : tab === 'list' ? (watch.list.length ? 'Nothing here matches.' : 'My List is empty. Look in All titles.') : !tmdb ? 'TMDB isn’t set up yet.' : (found?.error ?? 'No results.');
+    tab === 'wheel' ? 'Nothing on it yet. Tap titles in My List or All titles.' : tab === 'list' ? (!watch.list.length ? 'My List is empty. Look in All titles.' : outOnly && matching.some((i) => !isOutNow(i)) ? 'Nothing here is out yet.' : 'Nothing here matches.') : !tmdb ? 'TMDB isn’t set up yet.' : (found?.error ?? 'No results.');
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'wheel', label: `On the wheel · ${items.length}` },
@@ -217,6 +225,10 @@ export default function WheelBuilderScreen() {
                   <TouchableOpacity style={styles.tool} onPress={() => setKind(NEXT_KIND[kind])}>
                     <Ionicons name="swap-vertical" size={16} color={colors.textSecondary} />
                     <Text style={styles.toolText}>{KIND_LABEL[kind]}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.tool} onPress={() => setOutOnly(!outOnly)} accessibilityRole="checkbox" accessibilityState={{ checked: outOnly }}>
+                    <Ionicons name={outOnly ? 'checkbox' : 'square-outline'} size={16} color={outOnly ? colors.spin : colors.textSecondary} />
+                    <Text style={styles.toolText}>Released only</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.tool} onPress={() => setUnwatched(!unwatched)} accessibilityRole="checkbox" accessibilityState={{ checked: unwatched }}>
                     <Ionicons name={unwatched ? 'checkbox' : 'square-outline'} size={16} color={unwatched ? colors.spin : colors.textSecondary} />

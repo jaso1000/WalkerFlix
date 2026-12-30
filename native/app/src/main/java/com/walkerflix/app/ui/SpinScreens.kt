@@ -338,6 +338,7 @@ fun WheelEditScreen(app: AppState, nav: Nav, id: String?) {
     var query by keep("query") { mutableStateOf("") }
     var kind by keep("kind") { mutableStateOf("both") }
     var unwatched by keep("unwatched") { mutableStateOf(false) }
+    var outOnly by keep("outOnly") { mutableStateOf(true) }
     var found by keep("found") { mutableStateOf<Pair<String, List<WheelItem>>?>(null) }
     val q = query.trim()
     LaunchedEffect(tab, q) {
@@ -347,9 +348,13 @@ fun WheelEditScreen(app: AppState, nav: Nav, id: String?) {
         found = q to r.map { t -> t.typeOr("movie").let { wheelItem(it, t.id, t.label, Img.poster(t.posterPath)) } }
     }
     val w by app.watch.state.collectAsState()
-    val mine = remember(w, q, kind, unwatched) {
+    val version by app.library.version.collectAsState()
+    FreshLibrary(app)
+    val matching = remember(w, q, kind) { w.list.filter { (kind == "both" || it.type == kind) && it.title.contains(q, true) } }
+    val mine = remember(matching, version, unwatched, outOnly) {
         val counts = watchedCounts(w)
-        w.list.filter { (kind == "both" || it.type == kind) && it.title.contains(q, true) && !(unwatched && app.library.summary(w, counts, it.type, it.tmdbId).done) }
+        // Released works as it does in the library: one you've started stays.
+        matching.filter { app.library.summary(w, counts, it.type, it.tmdbId).let { s -> !(unwatched && s.done) && (!outOnly || s.done || s.label != null || app.library.isOut(it.type, it.tmdbId)) } }
             .sortedBy { sortTitle(it.title) }.map { wheelItem(it.type, it.tmdbId, it.title, Img.any(it.poster)) }
     }
     val on = remember(d.items) { d.items.map { it.id }.toSet() }
@@ -383,6 +388,7 @@ fun WheelEditScreen(app: AppState, nav: Nav, id: String?) {
                             val missing = mine.filter { it.id !in on }
                             FlowRow(Modifier.padding(horizontal = side(), vertical = 6.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(if (tv) 10.dp else 16.dp), Arrangement.spacedBy(6.dp)) {
                                 ToolButton(KINDS.first { it.first == kind }.second, Ion.swapVertical, false, plain = !tv) { kind = KINDS[(KINDS.indexOfFirst { it.first == kind } + 1) % KINDS.size].first }
+                                ToolButton("Released only", if (outOnly) Ion.checkbox else Ion.squareOutline, false, plain = !tv) { outOnly = !outOnly }
                                 ToolButton("Unwatched only", if (unwatched) Ion.checkbox else Ion.squareOutline, false, plain = !tv) { unwatched = !unwatched }
                                 if (missing.isNotEmpty()) ToolButton("Add all ${missing.size}", Ion.add, false, plain = !tv) { d.items = d.items + missing }
                             }
@@ -392,7 +398,7 @@ fun WheelEditScreen(app: AppState, nav: Nav, id: String?) {
                 }
                 if (shown == null) item("wait") { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.spin) } }
                 else if (shown.isEmpty()) item("none") {
-                    Text(when (tab) { "wheel" -> "Nothing on it yet. Pick titles from My List or All titles."; "list" -> if (w.list.isEmpty()) "My List is empty. Look in All titles." else "Nothing here matches."; else -> "No results." }, color = C.textMuted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = side(), vertical = 8.dp))
+                    Text(when (tab) { "wheel" -> "Nothing on it yet. Pick titles from My List or All titles."; "list" -> if (w.list.isEmpty()) "My List is empty. Look in All titles." else if (outOnly && matching.any { !app.library.isOut(it.type, it.tmdbId) }) "Nothing here is out yet." else "Nothing here matches."; else -> "No results." }, color = C.textMuted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = side(), vertical = 8.dp))
                 }
                 else items(shown.chunked(fit.columns), key = { "$tab-${it.first().id}" }) { line ->
                     GridLine(line, fit) { x ->

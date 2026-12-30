@@ -215,6 +215,16 @@ class PhoneScreensTest : Screens() {
         back(); see("6 titles")
         tap("More for My wheel"); see("Delete"); tap("Delete"); see("will be gone for good"); ui.onAllNodesWithText("Delete").onLast().performClick(); settle(); see("New wheel"); check(server.wheels.isEmpty())
     }
+    /** My List offers what's out to begin with, and the rest when asked. */
+    @Test fun wheelReleased() {
+        server.unreleased = true; server.wheel("w1", "Film night", listOf(1, 3))
+        val tv = BuildConfig.TV; open(if (tv) TV else "w360dp-h780dp-port-xhdpi")
+        val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state; app.prefs.setRegion("US")
+        app.external.value = com.walkerflix.app.ui.Screen.WheelEdit("w1"); settle(1500)
+        tap("My List"); settle(1500); see("Add all 12"); shot("spin-released")
+        tap("Released only"); see("Add all 13"); shot("spin-released-off")
+        tap("Released only"); see("Add all 12")
+    }
     @Test fun wheelPhone() { assumeFalse(BuildConfig.TV); wheels("w360dp-h780dp-port-xhdpi", "spin") }
     @Test fun wheelCover() { assumeFalse(BuildConfig.TV); wheels("w360dp-h980dp-port-xhdpi", "spin-cover") }
     @Test fun wheelFold() { assumeFalse(BuildConfig.TV); wheels("w700dp-h840dp-port-xhdpi", "spin-fold") }

@@ -50,7 +50,7 @@ fun SectionHeader(app: AppState, id: String, count: Int? = null) {
 
 /** Keeps watch state and the library's facts fresh while a page is showing, and again on return. */
 @Composable
-private fun FreshLibrary(app: AppState) {
+internal fun FreshLibrary(app: AppState) {
     val scope = rememberCoroutineScope()
     val w by app.watch.state.collectAsState()
     LifecycleResumeEffect(Unit) {
