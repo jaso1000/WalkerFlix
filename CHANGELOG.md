@@ -2,6 +2,20 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.90 (2026-12-30)
+
+### Security
+
+- **Other accounts can no longer point your server at your home network.** Services that an account adds itself, and imports from Radarr, Sonarr or Plex, must now be at an internet address. Accounts that use your services aren't affected.
+
+### Added
+
+- **Can reach my home network**, a switch for each account under **Settings > Accounts**. It's off to begin with. Turn it on for someone whose InfiniDysk or indexer runs in your home.
+
+### Fixed
+
+- The server now refuses "keep on server" requests for titles that don't exist.
+
 ## 0.3.89 (2026-12-30)
 
 ### Fixed
