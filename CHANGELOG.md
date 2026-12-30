@@ -2,6 +2,21 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.89 (2026-12-30)
+
+### Fixed
+
+- An ad blocker that stops part of Google's casting script can no longer break the web player.
+
+### Security
+
+- **Groundwork for locking down the web app.** The server now tells browsers where its pages may load things from. For now it only notes in the server log what it would have stopped.
+
+### Behind the scenes
+
+- The old TV app and other unused code are gone. The phone and TV apps are the same as in 0.3.88.
+- The web and server tests are now in the repo and run on every change, with a code scan every week.
+
 ## 0.3.88 (2026-12-30)
 
 ### New

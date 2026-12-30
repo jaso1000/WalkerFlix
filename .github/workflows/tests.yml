@@ -4,7 +4,7 @@ name: Tests
 # in a headless browser with a pretend server). The Android apps have their own tests, in native/.
 on:
   push:
-    branches: [main, tidy-up]
+    branches: [main]
     paths-ignore: ['native/**', 'docs/**', 'windows/**', '**.md']
   pull_request:
     paths-ignore: ['native/**', 'docs/**', 'windows/**', '**.md']

@@ -4,7 +4,7 @@ name: Code scan
 # as it learns new problems, and whenever the code on main changes. What it finds is under Security > Code scanning.
 on:
   push:
-    branches: [main, tidy-up]
+    branches: [main]
     paths-ignore: ['docs/**', '**.md']
   schedule:
     - cron: '20 17 * * 1'
