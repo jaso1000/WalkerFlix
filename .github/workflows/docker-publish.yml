@@ -12,6 +12,10 @@ on:
       - 'windows/**'
       - 'docs/**'
       - '**.md'
+      - 'tests/**'
+      - '.github/codeql.yml'
+      - '.github/workflows/code-scan.yml'
+      - '.github/workflows/tests.yml'
       - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
 

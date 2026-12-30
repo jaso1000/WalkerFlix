@@ -1,0 +1,4 @@
+# The tests are left out: they're pretend services, which look alarming and never ship.
+paths-ignore:
+  - tests
+  - '**/src/test'

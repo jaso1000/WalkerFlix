@@ -61,3 +61,6 @@ modules/**/ios/build/
 
 # Windows installer build output (scripts/build-windows-installer.sh)
 /dist-windows
+
+# pictures the tests take
+tests/shots/

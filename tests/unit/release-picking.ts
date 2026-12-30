@@ -1,8 +1,8 @@
 // Checks "just hit Play" picks the right release for the screen and hardware.
-// Run: server/node_modules/.bin/tsx scripts/release-picking.test.ts
-import { parseRelease } from '../src/lib/releaseParse';
-import { rankReleases } from '../src/lib/releaseScore';
-import type { DeviceCaps } from '../src/lib/deviceCaps';
+// Run: server/node_modules/.bin/tsx tests/unit/release-picking.ts
+import { parseRelease } from '../../src/lib/releaseParse';
+import { rankReleases } from '../../src/lib/releaseScore';
+import type { DeviceCaps } from '../../src/lib/deviceCaps';
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -45,13 +45,29 @@ check('parse season pack', parseRelease('The.Office.US.S03.1080p.BluRay.x264-DEM
 
 // Picking
 check('4K DV TV with passthrough -> 4K remux', best(caps()).includes('2160p.UHD.BluRay.REMUX'), best(caps()));
-check('1080p TV -> 1080p remux, never 4K', best(caps({ maxHeight: 1080 })).includes('1080p.BluRay.REMUX'), best(caps({ maxHeight: 1080 })));
-const phone = caps({ maxHeight: 1080, isTV: false, dolbyVision: false, hdr10: false, audio: { trueHd: false, dts: false, eac3: true, ac3: true } });
+check(
+  '1080p TV -> 1080p remux, never 4K',
+  best(caps({ maxHeight: 1080 })).includes('1080p.BluRay.REMUX'),
+  best(caps({ maxHeight: 1080 })),
+);
+const phone = caps({
+  maxHeight: 1080,
+  isTV: false,
+  dolbyVision: false,
+  hdr10: false,
+  audio: { trueHd: false, dts: false, eac3: true, ac3: true },
+});
 check('phone (no DTS/TrueHD) -> playable 1080p', best(phone).includes('1080p.WEB-DL'), best(phone));
 check('no HEVC -> not an HEVC release', !/H\.?265|HEVC/i.test(best(caps({ hevc: false }))), best(caps({ hevc: false })));
-check('50 Mbps limit -> skips the 75 GB remux', !best(caps(), movie, { runtimeMinutes: 166, maxMbps: 50 } as never).includes('2160p.UHD.BluRay.REMUX'));
+check(
+  '50 Mbps limit -> skips the 75 GB remux',
+  !best(caps(), movie, { runtimeMinutes: 166, maxMbps: 50 } as never).includes('2160p.UHD.BluRay.REMUX'),
+);
 const ranked = rankReleases(movie, caps(), { runtimeMinutes: 166 });
-check('disc image ranked below playable', ranked.findIndex((r) => r.parsed.disc) > ranked.findIndex((r) => r.release.title.includes('1080p.WEB-DL')));
+check(
+  'disc image ranked below playable',
+  ranked.findIndex((r) => r.parsed.disc) > ranked.findIndex((r) => r.release.title.includes('1080p.WEB-DL')),
+);
 check('cam has a problem', ranked.find((r) => r.parsed.lowQualitySource)!.problems.length > 0);
 check('disc has a problem', ranked.find((r) => r.parsed.disc)!.problems.length > 0);
 const sdrNoDv = caps({ dolbyVision: false, hdr10: false });

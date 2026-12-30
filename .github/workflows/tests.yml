@@ -1,0 +1,90 @@
+name: Tests
+
+# The web app and the server: types, then tests/ (the real server with pretend services, and the exported web app
+# in a headless browser with a pretend server). The Android apps have their own tests, in native/.
+on:
+  push:
+    branches: [main, tidy-up]
+    paths-ignore: ['native/**', 'docs/**', 'windows/**', '**.md']
+  pull_request:
+    paths-ignore: ['native/**', 'docs/**', 'windows/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+        working-directory: server
+      - run: npm run build
+        working-directory: server
+      - run: npm ci
+      - run: npm test unit server
+
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - run: npx tsc --noEmit -p .
+      - run: npx expo export -p web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist
+          retention-days: 3
+
+  web:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist
+      - run: npm test web
+        env:
+          PART: ${{ matrix.part }}
+      # What the pages looked like, when something went wrong.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ strategy.job-index }}
+          path: tests/shots
+          if-no-files-found: ignore
+          retention-days: 7
