@@ -22,6 +22,7 @@ import { noticeRouter } from './noticeRoutes';
 import { startNotices } from './notices';
 import { flushWatchState } from './watchStore';
 import { proxyRouter } from './proxyRoutes';
+import { contentPolicy, noteBlocked } from './csp';
 import { initStore } from './store';
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -65,14 +66,8 @@ async function main() {
   // instead of the tunnel/proxy's own address.
   app.set('trust proxy', trustProxySetting());
 
-  // CSP left off deliberately: the Expo web export and its poster/backdrop
-  // images (TMDB, OMDb) span enough external
-  // origins that a correct policy needs a real audit first, and a wrong one
-  // silently breaks images/fonts rather than failing loudly. COEP also left
-  // off - TMDB's image CDN doesn't send a Cross-Origin-Resource-Policy
-  // header, and `require-corp` (helmet's default) would block those images
-  // from ever loading. Everything else helmet sets (HSTS, X-Frame-Options,
-  // X-Content-Type-Options, hides X-Powered-By, etc.) applies as normal.
+  // The pages' own policy is below, with them (csp.ts). COEP is off: TMDB's images don't send the header it
+  // asks for, so none of them would load. Everything else helmet sets applies as normal.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 
   app.use(cookieParser());
@@ -85,6 +80,7 @@ async function main() {
   // Everything below needs a sign-in. Checked once here, so each request is only looked up once.
   app.use('/api', requireAuth);
   app.put('/api/device/own', noteOwn);
+  app.post('/api/csp', express.json({ type: 'application/csp-report', limit: '16kb' }), noteBlocked);
   app.use('/api', configRouter);
   app.use('/api/proxy', proxyRouter);
   app.use('/api/play', requirePlay, playRouter);
@@ -101,6 +97,12 @@ async function main() {
   app.get('/api/where', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ home: isHomeAddress(req.ip) });
+  });
+
+  const policy = contentPolicy(PUBLIC_DIR);
+  app.use((_req, res, next) => {
+    res.set('Content-Security-Policy-Report-Only', policy);
+    next();
   });
 
   // Watching offline is a few plain files with fixed names that have to match each other. Cloudflare

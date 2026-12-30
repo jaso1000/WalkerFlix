@@ -7,6 +7,8 @@ module.exports = async ({ port, h, size = [390, 844], run, args = [], file }) =>
   const OUT = require('../paths').WEB,
     zz = (ms) => new Promise((r) => setTimeout(r, ms));
   let bad = 0;
+  // Held to the server's page policy, which only reports in real life (server/src/csp.ts).
+  const policy = require('../../server/src/csp.ts').contentPolicy(OUT);
   const srv = http.createServer((q, r) => {
     const ch = [];
     q.on('data', (d) => ch.push(d)).on('end', () => {
@@ -16,6 +18,12 @@ module.exports = async ({ port, h, size = [390, 844], run, args = [], file }) =>
           r.writeHead(s, { 'content-type': 'application/json' });
           r.end(JSON.stringify(o));
         };
+      if (u === '/api/csp') {
+        bad++;
+        const c = JSON.parse(b)['csp-report'];
+        console.log('FAIL not in the page policy:', c['effective-directive'], c['blocked-uri'], c['source-file'] ?? '');
+        return r.writeHead(204).end();
+      }
       if (u.startsWith('/api/')) {
         if (h && h(u, q, b, j, r)) return;
         if (u === '/api/admin')
@@ -43,6 +51,7 @@ module.exports = async ({ port, h, size = [390, 844], run, args = [], file }) =>
           path.extname(f)
         ] ?? 'application/octet-stream',
       );
+      r.setHeader('content-security-policy', policy);
       r.end(fs.readFileSync(f));
     });
   });

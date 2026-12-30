@@ -101,7 +101,8 @@ export function loadCast() {
   if (loading || !canCast()) return;
   loading = true;
   (window as any).__onGCastApiAvailable = (ok: boolean) => {
-    if (ok) start();
+    // An ad blocker can leave some of the script out.
+    if (ok && (window as any).cast?.framework) start();
   };
   const s = document.createElement('script');
   s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
