@@ -2,6 +2,16 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.91 (2026-12-30)
+
+### Added
+
+- **Streaming logos on TV.** "Also streaming on" now shows each service's logo. If you have its app on your TV, select the logo to open it.
+
+### Changed
+
+- **The spin wheel fills the screen** on phones, folds, tablets and computers, with bigger posters and sharper pictures where it stops.
+
 ## 0.3.90 (2026-12-30)
 
 ### Security
