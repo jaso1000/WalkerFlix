@@ -78,7 +78,7 @@ jobs:
           if ($s.StartMode -ne 'Auto') { throw 'Does not start with Windows' }
           $node = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -match 'WalkerFlix Server'
           if ((Invoke-CimMethod -InputObject $node -MethodName GetOwner).User -ne 'WalkerFlix') { throw 'The server itself runs as someone else' }
-          function Sids($path) { (Get-Acl $path).Access | Where-Object AccessControlType -eq Allow | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique }
+          function Sids($path) { (Get-Acl $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object AccessControlType -eq Allow | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique }
           $extra = Sids $env:DATA | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544', $env:SID }
           if ($extra) { throw "The data folder is open to: $extra" }
           if (-not (Test-Path "$env:DATA\walkerlab.key")) { throw 'No key in the data folder' }
