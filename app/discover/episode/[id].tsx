@@ -222,7 +222,7 @@ export default function EpisodeScreen() {
       <CastCrewSection
         title={guests.length ? 'Guest Stars & Crew' : 'Crew'}
         cast={guests}
-        tint={colors.sectionGreen}
+        tint={colors.brand}
         directors={extractCrewCredits(crew, ['Director'])}
         writers={extractCrewCredits(crew, ['Writer', 'Screenplay', 'Story', 'Teleplay'])}
       />

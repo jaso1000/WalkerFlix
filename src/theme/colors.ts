@@ -36,9 +36,8 @@ export const colors = {
   info: '#8C7CF0',
   infoMuted: 'rgba(140,124,240,0.18)',
 
-  // Discover's green accent (drawer icon, category chrome).
-  sectionGreen: '#3FDA84',
-  sectionGreenMuted: 'rgba(63,218,132,0.15)',
+  // Stats' green, for its place in the menu.
+  stats: '#3FDA84',
 
   // TV Shows blue.
   sonarr: '#3AB4EA',

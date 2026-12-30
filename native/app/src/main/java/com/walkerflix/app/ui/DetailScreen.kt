@@ -590,7 +590,7 @@ private fun PhoneDetail(t: Title) {
                             Text(listOfNotNull(d.year, t.contentRating, minutes(t.runtime), if (t.movie) null else seasonCount(d.numberOfSeasons)).joinToString(" · "), color = C.textSecondary, fontSize = 13.sp)
                             if (d.genres.isNotEmpty()) Text(d.genres.joinToString(" · ") { it.name }, color = C.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
                             Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                                d.voteAverage?.takeIf { it > 0 }?.let { Icon(Ion.star, 14.dp, C.green); Text("%.1f".format(it), color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                d.voteAverage?.takeIf { it > 0 }?.let { Icon(Ion.star, 14.dp, C.brand); Text("%.1f".format(it), color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                                 t.ratings?.tomatoes?.let { Text("🍅 $it%", color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                             }
                         }
@@ -649,13 +649,13 @@ private fun PhoneDetail(t: Title) {
             Block("Details") {
                 if (t.movie) Row(Modifier.padding(bottom = 12.dp)) {
                     releases(d).forEach { (icon, label, value) ->
-                        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Icon(icon, 20.dp, C.green); Text(label, color = C.textSecondary, fontSize = 12.sp); Text(value, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Icon(icon, 20.dp, C.brand); Text(label, color = C.textSecondary, fontSize = 12.sp); Text(value, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
                 facts(t).forEach { (icon, label, value) ->
                     Hairline()
                     Row(Modifier.padding(vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                        Icon(icon, 16.dp, C.green)
+                        Icon(icon, 16.dp, C.brand)
                         Text(label, color = C.textSecondary, fontSize = 13.sp)
                         Text(value, color = C.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
@@ -663,7 +663,7 @@ private fun PhoneDetail(t: Title) {
                 if (t.streaming.isNotEmpty()) {
                     Hairline()
                     Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                        Icon(Ion.playCircleOutline, 16.dp, C.green)
+                        Icon(Ion.playCircleOutline, 16.dp, C.brand)
                         Text("Streaming on", color = C.textSecondary, fontSize = 13.sp)
                         FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp, Alignment.End), Arrangement.spacedBy(8.dp)) { t.streaming.forEach { p -> AsyncImage(Img.badge(p.logoPath), p.name, Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(C.surfaceAlt)) } }
                     }
@@ -676,7 +676,7 @@ private fun PhoneDetail(t: Title) {
                 PeopleGroup(if (t.directors.size > 1) "Directors" else "Director", t.directors.take(6), t.nav) { null }
                 PeopleGroup(if (t.writers.size > 1) "Writers" else "Writer", t.writers.take(6), t.nav) { null }
                 PeopleGroup("Cast", if (allCast) t.cast else t.cast.take(6), t.nav) { it.part }
-                if (t.cast.size > 6) Focusable(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), zoom = 1f, onClick = { allCast = !allCast }) { Text(if (allCast) "Show Less" else "Show All (${t.cast.size})", color = C.green, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+                if (t.cast.size > 6) Focusable(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), zoom = 1f, onClick = { allCast = !allCast }) { Text(if (allCast) "Show Less" else "Show All (${t.cast.size})", color = C.brand, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
             }
         }
         item(key = "gap") { Spacer(Modifier.height(18.dp)) }
@@ -886,7 +886,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
                 PeopleGroup(if (directors.size > 1) "Directors" else "Director", directors, nav) { null }
                 PeopleGroup(if (writers.size > 1) "Writers" else "Writer", writers, nav) { null }
                 PeopleGroup("Guest stars", if (allGuests) guests else guests.take(6), nav) { it.part }
-                if (guests.size > 6) Focusable(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), zoom = 1f, onClick = { allGuests = !allGuests }) { Text(if (allGuests) "Show Less" else "Show All (${guests.size})", color = C.green, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+                if (guests.size > 6) Focusable(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), zoom = 1f, onClick = { allGuests = !allGuests }) { Text(if (allGuests) "Show Less" else "Show All (${guests.size})", color = C.brand, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
             }
         }
         if (before != null || after != null) item(key = "turn") {

@@ -276,9 +276,9 @@ fun posterWidth(tv: Boolean): Dp = if (tv) 116.dp else 120.dp // TV: the same as
 fun SeeAllTile(memoryKey: String, onClick: () -> Unit) {
     val w = posterWidth(LocalTv.current)
     Focusable(Modifier.width(w).aspectRatio(2f / 3f), memoryKey = memoryKey, onClick = onClick) {
-        Column(Modifier.fillMaxSize().background(C.green.copy(alpha = 0.15f)), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Icon(Ion.chevronForwardCircleOutline, 40.dp, C.green)
-            Text("See all", color = C.green, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxSize().background(C.brand.copy(alpha = 0.15f)), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Icon(Ion.chevronForwardCircleOutline, 40.dp, C.brand)
+            Text("See all", color = C.brand, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -352,7 +352,7 @@ fun PosterCard(
         Text(title, color = C.text, fontSize = if (tv) 14.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (tv) 8.dp else 6.dp), lineHeight = if (tv) 17.sp else 18.sp)
         if (subtitle != null) Text(subtitle, color = if (tv) C.textSecondary else C.textMuted, fontSize = if (tv) 13.sp else 11.sp, lineHeight = if (tv) 16.sp else TextUnit.Unspecified, maxLines = if (tv && !short) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (tv) 0.dp else 2.dp))
         else if (rating != null && rating > 0) Row(Modifier.padding(top = if (tv) 0.dp else 2.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-            Icon(Ion.star, 11.dp, C.green)
+            Icon(Ion.star, 11.dp, C.brand)
             Text("%.1f".format(rating), color = C.textSecondary, fontSize = if (tv) 13.sp else 11.sp, lineHeight = if (tv) 16.sp else TextUnit.Unspecified)
         }
         if (note != null) Text(note, color = C.brand, fontSize = if (tv) 12.sp else 11.sp, lineHeight = if (tv) 15.sp else TextUnit.Unspecified, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (tv) 0.dp else 1.dp))

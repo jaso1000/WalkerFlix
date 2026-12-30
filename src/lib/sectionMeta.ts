@@ -31,13 +31,13 @@ export interface SectionMeta {
 }
 
 export const SECTION_META: Record<SectionId, SectionMeta> = {
-  discover: { icon: 'compass', tint: colors.sectionGreen, href: '/discover' },
+  discover: { icon: 'compass', tint: colors.brand, href: '/discover' },
   library: { icon: 'home', tint: colors.accent, href: '/library' },
   shows: { icon: 'tv', tint: colors.sonarr, href: '/shows' },
   movies: { icon: 'film', tint: colors.info, href: '/movies' },
   spin: { icon: 'shuffle', tint: colors.spin, href: '/spin' },
   // Only for profiles the admin lets see it (src/lib/statsAccess.ts).
-  stats: { icon: 'stats-chart', tint: colors.sectionGreen, href: '/stats' },
+  stats: { icon: 'stats-chart', tint: colors.stats, href: '/stats' },
   franchises: { icon: 'map', tint: colors.franchises, href: '/franchises' },
   infinidysk: { icon: 'infinite', tint: colors.infinidysk, href: '/infinidysk' },
   settings: { icon: 'settings-outline', href: '/settings' },

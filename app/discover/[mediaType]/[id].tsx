@@ -63,7 +63,7 @@ function InfoRow({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap;
   if (value === undefined || value === null || value === '') return null;
   return (
     <View style={styles.infoRow}>
-      <Ionicons name={icon} size={16} color={colors.sectionGreen} style={styles.infoIcon} />
+      <Ionicons name={icon} size={16} color={colors.brand} style={styles.infoIcon} />
       <Text style={styles.infoLabel}>{label}</Text>
       <Text style={styles.infoValue}>{value}</Text>
     </View>
@@ -208,7 +208,7 @@ export default function DiscoverDetailScreen() {
             </TouchableOpacity>
           </>
         ) : (
-          <ActivityIndicator color={colors.sectionGreen} />
+          <ActivityIndicator color={colors.brand} />
         )}
       </SafeAreaView>
     );
@@ -414,7 +414,7 @@ export default function DiscoverDetailScreen() {
                 <View style={styles.ratingRow}>
                   {detail.vote_average ? (
                     <View style={styles.ratingBadge}>
-                      <Ionicons name="star" size={14} color={colors.sectionGreen} />
+                      <Ionicons name="star" size={14} color={colors.brand} />
                       <Text style={styles.ratingText}>{detail.vote_average.toFixed(1)}</Text>
                     </View>
                   ) : null}
@@ -616,7 +616,7 @@ export default function DiscoverDetailScreen() {
                 theatrical={formatDate(movieReleases?.theatrical) ?? undefined}
                 digital={formatDate(movieReleases?.digital) ?? undefined}
                 physical={formatDate(movieReleases?.physical) ?? undefined}
-                tint={colors.sectionGreen}
+                tint={colors.brand}
               />
               <View style={styles.detailsDivider} />
               <InfoRow icon="film-outline" label="Studio" value={studio} />
@@ -643,18 +643,18 @@ export default function DiscoverDetailScreen() {
           <StreamingProviders
             providers={streamingProviders(watchProviders?.[region])}
             link={watchProviders?.[region]?.link}
-            tint={colors.sectionGreen}
+            tint={colors.brand}
           />
         </View>
 
-        <TagList tags={tags} tint={colors.sectionGreen} />
+        <TagList tags={tags} tint={colors.brand} />
 
         {credits ? (
           <CastCrewSection
             cast={credits.cast}
             directors={extractCrewCredits(credits.crew, ['Director'])}
             writers={extractCrewCredits(credits.crew, ['Writer', 'Screenplay', 'Story', 'Teleplay'])}
-            tint={colors.sectionGreen}
+            tint={colors.brand}
           />
         ) : null}
 

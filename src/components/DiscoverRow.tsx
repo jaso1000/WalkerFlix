@@ -107,7 +107,7 @@ export function DiscoverRow({
             ) : null}
             {item.rating ? (
               <View style={styles.ratingRow}>
-                <Ionicons name="star" size={11} color={colors.sectionGreen} />
+                <Ionicons name="star" size={11} color={colors.brand} />
                 <Text style={styles.ratingText}>{item.rating.toFixed(1)}</Text>
               </View>
             ) : null}

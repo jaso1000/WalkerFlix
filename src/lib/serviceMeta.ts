@@ -75,7 +75,7 @@ export const SERVICE_META: ServiceMeta[] = [
     name: 'tmdb',
     label: 'TMDB (Discover)',
     icon: 'film',
-    tint: colors.sectionGreen,
+    tint: colors.brand,
     description:
       'The Movie Database (TMDB) powers Discover - search, trending/popular/upcoming rows, posters, cast & crew, seasons and episodes.',
     requiresUrl: false,
