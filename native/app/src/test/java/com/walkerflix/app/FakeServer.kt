@@ -308,7 +308,7 @@ class FakeServer {
             path.startsWith("/api/auth/users") -> {
                 if (r.method != "GET") userCalls.add(r.method + " " + body)
                 if (r.method == "GET") ok("""[{"id":"1","username":"sam","role":"admin"},{"id":"2","username":"guest","role":"user","shared":true,"limits":{"maxHeight":1080,"maxMbps":15}}]""")
-                else ok("""{"id":"2","username":"guest","role":"user","shared":true,"limits":{"maxHeight":720,"maxMbps":15}}""")
+                else ok("""{"id":"2","username":"guest","role":"user","shared":true,"home":${userCalls.any { "\"home\":true" in it }},"limits":{"maxHeight":${if ("\"maxHeight\":720" in body) 720 else 1080},"maxMbps":15}}""")
             }
             path.startsWith("/api/config/") -> ok("""{"isConfigured":true,"baseUrl":"http://10.0.0.2:8080","hasApiKey":true}""")
             path.startsWith("/api/player-prefs/") -> path.substringAfterLast('/').let { id ->

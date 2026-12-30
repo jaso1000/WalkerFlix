@@ -898,6 +898,8 @@ class WideScreensTest : Screens() {
         see("Uses your services · 1080p · 15 Mbps"); shot("users")
         if (tv) { key(Key.DirectionUp); key(Key.DirectionCenter) } else tap("guest")
         settle(800); see("Use my services"); shot("users-edit"); check(server.userCalls.isEmpty())
+        if (tv) { key(Key.DirectionDown); key(Key.DirectionCenter) } else tap("Can reach my home network")
+        settle(800); check(server.userCalls.last().contains("\"home\":true")) { server.userCalls.toString() }
         if (tv) { key(Key.DirectionDown); key(Key.DirectionCenter) } else tap("Highest quality")
         settle(600); see("480p"); if (tv) { menuKey(Key.DirectionDown, 2); menuKey(Key.DirectionCenter) } else tap("720p"); settle(800); see("720p")
         check("\"maxHeight\":720" in server.userCalls.last() && "\"maxMbps\":15" in server.userCalls.last()) { server.userCalls.toString() }
