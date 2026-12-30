@@ -2,12 +2,8 @@
 // the bottom tab bar's primary-vs-"More" split (see `splitTabOrder` below)
 // and as the side Drawer's own display order, so reordering sections is one
 // preference shared by both navigation styles rather than a tabs-only
-// concept. Mirrors `startupScreen.ts`'s exact storage pattern (native
-// AsyncStorage, web via the backend).
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { usesServer } from './serverMode';
+// concept.
 import { apiFetch } from './backendApi';
-import { profileKey } from './profileStorage';
 import { SECTION_ORDER } from './sectionMeta';
 import { StartupSectionId } from './startupScreen';
 
@@ -24,7 +20,6 @@ export const DEFAULT_TAB_ORDER: StartupSectionId[] = SECTION_ORDER.filter(
   (id): id is StartupSectionId => id !== 'settings'
 );
 
-const keyFor = (profileId: string) => profileKey(profileId, 'walkerlab_tab_order');
 
 const VALID_IDS = new Set<string>(DEFAULT_TAB_ORDER);
 
@@ -53,26 +48,12 @@ function normalizeOrder(value: unknown): StartupSectionId[] | null {
 }
 
 export async function getTabOrder(profileId: string): Promise<StartupSectionId[]> {
-  if (usesServer()) {
-    const res = await apiFetch<{ order: StartupSectionId[] | null }>(`/api/tab-order/${profileId}`);
-    return normalizeOrder(res.order) ?? DEFAULT_TAB_ORDER;
-  }
-  const raw = await AsyncStorage.getItem(keyFor(profileId));
-  if (!raw) return DEFAULT_TAB_ORDER;
-  try {
-    const parsed = JSON.parse(raw);
-    return normalizeOrder(parsed) ?? DEFAULT_TAB_ORDER;
-  } catch {
-    return DEFAULT_TAB_ORDER;
-  }
+  const res = await apiFetch<{ order: StartupSectionId[] | null }>(`/api/tab-order/${profileId}`);
+  return normalizeOrder(res.order) ?? DEFAULT_TAB_ORDER;
 }
 
 export async function setTabOrder(profileId: string, order: StartupSectionId[]): Promise<void> {
-  if (usesServer()) {
-    await apiFetch(`/api/tab-order/${profileId}`, { method: 'PUT', body: { order } });
-    return;
-  }
-  await AsyncStorage.setItem(keyFor(profileId), JSON.stringify(order));
+  await apiFetch(`/api/tab-order/${profileId}`, { method: 'PUT', body: { order } });
 }
 
 // Splits an already-enabled-filtered order into the bottom tab bar's

@@ -5,12 +5,11 @@
 // the microphone on https (or localhost), so the mic is hidden on a plain-http address.
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import { alert } from './alert';
 
 function supported(): boolean {
   try {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && !window.isSecureContext) return false;
+    if (typeof window !== 'undefined' && !window.isSecureContext) return false;
     return ExpoSpeechRecognitionModule.isRecognitionAvailable();
   } catch {
     return false;

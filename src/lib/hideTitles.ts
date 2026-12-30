@@ -5,7 +5,6 @@ import { useProfiles } from '../context/ProfilesContext';
 import { alert, menu } from './alert';
 import { apiFetch } from './backendApi';
 import { KidsLevel, kidsLevelLabel } from './contentRating';
-import { usesServer } from './serverMode';
 import type { ListItem } from './watchState';
 
 type Item = Omit<ListItem, 'addedAt'>;
@@ -22,7 +21,7 @@ const put = (profileId: string, { tmdbId, type, title, poster, year }: Item, hid
 /** Whether there's a kids profile to hide things from, and this isn't one. */
 export function useCanHide(): boolean {
   const { profiles, activeProfile } = useProfiles();
-  return usesServer() && !activeProfile.kids && profiles.some((p) => p.kids);
+  return !activeProfile.kids && profiles.some((p) => p.kids);
 }
 
 /** Asks who from, and stays open so it can be more than one. */

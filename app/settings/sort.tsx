@@ -12,7 +12,6 @@ import { useProfiles } from '../../src/context/ProfilesContext';
 import { alert } from '../../src/lib/alert';
 import { apiFetch } from '../../src/lib/backendApi';
 import { profileKey } from '../../src/lib/profileStorage';
-import { usesServer } from '../../src/lib/serverMode';
 import { useTabBarClearance } from '../../src/lib/tabBarClearance';
 import { MediaType, refreshWatchState, useWatchState } from '../../src/lib/watchState';
 import { colors } from '../../src/theme/colors';
@@ -127,7 +126,6 @@ export default function SortScreen() {
     );
   };
 
-  if (!usesServer()) return <SettingsPage title="Sort titles into profiles"><Hint>This works on your WalkerFlix server. Connect to it in Settings first.</Hint></SettingsPage>;
   return (
     <SettingsPage title="Sort titles into profiles" scroll={false}>
       <Hint>{`Tap who each title belongs to. Nothing moves until you press Apply.`}</Hint>

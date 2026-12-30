@@ -8,7 +8,6 @@ import { apiFetch } from './backendApi';
 import { allowedByCertificates, hiddenReady } from './contentRating';
 import { formatDate } from './format';
 import { getDefaultRegion } from './preferences';
-import { usesServer } from './serverMode';
 import { MediaType, Progress, State as WatchState } from './watchState';
 
 export interface FranchiseTitle {
@@ -110,7 +109,6 @@ export function useFranchises() {
     let current = true;
     setError(null);
     (async () => {
-      if (!usesServer()) throw new Error('Franchises need the WalkerFlix server.');
       const region = await getDefaultRegion();
       const a = await apiFetch<Answer>(`/api/franchises/${activeProfileId}?region=${region}&today=${today()}`);
       await hiddenReady();

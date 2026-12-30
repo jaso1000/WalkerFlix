@@ -12,6 +12,8 @@ import path from 'node:path';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
 const LIMIT = 150_000;
+/** Each web test runs a browser, so half the processors is plenty. */
+const JOBS = Math.min(8, Math.max(4, availableParallelism() >> 1));
 
 /** Tests that run more than once, and what each is told. */
 const WAYS = {
@@ -93,7 +95,7 @@ function start(t) {
 }
 
 function next() {
-  while (running.size < Math.min(4, availableParallelism())) {
+  while (running.size < JOBS) {
     const i = todo.findIndex((t) => ![...t.ports].some((p) => busy.has(p)));
     if (i < 0) break;
     start(todo.splice(i, 1)[0]);

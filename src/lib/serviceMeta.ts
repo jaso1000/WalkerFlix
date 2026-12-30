@@ -20,10 +20,6 @@ export interface ServiceMeta {
   signupUrl?: string;
   /** The nav section this service drives — lets its config page own that section's rename + startup-screen controls. */
   sectionId?: StartupSectionId;
-  /** Only the older TV app (tv/) looks at these; no service sets them today. */
-  usesCredentials?: boolean;
-  apiKeyOptional?: boolean;
-  supportsCertTrust?: boolean;
 }
 
 // One entry per supported service, in the order they appear on the Settings

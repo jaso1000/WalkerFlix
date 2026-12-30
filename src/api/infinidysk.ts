@@ -4,7 +4,7 @@
 // (`/api/v1/...`), not the SABnzbd-compatible `/api`: the admin API is where
 // imports, files, playback links, live streams and health live. It authenticates with the
 // admin API key in an `X-Api-Key` header - the same header the *arrs use, so
-// this reuses arrFetch (and, on web/server mode, the server's arr proxy).
+// this reuses arrFetch.
 // Shapes are trimmed to what WalkerFlix shows; see InfiniDysk's OpenAPI schema
 // (ui/src/api/schema.d.ts in its repo) for the full ones.
 import { arrFetch } from './arrFetch';

@@ -33,7 +33,6 @@ import { navigateToSection } from '../lib/sectionReset';
 import { StartupSectionId } from '../lib/startupScreen';
 import { colors } from '../theme/colors';
 import { downloadSupport, openDownloads } from '../lib/webDownloads';
-import { usesServer } from '../lib/serverMode';
 
 // `order` is the caller's already-resolved (per-profile, already
 // enabled-service-filtered) list of non-Settings sections to show, in the
@@ -98,7 +97,7 @@ export function CompactSidebar({ order, onExpand }: { order: StartupSectionId[];
             <ProfileAvatar profile={activeProfile} index={profiles.indexOf(activeProfile)} size={32} radius={8} />
           </View>
         </TouchableOpacity>
-        {usesServer() && !lock ? (
+        {!lock ? (
           <TouchableOpacity style={styles.iconButton} onPress={logout}>
             <View style={styles.iconCircle}>
               <Ionicons name="log-out-outline" size={20} color={colors.danger} />

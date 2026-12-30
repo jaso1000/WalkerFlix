@@ -2,7 +2,6 @@
 // Chrome on Android says. Safari and Firefox don't, so on those phones and tablets anywhere but the home
 // network counts (the server knows by the address). Computers never do.
 import { apiFetch } from './backendApi';
-import { usesServer } from './serverMode';
 
 const nav = () => (typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: { type?: string } }));
 const handheld = () => {
@@ -15,7 +14,7 @@ export const mobileBy = (): 'network' | 'away' | 'never' => (!handheld() ? 'neve
 export async function onMobileData(): Promise<boolean> {
   const by = mobileBy();
   if (by === 'network') return nav()!.connection!.type === 'cellular';
-  if (by === 'never' || !usesServer()) return false;
+  if (by === 'never') return false;
   try {
     const r = await Promise.race([apiFetch<{ home?: boolean }>('/api/where'), new Promise<null>((done) => setTimeout(() => done(null), 3000))]);
     return r?.home === false;

@@ -1,11 +1,6 @@
-// What the device in your hand (or the TV box) can actually show and play -
-// the input to "just hit Play" picking the right release. On Android this
-// comes from the device-caps native module (modules/device-caps: the
-// display's real modes and HDR types, the hardware decoders, and what the
-// HDMI output can pass through to a receiver). Anywhere it can't be read
-// (web, an old build without the module) it falls back to a guess from the
-// screen size, which errs on the cautious side.
-import { Dimensions, PixelRatio, Platform } from 'react-native';
+// What this browser can show and play - what "just hit Play" goes by when picking a release. A browser
+// says little about its screen, so it's a guess from the size, on the cautious side.
+import { Dimensions, PixelRatio } from 'react-native';
 import { playsHevc } from './webHevc';
 
 export interface DeviceCaps {
@@ -23,20 +18,6 @@ export interface DeviceCaps {
   source: 'device' | 'estimate';
 }
 
-// The native module is optional: missing on web and in builds made before it
-// existed. require() inside try keeps Metro from failing the web bundle.
-type NativeCaps = Omit<DeviceCaps, 'source'>;
-function nativeCaps(): NativeCaps | null {
-  if (Platform.OS !== 'android') return null;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require('../../modules/device-caps') as { getDeviceCaps?: () => NativeCaps | null };
-    return mod.getDeviceCaps?.() ?? null;
-  } catch {
-    return null;
-  }
-}
-
 function heightFromScreen(): number {
   const { width, height } = Dimensions.get('screen');
   const px = Math.min(width, height) * PixelRatio.get();
@@ -45,37 +26,22 @@ function heightFromScreen(): number {
   return px >= 1440 ? 2160 : px >= 1000 ? 1080 : px >= 700 ? 720 : 480;
 }
 
-function estimate(): DeviceCaps {
-  const isTV = Platform.isTV;
-  return {
-    // A phone's panel may be 1440p+, but a 4K remux on a 6" screen is wasted
-    // bandwidth - cap phones/tablets at 1080p unless the native module says
-    // otherwise (it does the same, see DeviceCapsModule.kt).
-    maxHeight: Math.min(heightFromScreen(), isTV ? 2160 : 1080),
-    hevc: Platform.OS === 'web' ? playsHevc() : true,
+let cached: DeviceCaps | null = null;
+
+export function getDeviceCaps(): DeviceCaps {
+  cached ??= {
+    // A phone's panel may be 1440p+, but a 4K remux on a 6" screen is wasted bandwidth.
+    maxHeight: Math.min(heightFromScreen(), 1080),
+    hevc: playsHevc(),
     av1: false,
     dolbyVision: false,
     hdr10: false,
     hdr10Plus: false,
-    // The web player gets every audio format converted to AAC by the server
-    // (server/src/streamRoutes.ts), so any track works there.
-    audio:
-      Platform.OS === 'web'
-        ? { trueHd: true, dts: true, eac3: true, ac3: true }
-        : { trueHd: Platform.OS === 'android', dts: Platform.OS === 'android', eac3: true, ac3: true },
-    isTV,
+    // The server converts every audio format to AAC for a browser (server/src/streamRoutes.ts), so any track works.
+    audio: { trueHd: true, dts: true, eac3: true, ac3: true },
+    isTV: false,
     source: 'estimate',
   };
-}
-
-let cached: DeviceCaps | null = null;
-
-export function getDeviceCaps(): DeviceCaps {
-  if (cached) return cached;
-  const n = nativeCaps();
-  // The Android apps carry an FFmpeg audio decoder (modules/player-extras), so DTS and TrueHD play
-  // even when the TV can neither decode nor pass them through - decoded on the device instead.
-  cached = n ? { ...n, audio: { ...n.audio, dts: true, trueHd: true }, source: 'device' } : estimate();
   return cached;
 }
 

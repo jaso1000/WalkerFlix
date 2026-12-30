@@ -1,14 +1,13 @@
 // Discover's row builders - TMDB results, My List and Continue Watching turned into poster-card
-// items (with My List / watched badges), and the Streaming Service row's providers. Shared by the phone's
-// Discover screen (app/discover.tsx) and the Android TV app's Discover (tv/app/index.tsx), so both
-// show the same rows from the same rules.
-import { tmdbApi, tmdbImageUrl, TmdbMovie, TmdbTv, TmdbWatchProvider } from '../api/tmdb';
+// items (with My List / watched badges), and the Streaming Service row's providers. For
+// app/discover.tsx.
+import { tmdbApi, tmdbImageUrl, TmdbWatchProvider } from '../api/tmdb';
 import { ServiceConfig } from '../api/types';
-import { DiscoverCardBadge, DiscoverCardItem } from '../components/DiscoverRow';
+import { DiscoverCardBadge } from '../components/DiscoverRow';
 import { colors } from '../theme/colors';
 import { LogoRowItem } from '../components/LogoRow';
 import { getCachedProviders, setCachedProviders } from './discoverCache';
-import { MediaKind, resolveMediaKind } from './discoverCategories';
+import { MediaKind } from './discoverCategories';
 import { ListItem, Progress } from './watchState';
 
 export const PREVIEW_COUNT = 15;
@@ -27,38 +26,6 @@ export function watchBadges(list: ListItem[], progress: Record<string, Progress>
     if (listed.has(k)) return { icon: 'bookmark', color: colors.brand };
     return undefined;
   };
-}
-
-export function toListCardItems(list: ListItem[]): DiscoverCardItem[] {
-  return list.slice(0, PREVIEW_COUNT).map((i) => ({ id: i.tmdbId, title: i.title, posterUrl: i.poster ?? undefined, mediaType: i.type }));
-}
-
-// Movies/TV Shows tabs - a single-type array, same shape as before this
-// screen had an "All" tab at all.
-export function toCardItems(items: (TmdbMovie | TmdbTv)[], type: MediaKind, badgeFor: BadgeFor = NO_BADGES): DiscoverCardItem[] {
-  return items.slice(0, PREVIEW_COUNT).map((item) => ({
-    id: item.id,
-    title: type === 'movie' ? (item as TmdbMovie).title : (item as TmdbTv).name,
-    posterUrl: tmdbImageUrl(item.poster_path),
-    rating: item.vote_average,
-    badge: badgeFor(type, item.id),
-  }));
-}
-
-// "All" tab's mixed-array counterpart - tags each card with its own
-// resolved type so DiscoverRow's onPressItem can route it correctly.
-export function toMixedCardItems(items: (TmdbMovie | TmdbTv)[], badgeFor: BadgeFor = NO_BADGES): DiscoverCardItem[] {
-  return items.slice(0, PREVIEW_COUNT).map((item) => {
-    const type = resolveMediaKind(item);
-    return {
-      id: item.id,
-      title: type === 'movie' ? (item as TmdbMovie).title : (item as TmdbTv).name,
-      posterUrl: tmdbImageUrl(item.poster_path),
-      rating: item.vote_average,
-      badge: badgeFor(type, item.id),
-      mediaType: type,
-    };
-  });
 }
 
 export function providersToItems(providers: TmdbWatchProvider[]): LogoRowItem[] {

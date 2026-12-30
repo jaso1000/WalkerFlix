@@ -2,7 +2,6 @@
 // (public/dl-worker.js) and played by public/offline.html, which also opens with no connection.
 // Browsers only allow any of it on https (or localhost), so not at a plain http:// home address.
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
 import { ServiceConfig } from '../api/types';
 import { titleLogo } from '../api/tmdb';
 import { capsWithLimit, getDeviceCaps } from './deviceCaps';
@@ -40,7 +39,7 @@ interface Lib {
 export const DOWNLOADS_PAGE = '/offline.html';
 /** 'ok', or why not: 'http' (not a secure address) or 'old' (the browser can't). */
 export const downloadSupport = (): 'ok' | 'http' | 'old' => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return 'old';
+  if (typeof window === 'undefined') return 'old';
   if (!window.isSecureContext) return 'http';
   return !!navigator.storage?.getDirectory && 'serviceWorker' in navigator && typeof Worker !== 'undefined' && (typeof MediaSource !== 'undefined' || 'ManagedMediaSource' in window) ? 'ok' : 'old';
 };
@@ -60,7 +59,7 @@ function leaveFor(url: string) {
 }
 /** Whether this start is only coming back from Downloads. Asked once. */
 export function backFromDownloads() {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return false;
   try {
     const away = !!sessionStorage.getItem(AWAY);
     sessionStorage.removeItem(AWAY);
@@ -68,7 +67,7 @@ export function backFromDownloads() {
   } catch { return false; }
 }
 // Some browsers bring the page back just as it was, without starting it again.
-if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('pageshow', (e) => { if (e.persisted) backFromDownloads(); });
+if (typeof window !== 'undefined') window.addEventListener('pageshow', (e) => { if (e.persisted) backFromDownloads(); });
 
 let lib: Promise<Lib> | null = null;
 const load = (): Promise<Lib> =>

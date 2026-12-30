@@ -19,10 +19,9 @@ import { useEventListener } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { AudioTrack, SubtitleTrack, useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import * as RN from 'react-native';
-import { ActivityIndicator, BackHandler, GestureResponderEvent, Image, LayoutChangeEvent, Platform, Pressable, PressableStateCallbackType, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, GestureResponderEvent, Image, LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { tmdbApi, titleLogo } from '../api/tmdb';
 import { useServers } from '../context/ServersContext';
 import { apiFetch } from '../lib/backendApi';
@@ -34,9 +33,7 @@ import { NextEpisode, nextEpisode } from '../lib/nextEpisode';
 import { PlayClock } from '../lib/playClock';
 import { mobileLimits, releaseToKeep } from '../lib/playbackPrefs';
 import { PlayRequest, setPlayRequest } from '../lib/playSession';
-import { serverAuthHeaders, serverUrl } from '../lib/serverMode';
 import { getTrackPrefs, language, PREF_LABEL, sameLang, saveTrackPrefs, SUB_COLOR, SUB_SCALE, TrackPrefs, usePlayerPrefs } from '../lib/subtitlePrefs';
-import { ensurePlayableAudio, getVideoInfo, hasPlayerExtras, matchFrameRate, NativeVideoInfo, restoreDisplayMode, setSubtitleStyle } from '../../modules/player-extras';
 import { reportFailed, StreamReady } from '../lib/stream';
 import { recordProgress, reportPlayback } from '../lib/watchState';
 import { colors } from '../theme/colors';
@@ -127,11 +124,6 @@ interface Segments {
 const UP_NEXT_FALLBACK_S = 40;
 let autoPlaysInARow = 0;
 
-// The TV build's react-native (react-native-tvos) reports remote buttons through this hook; the
-// phone build doesn't have it, and doesn't need it.
-type TvKey = { eventType?: string; eventKeyAction?: number };
-const useTVEventHandler: (handler: (e: TvKey) => void) => void =
-  (RN as unknown as { useTVEventHandler?: (handler: (e: TvKey) => void) => void }).useTVEventHandler ?? (() => undefined);
 // --- Web: feed the server's stream to the browser through Media Source Extensions ---
 // A plain <video src> on an endless fragmented MP4 works on desktop browsers, but Android Chrome
 // decoded a few frames and then sat on that picture with megabytes already downloaded. Appending the
@@ -320,7 +312,6 @@ const serverAudioLabel = (a: ServerAudio) =>
   [language(a.language) || `Track ${a.index + 1}`, [CODEC[a.codec] ?? a.codec.toUpperCase(), a.channels ? CHANNELS[a.channels] ?? `${a.channels}ch` : ''].filter(Boolean).join(' '), a.title]
     .filter(Boolean)
     .join(' · ');
-const trackLabel = (t: AudioTrack | SubtitleTrack) => [t.label || language(t.language) || 'Unknown', t.name && t.name !== t.label ? t.name : ''].filter(Boolean).join(' · ');
 
 function clock(s: number): string {
   if (!Number.isFinite(s) || s < 0) s = 0;
@@ -344,9 +335,6 @@ function webRows(s: Stalls): [string, string][] {
 }
 
 export function VideoPlayer({ stream, request, showClose = true }: { stream: StreamReady; request: PlayRequest; showClose?: boolean }) {
-  const tv = Platform.isTV;
-  // Web in server mode: play the server's converted stream instead of InfiniDysk's file.
-  const converted = Platform.OS === 'web' && !!stream.profileId;
   // Browser quality (server-side): auto shrinks heavy files; see server/src/streamRoutes.ts.
   const [quality, setQuality] = useState<Quality>('auto');
   // What the server says it's sending: 'original', or converted to this height.
@@ -358,34 +346,30 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const sidRef = useRef('');
   const sourceFor = useCallback(
     (start: number, audio: number) => {
-      if (!converted) return stream.url;
       sidRef.current = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
       // Only Auto: a quality picked in the player is meant.
       const cell = qualityRef.current === 'auto' ? mobileLimits() : null;
       const fit = cell ? `${cell.maxHeight ? `&maxh=${cell.maxHeight}` : ''}${cell.maxMbps ? `&mbps=${cell.maxMbps}` : ''}` : '';
-      return serverUrl(
-        `/api/stream/${stream.profileId}/play?path=${encodeURIComponent(stream.path)}&start=${Math.floor(start)}&audio=${audio}&q=${qualityRef.current}${qualityRef.current === 'auto' && onFastNetwork() ? '&net=fast' : ''}${playsHevc() ? '&hevc=1' : ''}${fit}&sub=${subRef.current}&sid=${sidRef.current}&adelay=${Math.round(audioDelayRef.current * 1000)}`
-      );
+      return `/api/stream/${stream.profileId}/play?path=${encodeURIComponent(stream.path)}&start=${Math.floor(start)}&audio=${audio}&q=${qualityRef.current}${qualityRef.current === 'auto' && onFastNetwork() ? '&net=fast' : ''}${playsHevc() ? '&hevc=1' : ''}${fit}&sub=${subRef.current}&sid=${sidRef.current}&adelay=${Math.round(audioDelayRef.current * 1000)}`;
     },
-    [converted, stream.profileId, stream.path, stream.url]
+    [stream.profileId, stream.path, stream.url]
   );
   const title = request.episodeTitle ?? request.title;
 
-  const player = useVideoPlayer(converted ? null : { uri: stream.url, metadata: { title } }, (p) => {
+  const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.25;
     p.keepScreenOnWhilePlaying = true;
-    if (!converted) p.play();
   });
 
   // Resuming starts a few seconds early so you catch the line you stopped on.
   const resumeAt = request.startAt && request.startAt > 30 ? request.startAt - RESUME_BACK_S : (request.startAt ?? 0);
-  const [offset, setOffset] = useState(converted ? resumeAt : 0);
-  const [subZero, setSubZero] = useState(converted ? resumeAt : 0); // film time the server's subtitle times count from
+  const [offset, setOffset] = useState(resumeAt);
+  const [subZero, setSubZero] = useState(resumeAt); // film time the server's subtitle times count from
   const [time, setTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [probe, setProbe] = useState<Probe | null>(null);
   const [audioIndex, setAudioIndex] = useState(0);
-  const [playing, setPlaying] = useState(Platform.OS !== 'web');
+  const [playing, setPlaying] = useState(false);
   // Phone browsers refuse to start video with sound unless you've just tapped something - and the
   // tap on Play was seconds ago (release search, stream set-up). When that happens the video sits
   // on its first frame, so offer a big "Tap to play" (a fresh tap is allowed to start it).
@@ -395,10 +379,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const [error, setError] = useState<string | null>(null);
   const [controls, setControls] = useState(true);
   const [menu, setMenu] = useState<'audio' | 'subtitles' | 'quality' | 'settings' | 'chapters' | null>(null);
-  const [nativeAudio, setNativeAudio] = useState<AudioTrack[]>([]);
-  const [nativeSubs, setNativeSubs] = useState<SubtitleTrack[]>([]);
-  const [currentAudio, setCurrentAudio] = useState<AudioTrack | null>(null);
-  const [currentSub, setCurrentSub] = useState<SubtitleTrack | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [skipFlash, setSkipFlash] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
@@ -409,17 +389,14 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const [audioDelay, setAudioDelay] = useState(0); // web: + = audio later
 
   const position = offset + time;
-  const duration = (converted ? probe?.duration : playerDuration) || playerDuration || (request.runtimeMinutes ? request.runtimeMinutes * 60 : 0);
+  const duration = (probe?.duration) || playerDuration || (request.runtimeMinutes ? request.runtimeMinutes * 60 : 0);
   const posRef = useRef({ position, duration });
   posRef.current = { position, duration };
-  const seeked = useRef(false);
-  const prefsApplied = useRef(false);
   const lastSaved = useRef(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // --- Web: ask the server what's in the file, then start on the default audio track. ---
   useEffect(() => {
-    if (!converted) return;
     let cancelled = false;
     apiFetch<Probe>(`/api/stream/${stream.profileId}/probe?path=${encodeURIComponent(stream.path)}`)
       .catch(() => null)
@@ -443,10 +420,10 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
               : subs.find((x) => x.forced && x.language === audioLang && !x.image);
         subRef.current = wanted?.index ?? -1;
         setSubIndex(subRef.current);
-        if (airPlayHere() && stream.profileId) {
+        if (airPlayHere()) {
           const a = airAddress(stream.profileId, stream.path)
             .then((x) => {
-              if (cancelled) endAir(stream.profileId!, x);
+              if (cancelled) endAir(stream.profileId, x);
               else airRef.current = x;
             })
             .catch(() => undefined);
@@ -515,7 +492,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     setCues([]);
     v.disableRemotePlayback = false;
     const sub = subRef.current;
-    const src = serverUrl(`${a.url}?audio=${audio}${sub >= 0 ? `&sub=${sub}` : ''}`);
+    const src = `${a.url}?audio=${audio}${sub >= 0 ? `&sub=${sub}` : ''}`;
     v.addEventListener(
       'loadedmetadata',
       () => {
@@ -578,7 +555,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       feedRef.current?.stop();
       // A jump still to come would otherwise start this film again in the next one's player.
       for (const t of [recovering, airTimer, skipTimer, adTimer, hideTimer, flashTimer, tapTimer]) if (t.current) clearTimeout(t.current);
-      if (airRef.current && stream.profileId) endAir(stream.profileId, airRef.current);
+      if (airRef.current) endAir(stream.profileId, airRef.current);
     },
     []
   );
@@ -601,57 +578,12 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     record(p, d);
   }, [record]);
 
-  // Android: switch to an audio track this device can actually play (in your language if there is
-  // one). A remux's first English track is often TrueHD/DTS, which most TVs can neither decode nor
-  // pass through - picked blindly that's a silent film. Says so if no track at all is playable.
-  const audioChecked = useRef(false);
-  const checkAudio = useCallback(
-    async (lang: string | null) => {
-      const r = await ensurePlayableAudio(lang);
-      if (!r || !r.tracks) return;
-      audioChecked.current = true;
-      if (!r.supported) {
-        setNote(`This device can't play this file's audio (${r.selectedMime ?? 'unknown format'}). Try Choose release for another version.`);
-        setTimeout(() => setNote(null), 9000);
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-
   useEventListener(player, 'sourceLoad', () => {
     setPlayerDuration(player.duration || 0);
-    setNativeAudio(player.availableAudioTracks ?? []);
-    setNativeSubs(player.availableSubtitleTracks ?? []);
-    setCurrentAudio(player.audioTrack ?? null);
-    setCurrentSub(player.subtitleTrack ?? null);
-    if (!converted && !seeked.current && resumeAt > 0) {
-      seeked.current = true;
-      player.currentTime = resumeAt;
-    }
-    // Phones/TV: switch to your remembered audio and subtitle languages.
-    if (!converted && !prefsApplied.current) {
-      prefsApplied.current = true;
-      void loadPrefs().then((prefs) => {
-        if (Platform.OS === 'android' && hasPlayerExtras) void checkAudio(prefs.audioLang ?? null);
-        else {
-          const audios = player.availableAudioTracks ?? [];
-          const a = prefs.audioLang ? audios.find((t) => sameLang(t.language, prefs.audioLang)) : undefined;
-          if (a) player.audioTrack = a;
-        }
-        const subs = player.availableSubtitleTracks ?? [];
-        if (prefs.subLang === null) player.subtitleTrack = null;
-        else if (prefs.subLang) {
-          const t = subs.find((x) => sameLang(x.language, prefs.subLang) && !/forced/i.test(`${x.label ?? ''} ${x.name ?? ''}`)) ?? subs.find((x) => sameLang(x.language, prefs.subLang));
-          if (t) player.subtitleTrack = t;
-        }
-      });
-    }
   });
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     setTime(currentTime);
     playClock.tick(currentTime);
-    if (!converted && player.duration && player.duration !== playerDuration) setPlayerDuration(player.duration);
     if (Date.now() - lastSaved.current > SAVE_EVERY_MS) {
       lastSaved.current = Date.now();
       save();
@@ -665,7 +597,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     }
   });
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (typeof document === 'undefined') return;
     const id = setInterval(() => {
       if (startedOnce.current) return clearInterval(id);
       const v = document.querySelector('video');
@@ -683,14 +615,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     setLoading(status === 'loading' || status === 'idle');
     if (status === 'error') recoverRef.current(err?.message ?? 'The video couldn’t be played.');
   });
-  useEventListener(player, 'availableAudioTracksChange', ({ availableAudioTracks }) => {
-    setNativeAudio(availableAudioTracks);
-    // The tracks can arrive after sourceLoad; check them once they do.
-    if (Platform.OS === 'android' && hasPlayerExtras && !audioChecked.current && availableAudioTracks.length) void loadPrefs().then((p) => checkAudio(p.audioLang ?? null));
-  });
-  useEventListener(player, 'availableSubtitleTracksChange', ({ availableSubtitleTracks }) => setNativeSubs(availableSubtitleTracks));
-  useEventListener(player, 'audioTrackChange', ({ audioTrack }) => setCurrentAudio(audioTrack));
-  useEventListener(player, 'subtitleTrackChange', ({ subtitleTrack }) => setCurrentSub(subtitleTrack));
   useEventListener(player, 'playToEnd', () => {
     if (nextRef.current && autoNextRef.current) {
       playNextRef.current(true);
@@ -720,7 +644,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const isEpisode = request.type === 'tv' && request.season !== undefined && request.episode !== undefined;
 
   useEffect(() => {
-    if (!stream.profileId) return;
     const q = new URLSearchParams({ tmdb: String(request.tmdbId) });
     if (request.imdbId) q.set('imdb', request.imdbId);
     if (request.tvdbId) q.set('tvdb', String(request.tvdbId));
@@ -806,7 +729,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   );
   // Marks this release as no good and lets Play find the next one, from the same spot.
   const tryAnother = useCallback(async () => {
-    if (leaving.current || !stream.profileId) return;
+    if (leaving.current) return;
     const at = posRef.current.position;
     save();
     leaving.current = true;
@@ -871,7 +794,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   // the same spot instead - for a bad frame, with the server converting the video (its decoder copes
   // with damage), then a little further on each time. Only a stream that keeps breaking shows the error.
   recoverRef.current = (message, cantShow) => {
-    if (!converted) return setError(message);
     if (airing.current) {
       setNote('AirPlay couldn’t play it. The TV has to be able to reach this address by itself.');
       setTimeout(() => setNote(null), 9000);
@@ -906,7 +828,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     if (airTimer.current) clearTimeout(airTimer.current);
     const old = airRef.current;
     airRef.current = null;
-    if (old && stream.profileId) {
+    if (old) {
       endAir(stream.profileId, old);
       void airAddress(stream.profileId, stream.path).then((x) => (airRef.current = x)).catch(() => undefined);
     }
@@ -925,7 +847,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   };
   // Loaded, but it won't move: the same spot again. Stuck there twice, the server converts it instead.
   stuckRef.current = () => {
-    if (!converted || recovering.current) return;
+    if (recovering.current) return;
     const { position: here } = posRef.current;
     const again = stuckAt.current !== null && Math.abs(here - stuckAt.current) < 30;
     stuckAt.current = here;
@@ -940,13 +862,13 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     (t: number) => {
       const d = posRef.current.duration;
       const target = Math.max(0, d ? Math.min(t, d - 2) : t);
-      if (converted && !airing.current) {
+      if (!airing.current) {
         restart(target, audioIndex);
       } else {
         player.currentTime = target;
       }
     },
-    [converted, player, restart, audioIndex]
+    [player, restart, audioIndex]
   );
   // Skips add up while you keep tapping (double-tap, tap-tap-tap = 30 s), then jump once - on the
   // web every jump is a new server stream, so this avoids starting one per tap.
@@ -967,12 +889,12 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
           pendingSkip.current = 0;
           seekTo(posRef.current.position + amount);
         },
-        converted ? 550 : 0
+        550
       );
       if (slim) quiet.current = Date.now() + 8000;
       else poke();
     },
-    [seekTo, poke, converted]
+    [seekTo, poke]
   );
   const toggle = useCallback(() => {
     if (player.playing) player.pause();
@@ -1006,7 +928,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   // Web text subtitles: fetch what the server has extracted so far, every second and a half.
   const activeSub = probe?.subs.find((x) => x.index === subIndex);
   useEffect(() => {
-    if (!converted || air || !activeSub || activeSub.image) return;
+    if (air || !activeSub || activeSub.image) return;
     let from = 0;
     let buf = '';
     let sid = sidRef.current;
@@ -1035,18 +957,18 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       gone = true;
       clearInterval(id);
     };
-  }, [converted, air, activeSub, stream.profileId]);
+  }, [air, activeSub, stream.profileId]);
   const [subDelay, setSubDelay] = useState(0); // web: + = subtitles later
-  const cue = converted && activeSub && !activeSub.image ? cues.find((c) => position - subDelay - subZero >= c.start && position - subDelay - subZero < c.end) : undefined;
+  const cue = activeSub && !activeSub.image ? cues.find((c) => position - subDelay - subZero >= c.start && position - subDelay - subZero < c.end) : undefined;
 
   // Apple's own full-screen player (iPad Home Screen app): it gets the subtitles as a real track.
   const [appleFull, setAppleFull] = useState(false);
   useEffect(() => {
     if (!appleFull) return;
     const at = subZero + subDelay - offset;
-    videoWords(converted && activeSub && !activeSub.image ? cues.map((c) => ({ from: c.start + at, to: c.end + at, text: c.text })) : []);
+    videoWords(activeSub && !activeSub.image ? cues.map((c) => ({ from: c.start + at, to: c.end + at, text: c.text })) : []);
     return () => videoWords(null);
-  }, [appleFull, cues, activeSub, subZero, subDelay, offset, converted]);
+  }, [appleFull, cues, activeSub, subZero, subDelay, offset]);
 
   // Web: keyboard shortcuts and fullscreen.
   const fullscreen = () => {
@@ -1055,7 +977,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     else enterFullscreen();
   };
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
       if (askingRef.current) return; // its buttons take the keys
       userActed();
@@ -1081,21 +1003,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [width, setWidth] = useState(0);
   const [shortScreen, setShortScreen] = useState(false);
-  const isTouch = Platform.OS !== 'web' || width < 900 || (typeof window !== 'undefined' && 'ontouchstart' in window);
+  const isTouch = width < 900 || (typeof window !== 'undefined' && 'ontouchstart' in window);
   const lastTouch = useRef(0);
   const skipping = useRef({ side: 0, until: 0 });
-  // Touch: raw touch-end with the screen position (the player fills the screen). A Pressable's
-  // press arrives late in phone browsers and its locationX is measured from whatever element was
-  // hit, which made double-taps miss.
-  const touchFrom = useRef({ x: 0, y: 0 });
-  const onSurfaceTouchStart = (e: GestureResponderEvent) => {
-    touchFrom.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-  };
-  const onSurfaceTouch = (e: GestureResponderEvent) => {
-    lastTouch.current = Date.now();
-    if (Math.abs(e.nativeEvent.pageX - touchFrom.current.x) > 20 || Math.abs(e.nativeEvent.pageY - touchFrom.current.y) > 20) return; // a drag
-    handleTap(e.nativeEvent.pageX ?? e.nativeEvent.locationX);
-  };
   const onSurfacePress = (e: GestureResponderEvent) => {
     if (Date.now() - lastTouch.current < 800) return; // the click a browser sends after a touch
     handleTap(e.nativeEvent.locationX);
@@ -1136,7 +1046,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const handleTapRef = useRef(handleTap);
   handleTapRef.current = handleTap;
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
     const el = tapLayer.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return;
     let from = { x: 0, y: 0, t: 0 };
@@ -1168,82 +1077,34 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const progress = duration ? Math.min(1, shown / duration) : 0;
 
   // --- Player settings, chapters, previews, frame rate ---
-  // Phones/TVs: ExoPlayer's subtitles in the chosen look (re-applied when the track or video changes).
-  useEffect(() => {
-    if (converted || !hasPlayerExtras) return;
-    void setSubtitleStyle({
-      scale: SUB_SCALE[prefs.subSize],
-      color: SUB_COLOR[prefs.subColor],
-      background: prefs.subLook === 'box' ? '#B3000000' : '#00000000',
-      edge: prefs.subLook === 'box' ? 'none' : prefs.subLook,
-      bottom: prefs.subPos === 'raised' ? 0.2 : 0.08,
-    });
-  }, [converted, prefs, currentSub, playerDuration]);
-
-  // Phones/TVs: the server's file info too (chapters, bit rate) - it only reads the file's header.
-  useEffect(() => {
-    if (converted || !stream.profileId) return;
-    apiFetch<Probe>(`/api/stream/${stream.profileId}/probe?path=${encodeURIComponent(stream.path)}`)
-      .then((p) => p && setProbe(p))
-      .catch(() => undefined);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const chapters = probe?.chapters ?? [];
   const chapterIdx = chapters.findIndex((c) => (scrub ?? position) >= c.start && (scrub ?? position) < c.end);
 
-  // TV: switch the display to a refresh rate that fits the film (23.976 fps -> 23.976 Hz), once
-  // it's playing and the frame rate is known; back to normal when leaving (not between episodes).
   const [note, setNote] = useState<string | null>(null);
-  const fpsDone = useRef(false);
-  useEffect(() => {
-    if (!tv || converted || !hasPlayerExtras) return;
-    if (!prefs.fitFps) {
-      if (fpsDone.current) void restoreDisplayMode();
-      fpsDone.current = false;
-      return;
-    }
-    if (!playing || fpsDone.current) return;
-    const id = setTimeout(async () => {
-      const r = await matchFrameRate();
-      if (!r || r.reason === 'frame rate not known yet') return;
-      fpsDone.current = true;
-      if (r.switched && r.hz && r.fps) {
-        setNote(`Display set to ${r.hz.toFixed(2)} Hz for ${r.fps.toFixed(3)} fps`);
-        setTimeout(() => setNote(null), 4000);
-      }
-    }, 800);
-    return () => clearTimeout(id);
-  }, [tv, converted, prefs.fitFps, playing]);
-  useEffect(
-    () => () => {
-      if (!leaving.current) void restoreDisplayMode();
-    },
-    []
-  );
 
   // Seek previews: a thumbnail of where you're scrubbing to, from the server (~2-3 s for parts
   // InfiniDysk has to fetch); chapter starts are fetched ahead so those are instant.
   const [thumbAt, setThumbAt] = useState<number | null>(null);
   useEffect(() => {
-    if (scrub === null || !stream.profileId) {
+    if (scrub === null) {
       setThumbAt(null);
       return;
     }
     const id = setTimeout(() => setThumbAt(Math.round(scrub / 10) * 10), 250);
     return () => clearTimeout(id);
   }, [scrub, stream.profileId]);
-  const thumbUrl = (t: number) => serverUrl(`/api/stream/${stream.profileId}/thumb?path=${encodeURIComponent(stream.path)}&t=${t}`);
-  const authHeaders = Platform.OS === 'web' ? undefined : (serverAuthHeaders() as Record<string, string>);
-  const thumbSource = thumbAt !== null && stream.profileId ? { uri: thumbUrl(thumbAt), headers: authHeaders } : null;
+  const thumbUrl = (t: number) => `/api/stream/${stream.profileId}/thumb?path=${encodeURIComponent(stream.path)}&t=${t}`;
+  const thumbSource = thumbAt !== null ? { uri: thumbUrl(thumbAt) } : null;
   const scrubbing = useRef(false);
   scrubbing.current = scrub !== null;
   useEffect(() => {
-    if (!stream.profileId || chapters.length < 2) return;
+    if (chapters.length < 2) return;
     let cancelled = false;
     void (async () => {
       for (const c of chapters) {
         if (cancelled) return;
         while (scrubbing.current && !cancelled) await new Promise((r) => setTimeout(r, 1000));
-        await fetch(thumbUrl(Math.round(c.start / 10) * 10), { credentials: Platform.OS === 'web' ? 'include' : 'omit', headers: authHeaders }).catch(() => undefined);
+        await fetch(thumbUrl(Math.round(c.start / 10) * 10), { credentials: 'include' }).catch(() => undefined);
       }
     })();
     return () => {
@@ -1261,13 +1122,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     adTimer.current = setTimeout(() => restart(posRef.current.position, audioIndex), 900);
   };
 
-  // --- TV remote (Plex/Wholphin style) ---
-  // Controls hidden: left/right skip back 10 s / forward 30 s (hold to keep going) with a slim
-  // progress bar, OK pauses/plays (or presses Skip intro / Play next when they're showing), up/down
-  // brings the controls up. Controls showing: the D-pad moves between buttons; on the timeline
-  // left/right skip. Play/pause, fast-forward and rewind buttons always work. Back closes a menu,
-  // then hides the controls, then leaves.
-  const [barFocused, setBarFocused] = useState(false);
+  // --- The slim bar shown while skipping with the controls hidden ---
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Taps still being added up count already.
@@ -1278,61 +1133,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     if (peekTimer.current) clearTimeout(peekTimer.current);
     peekTimer.current = setTimeout(() => setPeek(false), 2500);
   };
-  const now = useRef({ controls, menu, stats, barFocused, skipTarget, showUpNext, playing, scrub });
-  now.current = { controls, menu, stats, barFocused, skipTarget, showUpNext, playing, scrub };
-  const scrubKey = useRef({ at: 0, n: 0 });
-  useTVEventHandler((e) => {
-    // Android TV reports a button when it's released (eventKeyAction 1); key-down (0) only arrives if
-    // key-down events are switched on, so act on the release and ignore downs - except long presses,
-    // which come as their own "long..." event types.
-    if (!tv || !e.eventType || (e.eventKeyAction === 0 && !e.eventType.startsWith('long'))) return;
-    userActed();
-    const t = e.eventType;
-    const l = now.current;
-    const back = t === 'left' || t === 'longLeft';
-    const fwd = t === 'right' || t === 'longRight';
-    if (t === 'playPause') return toggle();
-    if (t === 'fastForward') return skip(30);
-    if (t === 'rewind') return skip(-10);
-    if (l.menu) return;
-    if (!l.controls) {
-      if (back || fwd) {
-        skip(back ? -10 : 30);
-        setControls(false);
-        showPeek();
-      } else if (t === 'select') {
-        if (l.skipTarget) seekTo(l.skipTarget.to);
-        else if (l.showUpNext) playNextRef.current(false);
-        else toggle();
-      } else if (t === 'up' || t === 'down') poke();
-      return;
-    }
-    if (l.barFocused && (back || fwd)) {
-      // Timeline: left/right move a preview point (faster the longer you hold), OK jumps there.
-      const k = scrubKey.current;
-      const t0 = Date.now();
-      k.n = t0 - k.at < 450 ? k.n + 1 : 0;
-      k.at = t0;
-      const step = k.n < 6 ? 10 : k.n < 16 ? 30 : 60;
-      const from = l.scrub ?? posRef.current.position;
-      setScrub(Math.max(0, Math.min(posRef.current.duration - 2, from + (back ? -step : step))));
-      poke();
-    } else poke();
-  });
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      const l = now.current;
-      if (l.scrub !== null) return setScrub(null), true;
-      if (l.menu) return setMenu(null), true;
-      if (l.stats) return setStats(false), true;
-      if (l.showUpNext) return setUpNextHidden(true), true;
-      if (tv && l.controls && l.playing) return setControls(false), true;
-      return false;
-    });
-    return () => sub.remove();
-  }, [tv]);
-
   // Stats for nerds: what's playing and how the delivery's going, refreshed every second.
   type Live = { size?: string; ahead?: number; dropped?: string };
   const [live, setLive] = useState<Live>({});
@@ -1350,21 +1150,11 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     };
   };
   const stalls = useRef<Stalls>({ n: 0, ms: 0, from: 0, jump: 0, played: false });
-  const [nativeInfo, setNativeInfo] = useState<NativeVideoInfo | null>(null);
   useEffect(() => {
     if (!stats) return;
     const read = () => {
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        const l = readWeb();
-        if (l) setLive(l);
-      } else {
-        if (hasPlayerExtras) void getVideoInfo().then(setNativeInfo);
-        const vt = player.videoTrack;
-        setLive({
-          ahead: Math.max(0, (player.bufferedPosition ?? 0) - player.currentTime),
-          size: vt?.size?.width ? `${vt.size.width}×${vt.size.height}${vt.mimeType ? ` · ${vt.mimeType.replace('video/', '')}` : ''}` : undefined,
-        });
-      }
+      const l = readWeb();
+      if (l) setLive(l);
     };
     read();
     const id = setInterval(read, 1000);
@@ -1392,34 +1182,20 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       'Delivery',
       air
         ? 'AirPlay: converted by the server to H.264, up to 1080p'
-        : converted
-        ? effectiveQuality === 'original'
+        : effectiveQuality === 'original'
           ? 'Server: video copied, audio → AAC stereo'
-          : `Server: re-encoded to ${effectiveQuality}p H.264 on the ${probe?.gpu && !activeSub?.image ? 'Intel GPU' : 'CPU'}${probe?.video?.hdr && probe?.gpu ? ', HDR tone-mapped to SDR' : ''}${activeSub?.image ? ' with subtitles burned in' : ''}, audio → AAC stereo`
-        : 'Direct play (this device decodes the file)',
+          : `Server: re-encoded to ${effectiveQuality}p H.264 on the ${probe?.gpu && !activeSub?.image ? 'Intel GPU' : 'CPU'}${probe?.video?.hdr && probe?.gpu ? ', HDR tone-mapped to SDR' : ''}${activeSub?.image ? ' with subtitles burned in' : ''}, audio → AAC stereo`,
     ],
-    ['Audio', converted ? (probe?.audio[audioIndex] ? serverAudioLabel(probe.audio[audioIndex]) : '?') : currentAudio ? trackLabel(currentAudio) : 'Default'],
-    ['Subtitles', converted ? (activeSub ? subLabel(activeSub) : 'Off') : currentSub ? trackLabel(currentSub) : 'Off'],
+    ['Audio', (probe?.audio[audioIndex] ? serverAudioLabel(probe.audio[audioIndex]) : '?')],
+    ['Subtitles', (activeSub ? subLabel(activeSub) : 'Off')],
     ...(live.size ? ([['Showing', live.size]] as [string, string][]) : []),
     ['Buffered ahead', live.ahead !== undefined ? `${live.ahead.toFixed(1)} s` : '…'],
     ...(live.dropped ? ([['Dropped frames', live.dropped]] as [string, string][]) : []),
-    ...(nativeInfo
-      ? ([
-          [
-            'Decoding',
-            [nativeInfo.videoMime?.replace('video/', ''), nativeInfo.videoCodecs, nativeInfo.width ? `${nativeInfo.width}×${nativeInfo.height}` : '', nativeInfo.fps ? `${nativeInfo.fps.toFixed(3)} fps` : '', nativeInfo.hdr ?? 'SDR']
-              .filter(Boolean)
-              .join(' · '),
-          ],
-          ['Audio out', [nativeInfo.audioMime?.replace('audio/', ''), nativeInfo.channels ? `${nativeInfo.channels} ch` : '', nativeInfo.sampleRate ? `${nativeInfo.sampleRate / 1000} kHz` : ''].filter(Boolean).join(' · ')],
-          ['Display', nativeInfo.displayHz ? `${nativeInfo.displayWidth}×${nativeInfo.displayHeight} @ ${nativeInfo.displayHz.toFixed(2)} Hz` : '?'],
-        ] as [string, string][])
-      : []),
     ...(chapters.length ? ([['Chapters', `${chapters.length}${chapterIdx >= 0 ? ` (in ${chapters[chapterIdx].title})` : ''}`]] as [string, string][]) : []),
-    ['Position', `${clock(position)} / ${clock(duration)}${converted ? ` (stream from ${clock(offset)})` : ''}`],
+    ['Position', `${clock(position)} / ${clock(duration)}${` (stream from ${clock(offset)})`}`],
     ['Skip intro', segs.intro ? `${clock(segs.intro.start)}–${segs.intro.end !== null ? clock(segs.intro.end) : 'end'} (${segs.source})` : 'not known for this one'],
     ['Release', stream.release.title],
-    ...(Platform.OS === 'web' ? webRows(stalls.current) : []),
+    ...webRows(stalls.current),
   ];
   const statRows = stats ? rowsFor(live) : [];
 
@@ -1435,7 +1211,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     });
   };
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
     let stop = false;
     let id: ReturnType<typeof setTimeout>;
     const next = (ms: number) => (id = setTimeout(async () => {
@@ -1469,58 +1244,22 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     };
   }, []);
 
-  const audioItems = converted
-    ? (probe?.audio ?? []).map((a) => ({ key: String(a.index), label: serverAudioLabel(a), on: a.index === audioIndex, pick: () => pickServerAudio(a.index) }))
-    : nativeAudio.map((t, i) => ({
-        key: t.id ?? String(i),
-        label: trackLabel(t),
-        on: currentAudio ? (currentAudio.id ?? currentAudio.label) === (t.id ?? t.label) : i === 0,
-        pick: () => {
-          player.audioTrack = t;
-          setMenu(null);
-        },
-      }));
-  const subItems = converted
-    ? [
+  const audioItems = (probe?.audio ?? []).map((a) => ({ key: String(a.index), label: serverAudioLabel(a), on: a.index === audioIndex, pick: () => pickServerAudio(a.index) }));
+  const subItems = [
         { key: 'off', label: 'Off', on: subIndex < 0, pick: () => pickServerSub(-1) },
         ...(probe?.subs ?? []).filter((t) => !t.image).map((t) => ({ key: String(t.index), label: subLabel(t), on: t.index === subIndex, pick: () => pickServerSub(t.index) })),
-      ]
-    : [
-    {
-      key: 'off',
-      label: 'Off',
-      on: !currentSub,
-      pick: () => {
-        player.subtitleTrack = null;
-        setMenu(null);
-      },
-    },
-    ...nativeSubs.map((t, i) => ({
-      key: t.id ?? String(i),
-      label: trackLabel(t),
-      on: !!currentSub && (currentSub.id ?? currentSub.label) === (t.id ?? t.label),
-      pick: () => {
-        player.subtitleTrack = t;
-        savePrefs({ subLang: t.language ?? '' });
-        setMenu(null);
-      },
-    })),
-  ];
-  const hasSubs = converted ? !!probe?.subs.some((t) => !t.image) : nativeSubs.length > 0;
-  const subsOn = converted ? subIndex >= 0 : !!currentSub;
+      ];
+  const hasSubs = !!probe?.subs.some((t) => !t.image);
+  const subsOn = subIndex >= 0;
 
-  const touch = !tv && (Platform.OS !== 'web' || width < 700);
+  const touch = width < 700;
   // Keep controls clear of Android's system navigation - the gesture area or the 3-button bar, at the
   // bottom or (landscape phones) the side: the system's insets where it reports them, and at least
   // 24 px extra at the bottom on touch screens (phone browsers don't report them).
   const insets = useSafeAreaInsets();
   // With button navigation the inset is the bar itself (bottom, or the side in landscape on phones) -
   // left/right insets are applied to the side padding below.
-  const bottomGap = tv ? 0 : Math.max(insets.bottom + (insets.bottom ? 8 : 0), touch ? 24 : 0);
-  // TV: a highlight on whatever the remote has focused, and everything a bit bigger.
-  const fx = (st: PressableStateCallbackType) => (tv && (st as { focused?: boolean }).focused ? styles.tvFocus : null);
-  // Android TV lays out at ~960x540 dp: desktop sizes already read well from the sofa.
-  const ic = tv ? 0.9 : 1;
+  const bottomGap = Math.max(insets.bottom + (insets.bottom ? 8 : 0), touch ? 24 : 0);
   const ticks = duration
     ? chapters.slice(1).map((c) => <View key={c.start} style={[styles.tick, { left: `${Math.min(100, (c.start / duration) * 100)}%` }]} pointerEvents="none" />)
     : null;
@@ -1528,7 +1267,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     scrub !== null ? (
       <View style={[styles.scrubTip, thumbSource ? styles.scrubTipThumb : null, { left: `${progress * 100}%` }]} pointerEvents="none">
         {thumbSource ? <Image source={thumbSource} style={styles.thumb} resizeMode="cover" /> : null}
-        <Text style={[styles.scrubText, tv && styles.tvSubtitle]} numberOfLines={1}>
+        <Text style={styles.scrubText} numberOfLines={1}>
           {clock(scrub)}
           {thumbSource && chapterIdx >= 0 ? `  ${chapters[chapterIdx].title}` : ''}
         </Text>
@@ -1536,24 +1275,19 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     ) : null;
   type Item = { key: string; label: string; on: boolean; pick: () => void };
   const settingsItems: Item[] = [
-    ...(converted ? [{ key: 'quality', label: `Quality: ${QUALITY_LABEL[quality]}`, on: false, pick: () => setMenu('quality') }] : []),
+    ...([{ key: 'quality', label: `Quality: ${QUALITY_LABEL[quality]}`, on: false, pick: () => setMenu('quality') }]),
     { key: 'stats', label: `Stats for nerds: ${stats ? 'On' : 'Off'}`, on: false, pick: () => (setStats(!stats), setMenu(null)) },
     ...(isEpisode ? [{ key: 'autoplay', label: `Auto-play next episode: ${prefs.autoPlay ? 'On' : 'Off'}`, on: false, pick: () => updatePrefs({ autoPlay: !prefs.autoPlay }) }] : []),
     { key: 'size', label: `Subtitle size: ${LABEL[prefs.subSize]}`, on: false, pick: () => updatePrefs({ subSize: cycle(['xsmall', 'small', 'normal', 'large', 'huge'] as const, prefs.subSize) }) },
     { key: 'color', label: `Subtitle colour: ${LABEL[prefs.subColor]}`, on: false, pick: () => updatePrefs({ subColor: cycle(['white', 'yellow'] as const, prefs.subColor) }) },
     { key: 'look', label: `Subtitle style: ${LABEL[prefs.subLook]}`, on: false, pick: () => updatePrefs({ subLook: cycle(['outline', 'shadow', 'box'] as const, prefs.subLook) }) },
     { key: 'pos', label: `Subtitle position: ${LABEL[prefs.subPos]}`, on: false, pick: () => updatePrefs({ subPos: cycle(['bottom', 'raised'] as const, prefs.subPos) }) },
-    ...(converted
-      ? [
+    ...([
           { key: 'sd-', label: `Subtitles earlier (timing ${signed(subDelay)})`, on: false, pick: () => setSubDelay((d) => Math.round((d - 0.25) * 100) / 100) },
           { key: 'sd+', label: 'Subtitles later', on: false, pick: () => setSubDelay((d) => Math.round((d + 0.25) * 100) / 100) },
           { key: 'ad-', label: `Audio earlier (timing ${signed(audioDelay)})`, on: false, pick: () => changeAudioDelay(-0.1) },
           { key: 'ad+', label: 'Audio later', on: false, pick: () => changeAudioDelay(0.1) },
-        ]
-      : []),
-    ...(tv && hasPlayerExtras
-      ? [{ key: 'fps', label: `Match frame rate: ${prefs.fitFps ? 'On' : 'Off'}`, on: false, pick: () => updatePrefs({ fitFps: !prefs.fitFps }) }]
-      : []),
+        ]),
   ];
   const chapterItems: Item[] = chapters.map((c, i) => ({
     key: String(i),
@@ -1566,7 +1300,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   }));
 
   // --- Plex-style header ---
-  const logoH = tv ? 64 : width < 700 ? 64 : 96;
+  const logoH = width < 700 ? 64 : 96;
   const longRuntime = (min: number) => {
     const h = Math.floor(min / 60);
     const m = Math.round(min % 60);
@@ -1582,31 +1316,28 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     .filter(Boolean)
     .join(' • ');
   const resLabel = (w = 0, h = 0) => (h >= 2000 || w >= 3600 ? '4K' : h >= 1000 || w >= 1800 ? '1080p' : h >= 700 || w >= 1200 ? '720p' : h ? `${h}p` : '');
-  const shownAudio = probe?.audio[converted ? audioIndex : 0];
+  const shownAudio = probe?.audio[audioIndex];
   const formatChips = probe?.video
     ? [
         [resLabel(probe.video.width, probe.video.height), probe.video.hdr ? 'HDR' : '', CODEC_V[probe.video.codec] ?? probe.video.codec.toUpperCase()].filter(Boolean).join(' ') +
-          (converted && effectiveQuality !== 'original' ? ` → ${effectiveQuality}p H.264` : ''),
+          (effectiveQuality !== 'original' ? ` → ${effectiveQuality}p H.264` : ''),
         ...(shownAudio
           ? [
               [language(shownAudio.language), CODEC[shownAudio.codec] ?? shownAudio.codec.toUpperCase(), shownAudio.channels ? CHANNELS[shownAudio.channels] ?? `${shownAudio.channels}ch` : '']
                 .filter(Boolean)
-                .join(' ') + (converted ? ' → AAC Stereo' : ''),
+                .join(' ') + ' → AAC Stereo',
             ]
           : []),
       ]
     : [];
   const formatNote = tvOn
     ? 'Playing over AirPlay'
-    : converted
-    ? effectiveQuality === 'original'
+    : effectiveQuality === 'original'
       ? 'Converting the audio because this browser can’t play it as it is.'
-      : `Converting the video to ${effectiveQuality}p${probe?.gpu ? ' on the GPU' : ''} because this browser can’t play it as it is.`
-    : '';
+      : `Converting the video to ${effectiveQuality}p${probe?.gpu ? ' on the GPU' : ''} because this browser can’t play it as it is.`;
   // Casting: the film carries on there from the same spot, and this page becomes its remote (CastBar).
   const cast = useCast();
   const castThis = async () => {
-    if (!stream.profileId) return;
     const was = player.playing;
     player.pause();
     if (!cast.connected && !(await connectCast())) return void (was && player.play());
@@ -1619,7 +1350,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
-  const pipSupported = Platform.OS === 'web' && !tv && typeof document !== 'undefined' && !!(document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled;
+  const pipSupported = typeof document !== 'undefined' && !!(document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled;
   const pictureInPicture = () => {
     const v = document.querySelector('video') as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
     if ((document as Document & { pictureInPictureElement?: Element }).pictureInPictureElement) void (document as Document & { exitPictureInPicture: () => Promise<void> }).exitPictureInPicture();
@@ -1645,29 +1376,20 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
 
   return (
     <View
-      style={[styles.wrap, Platform.OS === 'web' ? (styles.webFixed as object) : null]}
+      style={styles.wrap}
       onLayout={(e: LayoutChangeEvent) => {
         setWidth(e.nativeEvent.layout.width);
         setShortScreen(e.nativeEvent.layout.height < 480);
       }}
-      {...(Platform.OS === 'web' ? ({ onMouseMove: poke } as object) : {})}
+      {...({ onMouseMove: poke } as object)}
     >
       <StatusBar hidden />
       {/* A <video> ignores left/right/top/bottom and draws at its own size, so it needs an explicit
           100% x 100% on web or it spills out of the player (the controls then sit in a corner). */}
       <VideoView style={styles.video} player={player} nativeControls={false} contentFit="contain" allowsPictureInPicture playsInline />
-      {tv ? (
-        // TV: with the controls hidden nothing else on screen can take focus, and Android only hands
-        // remote buttons to the app through the focused view - so this invisible layer holds focus
-        // then (the buttons themselves are handled in useTVEventHandler above).
-        <Pressable style={StyleSheet.absoluteFill} focusable={!controls} hasTVPreferredFocus={!controls} onPress={() => undefined} accessibilityLabel="Player" />
-      ) : Platform.OS === 'web' ? (
-        <Pressable style={StyleSheet.absoluteFill} onPress={onSurfacePress}>
-          <View ref={tapLayer} style={StyleSheet.absoluteFill} />
-        </Pressable>
-      ) : (
-        <View style={StyleSheet.absoluteFill} onTouchStart={onSurfaceTouchStart} onTouchEnd={onSurfaceTouch} />
-      )}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onSurfacePress}>
+        <View ref={tapLayer} style={StyleSheet.absoluteFill} />
+      </Pressable>
 
       {loading && !error ? (
         <View style={styles.centre} pointerEvents="none">
@@ -1731,7 +1453,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
                   accessibilityLabel={request.title}
                 />
               ) : (
-                <Text style={[styles.title, tv && styles.tvTitle]} numberOfLines={1}>
+                <Text style={styles.title} numberOfLines={1}>
                   {request.title}
                 </Text>
               )}
@@ -1743,21 +1465,21 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
               {formatChips.length && width >= 360 ? (
                 <View style={styles.fmtRow}>
                   {formatChips.map((c) => (
-                    <Text key={c} style={[styles.fmtChip, tv && styles.tvChip]} numberOfLines={1}>
+                    <Text key={c} style={styles.fmtChip} numberOfLines={1}>
                       {c}
                     </Text>
                   ))}
                 </View>
               ) : null}
-              {formatNote ? <Text style={[styles.fmtNote, tv && styles.tvSubtitle]}>{formatNote}</Text> : null}
+              {formatNote ? <Text style={styles.fmtNote}>{formatNote}</Text> : null}
             </View>
             <View style={styles.topRight}>
-              {converted && airPlayHere() ? (
+              {airPlayHere() ? (
                 <Pressable style={styles.topIcon} onPress={airPlay} hitSlop={8} accessibilityLabel="AirPlay">
                   <MaterialIcons name="airplay" size={26} color={tvOn ? colors.brand : '#fff'} />
                 </Pressable>
               ) : null}
-              {converted && cast.available ? (
+              {cast.available ? (
                 <Pressable style={styles.topIcon} onPress={() => void castThis()} hitSlop={8} accessibilityLabel="Cast to a TV">
                   <MaterialIcons name="cast" size={26} color="#fff" />
                 </Pressable>
@@ -1768,16 +1490,15 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
                 </Pressable>
               ) : null}
               {showClose ? (
-                <Pressable style={(st) => [styles.topIcon, fx(st)]} onPress={() => router.back()} hitSlop={8} accessibilityLabel="Close">
-                  <Ionicons name="close" size={32 * ic} color="#fff" />
+                <Pressable style={styles.topIcon} onPress={() => router.back()} hitSlop={8} accessibilityLabel="Close">
+                  <Ionicons name="close" size={32} color="#fff" />
                 </Pressable>
               ) : null}
             </View>
           </LinearGradient>
 
-          {/* Centre: previous / play-pause / next, like Plex (the TV uses the bottom row instead). */}
-          {!tv ? (
-            <View style={styles.centre} pointerEvents="box-none">
+          {/* Centre: previous / play-pause / next, like Plex. */}
+          <View style={styles.centre} pointerEvents="box-none">
               <View style={[styles.transport, width < 500 && { gap: 28 }]}>
                 {isEpisode ? (
                   <Pressable style={styles.sideCircle} onPress={previous} hitSlop={8} accessibilityLabel={chapters.length ? 'Previous chapter' : 'Back to the start'}>
@@ -1800,7 +1521,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
                 ) : null}
               </View>
             </View>
-          ) : null}
 
           <LinearGradient
             colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)', 'rgba(0,0,0,0.9)']}
@@ -1809,87 +1529,40 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
             pointerEvents="box-none"
           >
             <View style={styles.bottomRow}>
-              <Text style={[styles.clock, tv && styles.tvTime]}>
+              <Text style={styles.clock}>
                 {clock(shown)} / {duration ? clock(duration) : '--:--'}
               </Text>
               {duration && width >= 640 ? <Text style={styles.endsAt}>Ends {endsAt(duration - shown)}</Text> : null}
-              {tv ? (
-                <>
-                  <Pressable style={(st) => [styles.barButton, fx(st)]} onPress={() => skip(-10)} accessibilityLabel="Back 10 seconds">
-                    <Ionicons name="play-back" size={24 * ic} color="#fff" />
-                  </Pressable>
-                  <Pressable style={(st) => [styles.barButton, fx(st)]} onPress={toggle} accessibilityLabel={playing ? 'Pause' : 'Play'}>
-                    <Ionicons name={playing ? 'pause' : 'play'} size={26 * ic} color="#fff" />
-                  </Pressable>
-                  <Pressable style={(st) => [styles.barButton, fx(st)]} onPress={() => skip(30)} accessibilityLabel="Forward 30 seconds">
-                    <Ionicons name="play-forward" size={24 * ic} color="#fff" />
-                  </Pressable>
-                </>
-              ) : null}
               <View style={{ flex: 1 }} />
-              {tv && next ? (
-                <Pressable style={(st) => [styles.barButton, styles.nextButton, fx(st)]} onPress={() => playNext(false)} accessibilityLabel="Next episode">
-                  <Ionicons name="play-skip-forward" size={22 * ic} color="#fff" />
-                  <Text style={[styles.nextText, tv && styles.tvSubtitle]}>Next episode</Text>
-                </Pressable>
-              ) : null}
               {chapters.length ? (
-                <Pressable style={(st) => [styles.barButton, menu === 'chapters' && styles.iconOn, fx(st)]} onPress={() => setMenu(menu === 'chapters' ? null : 'chapters')} accessibilityLabel="Chapters">
-                  <Ionicons name="list" size={28 * ic} color="#fff" />
+                <Pressable style={[styles.barButton, menu === 'chapters' && styles.iconOn]} onPress={() => setMenu(menu === 'chapters' ? null : 'chapters')} accessibilityLabel="Chapters">
+                  <Ionicons name="list" size={28} color="#fff" />
                 </Pressable>
               ) : null}
-              {audioItems.length > 1 || converted ? (
-                <Pressable style={(st) => [styles.barButton, menu === 'audio' && styles.iconOn, fx(st)]} accessibilityLabel="Audio" onPress={() => setMenu(menu === 'audio' ? null : 'audio')}>
-                  <MaterialIcons name="audiotrack" size={26 * ic} color="#fff" />
+              {audioItems.length > 1 || true ? (
+                <Pressable style={[styles.barButton, menu === 'audio' && styles.iconOn]} accessibilityLabel="Audio" onPress={() => setMenu(menu === 'audio' ? null : 'audio')}>
+                  <MaterialIcons name="audiotrack" size={26} color="#fff" />
                 </Pressable>
               ) : null}
               {hasSubs ? (
-                <Pressable style={(st) => [styles.barButton, menu === 'subtitles' && styles.iconOn, fx(st)]} accessibilityLabel="Subtitles" onPress={() => setMenu(menu === 'subtitles' ? null : 'subtitles')}>
-                  <MaterialIcons name={subsOn ? 'subtitles' : 'subtitles-off'} size={27 * ic} color="#fff" />
+                <Pressable style={[styles.barButton, menu === 'subtitles' && styles.iconOn]} accessibilityLabel="Subtitles" onPress={() => setMenu(menu === 'subtitles' ? null : 'subtitles')}>
+                  <MaterialIcons name={subsOn ? 'subtitles' : 'subtitles-off'} size={27} color="#fff" />
                 </Pressable>
               ) : null}
-              {Platform.OS === 'web' ? (
-                <Pressable style={styles.barButton} onPress={toggleMute} accessibilityLabel={muted ? 'Unmute' : 'Mute'}>
+              <Pressable style={styles.barButton} onPress={toggleMute} accessibilityLabel={muted ? 'Unmute' : 'Mute'}>
                   <Ionicons name={muted ? 'volume-mute' : 'volume-medium'} size={27} color="#fff" />
                 </Pressable>
-              ) : null}
-              <Pressable style={(st) => [styles.barButton, (menu === 'settings' || menu === 'quality') && styles.iconOn, fx(st)]} onPress={() => setMenu(menu === 'settings' ? null : 'settings')} accessibilityLabel="Settings">
-                <Ionicons name="settings-sharp" size={26 * ic} color="#fff" />
-                {converted && quality !== 'auto' ? <Text style={styles.iconBadge}>{QUALITY_LABEL[quality]}</Text> : null}
+              <Pressable style={[styles.barButton, (menu === 'settings' || menu === 'quality') && styles.iconOn]} onPress={() => setMenu(menu === 'settings' ? null : 'settings')} accessibilityLabel="Settings">
+                <Ionicons name="settings-sharp" size={26} color="#fff" />
+                {quality !== 'auto' ? <Text style={styles.iconBadge}>{QUALITY_LABEL[quality]}</Text> : null}
               </Pressable>
-              {Platform.OS === 'web' && !touch ? (
+              {!touch ? (
                 <Pressable style={styles.barButton} onPress={fullscreen} accessibilityLabel="Full screen">
                   <Ionicons name="expand" size={25} color="#fff" />
                 </Pressable>
               ) : null}
             </View>
-            {tv ? (
-              <Pressable
-                style={styles.barHit}
-                hasTVPreferredFocus
-                onFocus={() => setBarFocused(true)}
-                onBlur={() => {
-                  setBarFocused(false);
-                  setScrub(null);
-                }}
-                onPress={() => {
-                  const sc = now.current.scrub;
-                  if (sc !== null) {
-                    setScrub(null);
-                    seekTo(sc);
-                  } else toggle();
-                }}
-                onLayout={(e) => setBarWidth(e.nativeEvent.layout.width || 1)}
-              >
-                <View style={[styles.barTrack, barFocused && styles.barTrackActive]}>
-                  <View style={[styles.barFill, { width: `${progress * 100}%` }]} />
-                  {ticks}
-                </View>
-                <View style={[styles.knob, { left: `${progress * 100}%` }, barFocused && styles.knobActive]} />
-                {scrub !== null ? scrubTip : null}
-              </Pressable>
-            ) : (
-              <View
+            <View
                 style={styles.barHit}
                 onLayout={(e) => setBarWidth(e.nativeEvent.layout.width || 1)}
                 onStartShouldSetResponder={() => true}
@@ -1910,7 +1583,6 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
                 <View style={[styles.knob, { left: `${progress * 100}%` }, scrub !== null && styles.knobActive]} pointerEvents="none" />
                 {scrub !== null ? scrubTip : null}
               </View>
-            )}
           </LinearGradient>
         </>
       ) : null}
@@ -1923,21 +1595,21 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
 
       {skipTarget && !showUpNext ? (
         <Pressable
-          style={(st) => [styles.skipIntro, { bottom: (controls ? (tv ? 104 : 120) : peek ? 72 : 40) + bottomGap, right: 24 + insets.right }, fx(st)]}
-          focusable={!tv || controls}
+          style={[styles.skipIntro, { bottom: (controls ? 120 : peek ? 72 : 40) + bottomGap, right: 24 + insets.right }]}
+         
           onPress={() => {
             userActed();
             seekTo(skipTarget.to);
           }}
         >
-          <Text style={[styles.skipIntroText, tv && styles.tvSubtitle]}>{skipTarget.label}</Text>
-          <Ionicons name="play-skip-forward" size={16 * ic} color="#fff" />
+          <Text style={styles.skipIntroText}>{skipTarget.label}</Text>
+          <Ionicons name="play-skip-forward" size={16} color="#fff" />
         </Pressable>
       ) : null}
 
       {showUpNext && next && !asking ? (
-        <View style={[styles.upNext, shortScreen && styles.upNextShort, { bottom: (controls ? (tv ? 104 : 120) : peek ? 72 : 40) + bottomGap, right: 24 + insets.right }]}>
-          <Pressable style={shortScreen ? styles.upNextSide : styles.upNextImage} focusable={!tv} onPress={() => playNext(false)} accessibilityLabel="Play next episode">
+        <View style={[styles.upNext, shortScreen && styles.upNextShort, { bottom: (controls ? 120 : peek ? 72 : 40) + bottomGap, right: 24 + insets.right }]}>
+          <Pressable style={shortScreen ? styles.upNextSide : styles.upNextImage} onPress={() => playNext(false)} accessibilityLabel="Play next episode">
             {next.image ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${next.image}` }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
           </Pressable>
           <View style={[styles.upNextBody, shortScreen && { flex: 1, padding: 0 }]}>
@@ -1950,11 +1622,11 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
               {next.runtime ? ` · ${next.runtime} min` : ''}
             </Text>
             <View style={styles.upNextRow}>
-              <Pressable style={(st) => [styles.upNextPlay, fx(st)]} focusable={!tv || controls} onPress={() => playNext(false)}>
-                <Ionicons name="play" size={16 * ic} color="#fff" />
+              <Pressable style={styles.upNextPlay} onPress={() => playNext(false)}>
+                <Ionicons name="play" size={16} color="#fff" />
                 <Text style={styles.upNextPlayText}>{playing && prefs.autoPlay ? `Play now · ${Math.max(0, countdown)}` : 'Play now'}</Text>
               </Pressable>
-              <Pressable style={(st) => [styles.upNextHide, fx(st)]} focusable={!tv || controls} onPress={() => setUpNextHidden(true)}>
+              <Pressable style={styles.upNextHide} onPress={() => setUpNextHidden(true)}>
                 <Text style={styles.upNextHideText}>Hide</Text>
               </Pressable>
             </View>
@@ -1968,14 +1640,14 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
           style={[styles.peek, { paddingBottom: 24 + bottomGap, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }]}
           pointerEvents="none"
         >
-          <Text style={[styles.peekTime, tv && styles.tvTime]}>{clock(peekAt)}</Text>
+          <Text style={styles.peekTime}>{clock(peekAt)}</Text>
           <View style={styles.peekBar} accessibilityLabel="Position">
             <View style={styles.barTrack}>
               <View style={[styles.barFill, { width: `${peekShare}%` }]} />
             </View>
             <View style={[styles.knob, { left: `${peekShare}%` }]} />
           </View>
-          <Text style={[styles.peekTime, tv && styles.tvTime]}>{duration ? clock(duration) : '--:--'}</Text>
+          <Text style={styles.peekTime}>{duration ? clock(duration) : '--:--'}</Text>
         </LinearGradient>
       ) : null}
 
@@ -2006,8 +1678,8 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
               <Ionicons name="close" size={20} color={colors.textSecondary} />
             </Pressable>
           </View>
-          {menu === 'audio' && converted ? <Text style={styles.menuHint}>Converted to stereo for the browser. The phone and TV apps play the original.</Text> : null}
-          <ScrollView style={{ maxHeight: tv ? 280 : 300 }}>
+          {menu === 'audio' ? <Text style={styles.menuHint}>Converted to stereo for the browser. The phone and TV apps play the original.</Text> : null}
+          <ScrollView style={{ maxHeight: 300 }}>
             {menu === 'settings' ? <Text style={styles.menuHint}>Press a setting to change it. Saved to your profile.</Text> : null}
             {menu === 'quality' ? <Text style={styles.menuHint}>Lower it if the picture freezes or keeps loading.</Text> : null}
             {(menu === 'audio'
@@ -2020,7 +1692,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
                     ? chapterItems
                     : subItems
             ).map((item) => (
-              <Pressable key={item.key} style={(st) => [styles.menuItem, item.on && styles.menuItemOn, fx(st)]} onPress={item.pick} hasTVPreferredFocus={tv && (item.on || ((menu === 'settings') && item.key === 'size'))}>
+              <Pressable key={item.key} style={[styles.menuItem, item.on && styles.menuItemOn]} onPress={item.pick}>
                 <Text style={[styles.menuText, item.on && { color: '#fff', fontWeight: '700' }]} numberOfLines={2}>
                   {item.label}
                 </Text>
@@ -2040,16 +1712,16 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
             Next: S{next.season} E{next.episode}
             {next.name ? ` · ${next.name}` : ''}
           </Text>
-          <Pressable style={(st) => [styles.askYes, fx(st)]} onPress={() => playNext(false)}>
+          <Pressable style={styles.askYes} onPress={() => playNext(false)}>
             <Ionicons name="play" size={18} color="#fff" />
             <Text style={styles.askYesText}>Continue watching</Text>
           </Pressable>
-          <Pressable style={(st) => [styles.askNo, fx(st)]} onPress={() => router.back()}>
+          <Pressable style={styles.askNo} onPress={() => router.back()}>
             <Text style={styles.upNextHideText}>I’m done</Text>
           </Pressable>
         </View>
       ) : null}
-      {error ? <ErrorPanel error={error} fileName={stream.fileName} onAnother={stream.profileId ? tryAnother : undefined} /> : null}
+      {error ? <ErrorPanel error={error} fileName={stream.fileName} onAnother={tryAnother} /> : null}
     </View>
   );
 }
@@ -2093,9 +1765,8 @@ function ErrorPanel({ error, fileName, onAnother }: { error: string; fileName: s
 const OVER_PICTURE = { color: '#fff', textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: '#000', overflow: 'hidden' },
-  // On web the player covers the whole window, above the app's navigation.
-  webFixed: { position: 'fixed' as 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000 },
+  // Covers the whole window, above the app's navigation.
+  wrap: { position: 'fixed' as 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, backgroundColor: '#000', overflow: 'hidden' },
   video: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   centre: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   spinner: { backgroundColor: 'rgba(19,20,25,0.7)', borderRadius: 40, padding: 18 },
@@ -2116,8 +1787,8 @@ const styles = StyleSheet.create({
   stats: { position: 'absolute', top: 70, right: 16, width: 360, maxWidth: '92%', backgroundColor: 'rgba(19,20,25,0.9)', borderRadius: 12, padding: 12, gap: 3, borderWidth: 1, borderColor: colors.border },
   statsTitle: { color: colors.brand, fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
   statRow: { flexDirection: 'row', gap: 10 },
-  statKey: { color: colors.textMuted, fontSize: 12, width: 104, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
-  statVal: { color: '#fff', fontSize: 12, flex: 1, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  statKey: { color: colors.textMuted, fontSize: 12, width: 104, fontFamily: 'monospace' },
+  statVal: { color: '#fff', fontSize: 12, flex: 1, fontFamily: 'monospace' },
   tapToPlay: { width: 96, height: 96, borderRadius: 48, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   tapHint: { color: '#fff', fontSize: 15, fontWeight: '700', marginTop: 12 },
   tick: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: 'rgba(0,0,0,0.75)' },
@@ -2168,7 +1839,7 @@ const styles = StyleSheet.create({
   timeline: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   // Tall grab area (the bar itself is thin); on the web, touch-action none stops the browser
   // treating a drag along the bar as a page scroll and cancelling it - which left only taps.
-  barHit: { height: 44, marginVertical: -8, justifyContent: 'center', ...(Platform.OS === 'web' ? ({ touchAction: 'none', cursor: 'pointer' } as object) : null) },
+  barHit: { height: 44, marginVertical: -8, justifyContent: 'center', ...({ touchAction: 'none', cursor: 'pointer' } as object) },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden' },
   barTrackActive: { height: 8, borderRadius: 4 },
   barFill: { height: '100%', backgroundColor: colors.brand },

@@ -6,13 +6,11 @@
 //
 // iPhone Safari has no full screen for pages, and on an iPad's Home Screen app asking does nothing: the
 // status bar stays. Only a video can go full screen there, in Apple's own player (see videoFullscreen).
-import { Platform } from 'react-native';
 
 type Doc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
 type El = HTMLElement & { webkitRequestFullscreen?: () => void };
 
 export function isFullscreen(): boolean {
-  if (Platform.OS !== 'web') return false;
   const d = document as Doc;
   return !!(d.fullscreenElement ?? d.webkitFullscreenElement);
 }
@@ -36,7 +34,7 @@ const tracks = new WeakMap<HTMLVideoElement, TextTrack>();
  * did. `onChange` hears it open and close. Apple pauses on the way out, so it's set going again.
  */
 export function videoFullscreen(onChange: (on: boolean) => void): boolean {
-  if (Platform.OS !== 'web' || !videoOnly()) return false;
+  if (!videoOnly()) return false;
   const v = document.querySelector('video') as AppleVideo | null;
   if (!v?.webkitEnterFullscreen) return false;
   let paused = 0;
@@ -81,7 +79,7 @@ export function videoWords(words: Words[] | null) {
 }
 
 export function enterFullscreen() {
-  if (Platform.OS !== 'web' || isFullscreen() || videoOnly()) return;
+  if (isFullscreen() || videoOnly()) return;
   const el = document.documentElement as El;
   // Refused (no click behind it, or blocked): playing in the window is fine.
   if (el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});

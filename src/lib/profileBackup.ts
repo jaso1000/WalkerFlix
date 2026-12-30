@@ -5,37 +5,20 @@
 // screen) - if a new profile-scoped setting is added elsewhere, it needs to
 // be added to `ProfileBackupPayload`/`SERVICE_NAMES` here too or it silently
 // won't survive a backup/restore round trip.
-import { Platform } from 'react-native';
 import { ServiceConfig, ServiceName } from '../api/types';
 import { apiFetch } from './backendApi';
 import { decryptPayload, encryptPayload } from './backupCrypto';
-import { isNativeServerMode } from './serverMode';
 import { SectionId, getSectionNameOverrides, setSectionNameOverrides } from './sectionNames';
-import { getServiceConfig, setServiceConfig } from './storage';
+import { setServiceConfig } from './storage';
 import { getServiceEnabledOverrides, setServiceEnabledOverrides } from './serviceEnabled';
 import { DEFAULT_STARTUP_SCREEN, getStartupScreen, setStartupScreen, StartupSectionId } from './startupScreen';
 
 const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb'];
 
-// `getServiceConfig` (storage.ts) is redacted on web - the real apiKey/
-// password never reach the browser during normal use (see storage.ts's own
-// comment). Backup is the one legitimate exception: it needs the real
-// values to encrypt client-side, the same way native already does, or a
-// web-created backup would silently contain blank credentials. This calls
-// a dedicated unredacted endpoint instead (server/src/configRoutes.ts),
-// used nowhere else - not a general-purpose way to read secrets back out.
-// Native server mode (src/lib/serverMode.ts) deliberately does NOT use it:
-// the point of that mode is that keys never reach the device, so a backup
-// there has to be made from the web app. Restoring a backup in server mode
-// is fine - that sends keys up to the server, never down.
+// The keys normally never leave the server (storage.ts). A backup is the exception, or it would have none in it:
+// this has its own address there (server/src/configRoutes.ts), used nowhere else.
 async function getServiceConfigForBackup(profileId: string, name: ServiceName): Promise<ServiceConfig | null> {
-  if (Platform.OS === 'web') {
-    return apiFetch<ServiceConfig | null>(`/api/config/${profileId}/${name}/unredacted`);
-  }
-  if (isNativeServerMode()) {
-    throw new Error("Connected to a WalkerFlix server, the API keys stay on the server, so this device can't put them in a backup. Make the backup from the WalkerFlix web app instead.");
-  }
-  return getServiceConfig(profileId, name);
+  return apiFetch<ServiceConfig | null>(`/api/config/${profileId}/${name}/unredacted`);
 }
 
 interface ProfileBackupPayload {

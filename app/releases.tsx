@@ -13,9 +13,8 @@ import { formatBytes } from '../src/lib/format';
 import { enterFullscreen } from '../src/lib/fullscreen';
 import { chooseKeep, keepReleases } from '../src/lib/keep';
 import { findReleases, setPlayRequest, takePlayRequest } from '../src/lib/playSession';
-import { Failed, loadFailed } from '../src/lib/stream';
+import { Failed, loadFailed, ScoredRelease } from '../src/lib/stream';
 import { releaseTags } from '../src/lib/releaseParse';
-import { ScoredRelease } from '../src/lib/releaseScore';
 import { colors } from '../src/theme/colors';
 
 function age(pubDate?: number): string {
@@ -27,7 +26,7 @@ function age(pubDate?: number): string {
 /** "Didn't work today: Missing pieces" */
 const failedText = (f: Failed) => `Didn’t work ${age(f.at) === 'today' ? 'today' : `${age(f.at)} ago`}: ${f.reason}`;
 
-function ReleaseRow({ item, best, failed, onPress }: { item: ScoredRelease<NzbRelease>; best: boolean; failed?: Failed; onPress: () => void }) {
+function ReleaseRow({ item, best, failed, onPress }: { item: ScoredRelease; best: boolean; failed?: Failed; onPress: () => void }) {
   const r = item.release;
   const bad = item.problems.length > 0;
   return (
@@ -66,7 +65,7 @@ function ReleaseRow({ item, best, failed, onPress }: { item: ScoredRelease<NzbRe
 export default function ReleasesScreen() {
   const { servers } = useServers();
   const [request] = useState(() => takePlayRequest());
-  const [ranked, setRanked] = useState<ScoredRelease<NzbRelease>[] | null>(null);
+  const [ranked, setRanked] = useState<ScoredRelease[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

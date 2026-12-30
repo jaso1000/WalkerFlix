@@ -15,7 +15,6 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { NzbRelease } from '../api/newznab';
 import { apiFetch } from './backendApi';
 import { profileKey } from './profileStorage';
-import { usesServer } from './serverMode';
 
 export type MediaType = 'movie' | 'tv';
 
@@ -95,7 +94,7 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let lastFetch = 0;
 
 function queue(...ops: Op[]) {
-  if (!usesServer() || !loadedFor) return;
+  if (!loadedFor) return;
   pending.push(...ops);
   if (flushTimer) return;
   flushTimer = setTimeout(flush, 400);
@@ -142,7 +141,7 @@ async function pullFromServer(profileId: string) {
 
 /** Re-fetches the server's copy (e.g. after an import, or when a screen opens and it's been a while). */
 export async function refreshWatchState(maxAgeMs = 0): Promise<void> {
-  if (!usesServer() || !loadedFor || Date.now() - lastFetch < maxAgeMs) return;
+  if (!loadedFor || Date.now() - lastFetch < maxAgeMs) return;
   await flush();
   if (pending.length) return; // the server doesn't have these yet: its copy would undo them
   await pullFromServer(loadedFor).catch(() => {});
@@ -172,7 +171,7 @@ async function load(profileId: string, wanted: () => boolean): Promise<void> {
   loadedFor = profileId;
   pending = [];
   notify();
-  if (usesServer()) await pullFromServer(profileId).catch(() => {});
+  await pullFromServer(profileId).catch(() => {});
 }
 
 function set(next: State, ...ops: Op[]) {

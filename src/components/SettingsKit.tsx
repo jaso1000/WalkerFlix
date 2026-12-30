@@ -4,7 +4,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTabBarClearance } from '../lib/tabBarClearance';
 import { colors } from '../theme/colors';
@@ -29,7 +29,7 @@ export function SettingsPage({ title, icon, tint = colors.textPrimary, scroll = 
           {title}
         </Text>
       </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ flex: 1 }}>
         {scroll ? (
           <ScrollView contentContainerStyle={[styles.body, wide && { maxWidth: 1720, overflow: 'hidden' }, { paddingBottom: clearance + 16 }]} keyboardShouldPersistTaps="handled">
             {children}
@@ -37,7 +37,7 @@ export function SettingsPage({ title, icon, tint = colors.textPrimary, scroll = 
         ) : (
           <View style={[styles.body, { flex: 1 }]}>{children}</View>
         )}
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }

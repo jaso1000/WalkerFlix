@@ -31,7 +31,6 @@ import { navigateToSection } from '../lib/sectionReset';
 import { StartupSectionId } from '../lib/startupScreen';
 import { colors } from '../theme/colors';
 import { downloadSupport, openDownloads } from '../lib/webDownloads';
-import { usesServer } from '../lib/serverMode';
 
 // `order` is the caller's already-resolved (per-profile, already
 // enabled-service-filtered) list of non-Settings sections to show, in the
@@ -110,7 +109,7 @@ export function Sidebar({ order, onCollapse }: { order: StartupSectionId[]; onCo
           </Text>
           <Ionicons name={lock ? 'lock-closed' : 'chevron-expand'} size={16} color={colors.textSecondary} />
         </TouchableOpacity>
-        {usesServer() && !lock ? (
+        {!lock ? (
           <TouchableOpacity style={styles.row} onPress={logout}>
             <View style={styles.iconCircle}>
               <Ionicons name="log-out-outline" size={18} color={colors.danger} />

@@ -1,8 +1,8 @@
 // Checks "just hit Play" picks the right release for the screen and hardware.
 // Run: server/node_modules/.bin/tsx tests/unit/release-picking.ts
-import { parseRelease } from '../../src/lib/releaseParse';
-import { rankReleases } from '../../src/lib/releaseScore';
-import type { DeviceCaps } from '../../src/lib/deviceCaps';
+import { parseRelease } from '../../server/src/shared/releaseParse';
+import { rankReleases } from '../../server/src/shared/releaseScore';
+import type { DeviceCaps } from '../../server/src/shared/deviceCaps';
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = '') {

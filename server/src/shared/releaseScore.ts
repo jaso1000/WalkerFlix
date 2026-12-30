@@ -1,4 +1,3 @@
-// COPY of src/lib/releaseScore.ts (the server is a separate project) - keep the two in step.
 // Ranks search results for "just hit Play": the best release THIS device can
 // show properly. Pure, so it's testable on its own.
 //

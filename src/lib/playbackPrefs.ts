@@ -6,7 +6,6 @@ import type { NzbRelease } from '../api/newznab';
 import { deviceUnit } from './unit';
 import { adminLimits, apiFetch, onAdminLimits } from './backendApi';
 import { onMobileData } from './mobileData';
-import { usesServer } from './serverMode';
 import { getPlayerPrefs, prefsProfile, readJson, usePlayerPrefs } from './subtitlePrefs';
 
 export interface PlaybackPrefs {
@@ -35,7 +34,6 @@ export const setLimitsHere = async (id: string, p: LimitsHere | null) => {
 };
 /** Tells the server what's set here, so the admin can see it (Settings > Admin). */
 export async function tellOwn() {
-  if (!usesServer()) return;
   try {
     const ids = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(hereKey(''))).map((k) => k.slice(hereKey('').length));
     const all = await Promise.all(ids.map(async (id) => [id, await limitsHere(id)] as const));

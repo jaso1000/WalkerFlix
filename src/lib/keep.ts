@@ -4,8 +4,7 @@ import { apiFetch } from './backendApi';
 import { formatBytes } from './format';
 import type { NzbRelease } from '../api/newznab';
 import { parseRelease } from './releaseParse';
-import type { ScoredRelease } from './releaseScore';
-import type { Failed } from './stream';
+import type { Failed, ScoredRelease } from './stream';
 
 export interface KeptItem {
   key: string;
@@ -120,7 +119,7 @@ export interface KeepPart {
 }
 /** What there is to choose from. For a season, only releases that have all of it. */
 export const keepReleases = (key: string, part: KeepPart) =>
-  apiFetch<{ errors: string[]; releases: (Pick<ScoredRelease<NzbRelease>, 'release' | 'problems' | 'notes' | 'mbps'> & { failed?: Failed })[] }>(`/api/keep/${key}/releases`, { method: 'POST', body: part }).then((r) => ({
+  apiFetch<{ errors: string[]; releases: (Pick<ScoredRelease, 'release' | 'problems' | 'notes' | 'mbps'> & { failed?: Failed })[] }>(`/api/keep/${key}/releases`, { method: 'POST', body: part }).then((r) => ({
     errors: r.errors,
     ranked: r.releases.map((x) => ({ ...x, parsed: parseRelease(x.release.title), key: [] as number[] })),
   }));

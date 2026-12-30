@@ -1,21 +1,17 @@
 // What the player screen is asked to play, and the hook that gets it from
-// "a title" to "a URL the video player can open". Shared by the phone and TV
-// player screens; only their UI differs.
+// "a title" to "a stream the player can open".
 //
 // The request is handed over in memory (setPlayRequest, then navigate to
 // /player): it carries objects - the chosen release - that don't fit in URL
 // params. A player opened with no request (e.g. a reload on web) just shows
 // "nothing to play".
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import { NzbRelease, SearchTarget } from '../api/newznab';
 import { ServiceConfig, ServiceName } from '../api/types';
 import { capsWithLimit, getDeviceCaps } from './deviceCaps';
 import { getPlaybackPrefs, lastRelease } from './playbackPrefs';
 import { getPlayerPrefs } from './subtitlePrefs';
-import { ScoredRelease } from './releaseScore';
-import { usesServer } from './serverMode';
-import { playOnServer, rank, releasesOnServer, searchAll, startStream, streamBest, StreamReady, StreamStep } from './stream';
+import { playOnServer, releasesOnServer, ScoredRelease, StreamReady, StreamStep } from './stream';
 import { MediaType } from './watchState';
 
 export interface PlayRequest {
@@ -58,17 +54,10 @@ export function targetFor(r: Pick<PlayRequest, 'type' | 'title' | 'year' | 'imdb
 export async function findReleases(
   servers: Partial<Record<ServiceName, ServiceConfig>>,
   r: Pick<PlayRequest, 'type' | 'title' | 'year' | 'imdbId' | 'tvdbId' | 'season' | 'episode' | 'runtimeMinutes'>
-): Promise<{ ranked: ScoredRelease<NzbRelease>[]; errors: string[] }> {
+): Promise<{ ranked: ScoredRelease[]; errors: string[] }> {
   const prefs = await getPlaybackPrefs();
   const caps = capsWithLimit(getDeviceCaps(), prefs.maxHeight);
-  if (usesServer()) return releasesOnServer(servers, { target: targetFor(r), caps, maxMbps: prefs.maxMbps, runtimeMinutes: r.runtimeMinutes, converts: Platform.OS === 'web' });
-  const { releases, errors } = await searchAll(servers, targetFor(r));
-  const ranked = rank(releases, caps, {
-    runtimeMinutes: r.runtimeMinutes,
-    maxMbps: prefs.maxMbps,
-    episode: r.type === 'tv' && r.season !== undefined && r.episode !== undefined ? { season: r.season, episode: r.episode } : undefined,
-  });
-  return { ranked, errors };
+  return releasesOnServer(servers, { target: targetFor(r), caps, maxMbps: prefs.maxMbps, runtimeMinutes: r.runtimeMinutes, converts: true });
 }
 
 /** Play on the server with this profile's settings, until there's a stream or it runs out of releases. */
@@ -90,7 +79,7 @@ export async function playRequestOnServer(
       fallback: !request.chosen,
       needAudio,
       retry: !!opts.retry,
-      converts: Platform.OS === 'web',
+      converts: true,
     },
     opts
   );
@@ -121,50 +110,18 @@ export function usePlaySession(servers: Partial<Record<ServiceName, ServiceConfi
       return;
     }
     const signal = { cancelled: false };
-    const episode = request.type === 'tv' && request.season !== undefined && request.episode !== undefined ? { season: request.season, episode: request.episode } : undefined;
     (async () => {
       try {
-        if (usesServer()) {
-          setPhase({ kind: 'searching' });
-          const ready = await playRequestOnServer(serversRef.current, request, {
-            retry: attemptKey > 0,
-            signal,
-            onJob: (j) => {
-              if (signal.cancelled) return;
-              setPhase(j.step === 'searching' || !j.title ? { kind: 'searching' } : { kind: 'starting', step: j.step, attempt: j.attempt, total: j.total, title: j.title });
-            },
-          });
-          if (!signal.cancelled) setPhase({ kind: 'ready', stream: ready });
-          return;
-        }
-        let stream: StreamReady | null = null;
-        if (request.release) {
-          const rel = request.release;
-          setPhase({ kind: 'starting', step: 'sending', attempt: 1, title: rel.title });
-          try {
-            stream = await startStream(serversRef.current, rel, {
-              episode,
-              signal,
-              onStep: (step) => !signal.cancelled && setPhase({ kind: 'starting', step, attempt: 1, title: rel.title }),
-            });
-          } catch (e) {
-            // A release picked by hand fails loudly. One remembered for a
-            // resume (it may have been taken down since) falls back to Play's
-            // own pick instead.
-            if (signal.cancelled || !request.startAt) throw e;
-          }
-        }
-        if (!stream) {
-          setPhase({ kind: 'searching' });
-          const { ranked } = await findReleases(serversRef.current, request);
-          if (signal.cancelled) return;
-          stream = await streamBest(serversRef.current, ranked, {
-            episode,
-            signal,
-            onStep: (step, attempt, title) => !signal.cancelled && setPhase({ kind: 'starting', step, attempt, title }),
-          });
-        }
-        if (!signal.cancelled) setPhase({ kind: 'ready', stream });
+        setPhase({ kind: 'searching' });
+        const ready = await playRequestOnServer(serversRef.current, request, {
+          retry: attemptKey > 0,
+          signal,
+          onJob: (j) => {
+            if (signal.cancelled) return;
+            setPhase(j.step === 'searching' || !j.title ? { kind: 'searching' } : { kind: 'starting', step: j.step, attempt: j.attempt, total: j.total, title: j.title });
+          },
+        });
+        if (!signal.cancelled) setPhase({ kind: 'ready', stream: ready });
       } catch (e) {
         if (!signal.cancelled) setPhase({ kind: 'error', message: e instanceof Error ? e.message : 'Couldn’t start the stream.' });
       }

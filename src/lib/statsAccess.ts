@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useProfiles } from '../context/ProfilesContext';
 import { apiFetch } from './backendApi';
-import { usesServer } from './serverMode';
 
 const last: Record<string, string[]> = {};
 
@@ -13,7 +12,6 @@ function useAccess(path: string): boolean | null {
   const [ids, setIds] = useState<string[] | null>(last[path] ?? null);
   useEffect(() => {
     if (loading) return;
-    if (!usesServer()) return setIds([]);
     let current = true;
     apiFetch<{ profiles?: string[] }>(path)
       .then((r) => {

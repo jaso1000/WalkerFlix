@@ -1,5 +1,4 @@
 // Settings > Notifications in a browser: signs it up for Web Push with this server (server/src/notices.ts).
-import { Platform } from 'react-native';
 import { apiFetch } from './backendApi';
 
 export interface NoticePrefs {
@@ -10,7 +9,7 @@ export interface NoticePrefs {
 }
 /** 'ok', or why not: 'install' (an iPhone or iPad before it's on the Home Screen), 'http' (not a secure address) or 'old'. */
 export const noticeSupport = (): 'ok' | 'install' | 'http' | 'old' => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return 'old';
+  if (typeof window === 'undefined') return 'old';
   if (!window.isSecureContext) return 'http';
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok';
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -66,7 +65,7 @@ export async function sendTest(profileId: string): Promise<void> {
 
 /** A notification pressed while WalkerFlix is open: it goes there. */
 export function onNoticePressed(open: (url: string) => void): () => void {
-  if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.serviceWorker) return () => undefined;
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return () => undefined;
   const f = (e: MessageEvent) => {
     const url: unknown = e.data?.wfOpen;
     if (typeof url === 'string' && /^\/(?!\/)/.test(url)) open(url);

@@ -10,15 +10,9 @@ export interface ServiceConfig {
   password?: string;
   trustedCertFingerprint?: string;
 
-  // --- Web-only fields, set by src/lib/storage.ts's web branch. Always
-  // undefined on native - the real secrets live in expo-secure-store there
-  // and this object holds them directly, same as always. On web, the real
-  // secrets live server-side (see server/src/store.ts) and never reach the
-  // browser: `apiKey`/`password` above are empty-string placeholders here,
-  // and these fields tell the Settings screen whether a secret is actually
-  // set server-side so it can show "configured - tap to replace" instead of
-  // a blank field. `profileId` says whose saved settings the server's proxy
-  // should use (src/api/webProxy.ts).
+  // The real keys and passwords stay on the server (server/src/store.ts): `apiKey` and `password` above are
+  // empty when read back, and these say whether there is one. `profileId` says whose saved settings the
+  // server's proxy should use (src/api/webProxy.ts).
   isConfigured?: boolean;
   hasApiKey?: boolean;
   /** InfiniDysk installed beside a Windows server: used without being set up. */

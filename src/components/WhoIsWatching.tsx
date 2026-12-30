@@ -6,20 +6,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, PressableStateCallbackType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, PressableStateCallbackType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useProfiles } from '../context/ProfilesContext';
 import { alert, menu } from '../lib/alert';
 import { KIDS_LEVELS, KidsLevel, kidsLevelLabel } from '../lib/contentRating';
 import { allowTheirList, hiddenFrom } from '../lib/hideTitles';
 import { forMobile, HEIGHT_OPTIONS, LimitsHere, limitsHere, MBPS_OPTIONS, setLimitsHere } from '../lib/playbackPrefs';
-import { canPickPhoto, pickProfilePhoto } from '../lib/profilePhoto';
+import { pickProfilePhoto } from '../lib/profilePhoto';
 import { Profile, PROFILE_AVATARS, PROFILE_COLORS } from '../lib/profiles';
 import { colors } from '../theme/colors';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PromptModal } from './PromptModal';
 import { Sheet, SheetButton } from './Sheet';
 
-const tv = Platform.isTV;
 const focusStyle = (st: PressableStateCallbackType) => ((st as { focused?: boolean }).focused ? styles.focused : null);
 
 export function WhoIsWatching({ home = '/' }: { home?: string }) {
@@ -180,7 +179,7 @@ export function WhoIsWatching({ home = '/' }: { home?: string }) {
     addProfile(name, { kids, servicesFrom: servicesProfileId, avatar: PROFILE_AVATARS[Math.floor(Math.random() * PROFILE_AVATARS.length)], color: Math.floor(Math.random() * PROFILE_COLORS.length) }, { switchTo: false }).catch(fail);
 
   const narrow = useWindowDimensions().width < 440;
-  const tile = tv ? 124 : narrow ? 140 : 168; // TV lays out at ~960x540 dp; phones fit two across
+  const tile = narrow ? 140 : 168; // TV lays out at ~960x540 dp; phones fit two across
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -190,7 +189,6 @@ export function WhoIsWatching({ home = '/' }: { home?: string }) {
             <Pressable
               key={p.id}
               style={(st) => [styles.tile, { width: tile }, focusStyle(st)]}
-              hasTVPreferredFocus={p.id === activeProfile.id}
               onPress={() => (managing ? void edit(p) : enter(p))}
               accessibilityLabel={p.name}
             >
@@ -286,23 +284,21 @@ function PicturePicker({
       .catch(fail)
       .finally(() => setBusy(false));
   };
-  const cell = tv ? 44 : 52;
+  const cell = 52;
   return (
     <Sheet visible={!!profile} cancel={null} onClose={onClose}>
         {profile ? (
             <View style={styles.picContent}>
               <View style={styles.picHeader}>
-                <ProfileAvatar profile={profile} index={index} size={tv ? 72 : 88} radius={16} />
+                <ProfileAvatar profile={profile} index={index} size={88} radius={16} />
                 <View style={{ flex: 1, gap: 8 }}>
                   <Text style={styles.pinTitle} numberOfLines={1}>
                     {profile.name}
                   </Text>
-                  {canPickPhoto ? (
-                    <Pressable style={(st) => [styles.picButton, focusStyle(st)]} onPress={upload} disabled={busy}>
-                      <Ionicons name="image-outline" size={18} color={colors.textPrimary} />
-                      <Text style={styles.picButtonText}>{busy ? 'Loading…' : profile.photo ? 'Upload a different photo' : 'Upload a photo'}</Text>
-                    </Pressable>
-                  ) : null}
+                  <Pressable style={(st) => [styles.picButton, focusStyle(st)]} onPress={upload} disabled={busy}>
+                    <Ionicons name="image-outline" size={18} color={colors.textPrimary} />
+                    <Text style={styles.picButtonText}>{busy ? 'Loading…' : profile.photo ? 'Upload a different photo' : 'Upload a photo'}</Text>
+                  </Pressable>
                   {profile.photo || profile.avatar ? (
                     <Pressable style={(st) => [styles.picButton, focusStyle(st)]} onPress={() => onChange({ photo: undefined, avatar: undefined })}>
                       <Text style={styles.picButtonText}>Just the initial</Text>
@@ -313,10 +309,9 @@ function PicturePicker({
 
               <Text style={styles.picLabel}>Pictures</Text>
               <View style={styles.picGrid}>
-                {PROFILE_AVATARS.map((a, k) => (
+                {PROFILE_AVATARS.map((a) => (
                   <Pressable
                     key={a}
-                    hasTVPreferredFocus={k === 0}
                     style={(st) => [styles.picCell, { width: cell, height: cell }, !profile.photo && profile.avatar === a && styles.picOn, focusStyle(st)]}
                     onPress={() => onChange({ avatar: a, photo: undefined })}
                     accessibilityLabel={`Picture ${a}`}
@@ -386,7 +381,6 @@ function PinPad({ visible, title, check, onDone, onCancel }: { visible: boolean;
                 <Pressable
                   key={k}
                   style={(st) => [styles.key, focusStyle(st)]}
-                  hasTVPreferredFocus={k === '1'}
                   onPress={() => (k === 'back' ? setDigits(digits.slice(0, -1)) : press(k))}
                   accessibilityLabel={k === 'back' ? 'Delete' : k}
                 >
@@ -404,14 +398,14 @@ function PinPad({ visible, title, check, onDone, onCancel }: { visible: boolean;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: tv ? 20 : 32, gap: tv ? 18 : 28 },
-  heading: { color: colors.textPrimary, fontSize: tv ? 26 : 30, fontWeight: '800' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: tv ? 14 : 18, maxWidth: 1100 },
-  tile: { alignItems: 'center', padding: tv ? 10 : 14, borderRadius: 16, gap: tv ? 6 : 10, borderWidth: 3, borderColor: 'transparent' },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 28 },
+  heading: { color: colors.textPrimary, fontSize: 30, fontWeight: '800' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 18, maxWidth: 1100 },
+  tile: { alignItems: 'center', padding: 14, borderRadius: 16, gap: 10, borderWidth: 3, borderColor: 'transparent' },
   focused: { borderColor: '#fff', transform: [{ scale: 1.05 }] },
   avatar: { borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   avatarOn: { borderWidth: 3, borderColor: '#fff' },
-  picContent: { padding: 14, gap: tv ? 8 : 12 },
+  picContent: { padding: 14, gap: 12 },
   picHeader: { flexDirection: 'row', alignItems: 'center', gap: 18, marginBottom: 4 },
   picButton: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8, backgroundColor: colors.surfaceAlt, borderWidth: 2, borderColor: 'transparent' },
   picButtonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
@@ -419,10 +413,10 @@ const styles = StyleSheet.create({
   picGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   picCell: { borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt, borderWidth: 2, borderColor: 'transparent' },
   picOn: { borderColor: colors.brand },
-  swatch: { width: tv ? 32 : 40, height: tv ? 32 : 40, borderRadius: tv ? 16 : 20, borderWidth: 3, borderColor: 'transparent' },
+  swatch: { width: 40, height: 40, borderRadius: 20, borderWidth: 3, borderColor: 'transparent' },
   initial: { color: '#fff', fontWeight: '800' },
   editBadge: { position: 'absolute', right: 8, bottom: 8, width: 32, height: 32, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
-  name: { color: colors.textPrimary, fontSize: tv ? 15 : 17, fontWeight: '700', maxWidth: '100%' },
+  name: { color: colors.textPrimary, fontSize: 17, fontWeight: '700', maxWidth: '100%' },
   tags: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 18 },
   kids: { color: colors.background, backgroundColor: colors.brand, fontSize: 11, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: 'hidden' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },

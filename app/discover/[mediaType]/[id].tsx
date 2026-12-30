@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ImageBackground, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { omdbApi, OmdbRatings } from '../../../src/api/omdb';
 import {
@@ -531,7 +531,7 @@ export default function DiscoverDetailScreen() {
                             !p?.watched
                           ),
                       },
-                      ...(film ? downloadOptions(film) : aired && Platform.OS === 'web' ? [{ label: 'Download', detail: 'To watch without internet', icon: 'arrow-down-circle-outline' as const, onPress: () => void setTimeout(() => downloader.ask(`S${ep.season_number} E${ep.episode_number}`, () => [episodeFilm(ep)], ep.runtime ?? 0), 250) }] : []),
+                      ...(film ? downloadOptions(film) : aired ? [{ label: 'Download', detail: 'To watch without internet', icon: 'arrow-down-circle-outline' as const, onPress: () => void setTimeout(() => downloader.ask(`S${ep.season_number} E${ep.episode_number}`, () => [episodeFilm(ep)], ep.runtime ?? 0), 250) }] : []),
                       ...(canKeep && (aired || keep.info?.title) ? [{ label: 'Keep on server', detail: keptItem ? itemText(keptItem) : 'Saves this episode to your drive', icon: 'server-outline' as const, tint: keptItem?.state === 'ready' ? colors.success : undefined, onPress: () => keepable(() => setKeepOne({ season: ep.season_number, episode: ep.episode_number })) }] : []),
                     ],
                   });

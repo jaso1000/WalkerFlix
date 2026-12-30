@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useProfiles } from '../src/context/ProfilesContext';
 import { useServers } from '../src/context/ServersContext';
@@ -32,7 +32,7 @@ export default function PlayerScreen() {
   // Web: Play went full screen; come back out on leaving, but not between episodes.
   useEffect(
     () => () => {
-      if (Platform.OS === 'web') setTimeout(() => window.location.pathname !== '/player' && exitFullscreen(), 100);
+      setTimeout(() => window.location.pathname !== '/player' && exitFullscreen(), 100);
     },
     []
   );

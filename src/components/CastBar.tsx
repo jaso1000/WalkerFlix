@@ -3,7 +3,7 @@
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useServers } from '../context/ServersContext';
 import { castAudio, castNext, castSeek, castState, castSubtitles, CastTrack, castToggle, dismissCastError, resumeCast, stopCasting, useCast } from '../lib/cast';
 import { colors } from '../theme/colors';
@@ -26,7 +26,7 @@ export function CastBar({ bottom, hidden }: { bottom: number; hidden: boolean })
   const [scrub, setScrub] = useState<number | null>(null);
   const [width, setWidth] = useState(1);
   useEffect(() => {
-    if (Platform.OS === 'web' && servers.tmdb) resumeCast(servers);
+    if (servers.tmdb) resumeCast(servers);
   }, [servers]);
   const r = c.request;
   useEffect(() => {

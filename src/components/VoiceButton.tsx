@@ -2,11 +2,11 @@
 // isn't available. Turns red while listening; tap again to stop.
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
-import { Platform, Pressable, PressableStateCallbackType, StyleSheet } from 'react-native';
+import { Pressable, PressableStateCallbackType, StyleSheet } from 'react-native';
 import { useVoiceSearch } from '../lib/voiceSearch';
 import { colors } from '../theme/colors';
 
-export function VoiceButton({ onText, size = 18, tvFocus, autoStart }: { onText: (text: string, final: boolean) => void; size?: number; tvFocus?: boolean; autoStart?: boolean }) {
+export function VoiceButton({ onText, size = 18, autoStart }: { onText: (text: string, final: boolean) => void; size?: number; autoStart?: boolean }) {
   const { available, listening, start } = useVoiceSearch(onText);
   // Opened from a "Voice search" button: start listening straight away.
   useEffect(() => {
@@ -18,8 +18,7 @@ export function VoiceButton({ onText, size = 18, tvFocus, autoStart }: { onText:
       onPress={() => void start()}
       accessibilityLabel={listening ? 'Stop voice search' : 'Voice search'}
       hitSlop={8}
-      focusable={Platform.isTV ? true : undefined}
-      hasTVPreferredFocus={tvFocus}
+     
       style={(st: PressableStateCallbackType) => [styles.btn, listening && styles.on, (st as { focused?: boolean }).focused && styles.focused]}
     >
       <Ionicons name={listening ? 'mic' : 'mic-outline'} size={size} color={listening ? '#fff' : colors.textSecondary} />

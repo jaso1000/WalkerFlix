@@ -8,7 +8,6 @@ import { Text, View } from 'react-native';
 import { ActionButton, CardBlock, Field, GroupLabel, Hint, SettingsPage } from '../../src/components/SettingsKit';
 import { useProfiles } from '../../src/context/ProfilesContext';
 import { apiFetch } from '../../src/lib/backendApi';
-import { usesServer } from '../../src/lib/serverMode';
 import { refreshWatchState } from '../../src/lib/watchState';
 import { colors } from '../../src/theme/colors';
 
@@ -63,38 +62,32 @@ export default function ImportScreen() {
 
   return (
     <SettingsPage title="Import My List & History">
-      {!usesServer() ? (
-        <Hint>Importing runs on your WalkerFlix server. Connect to it in Settings first.</Hint>
-      ) : (
-        <>
-          <Hint>Fill in any of these. Keys are used once and not saved.</Hint>
-          <GroupLabel>RADARR</GroupLabel>
-          <Field label="URL" value={radarrUrl} onChangeText={setRadarrUrl} placeholder="http://192.168.1.10:7878" keyboardType="url" />
-          <Field label="API key" value={radarrKey} onChangeText={setRadarrKey} placeholder="Settings › General › API Key" secureTextEntry />
-          <GroupLabel>SONARR</GroupLabel>
-          <Field label="URL" value={sonarrUrl} onChangeText={setSonarrUrl} placeholder="http://192.168.1.10:8989" keyboardType="url" />
-          <Field label="API key" value={sonarrKey} onChangeText={setSonarrKey} placeholder="Settings › General › API Key" secureTextEntry />
-          <GroupLabel>PLEX</GroupLabel>
-          <Field label="URL" value={plexUrl} onChangeText={setPlexUrl} placeholder="http://192.168.1.10:32400" keyboardType="url" />
-          <Field label="Plex token" value={plexToken} onChangeText={setPlexToken} placeholder="X-Plex-Token" secureTextEntry />
-          <Hint>To find the token: in Plex Web open any movie, choose ⋯ › Get Info › View XML. It’s the X-Plex-Token at the end of the address that opens.</Hint>
-          {error ? <Hint color={colors.danger}>{error}</Hint> : null}
-          {result ? (
-            <CardBlock>
-              <View style={{ padding: 16, gap: 6 }}>
-                <Text style={{ color: colors.success, fontSize: 16, fontWeight: '700' }}>Import finished</Text>
-                <Hint>{`${result.addedToList} added to My List, ${result.progressUpdated} watched or part-watched items updated.`}</Hint>
-                <Hint>{`Found ${result.movies} movies, ${result.shows} shows and ${result.plexTitles} Plex titles: ${result.watched} watched, ${result.inProgress} in progress, ${result.onDeck} up next, ${result.fromHistory ?? 0} more from Plex’s history.`}</Hint>
-                {result.warnings.map((w) => (
-                  <Hint key={w} color={colors.accent}>{`! ${w}`}</Hint>
-                ))}
-              </View>
-            </CardBlock>
-          ) : null}
-          <ActionButton label="Import" icon="cloud-download-outline" primary busy={busy} disabled={!ready} onPress={() => void run()} />
-          {busy ? <Hint>This can take a minute for a big library.</Hint> : null}
-        </>
-      )}
+      <Hint>Fill in any of these. Keys are used once and not saved.</Hint>
+      <GroupLabel>RADARR</GroupLabel>
+      <Field label="URL" value={radarrUrl} onChangeText={setRadarrUrl} placeholder="http://192.168.1.10:7878" keyboardType="url" />
+      <Field label="API key" value={radarrKey} onChangeText={setRadarrKey} placeholder="Settings › General › API Key" secureTextEntry />
+      <GroupLabel>SONARR</GroupLabel>
+      <Field label="URL" value={sonarrUrl} onChangeText={setSonarrUrl} placeholder="http://192.168.1.10:8989" keyboardType="url" />
+      <Field label="API key" value={sonarrKey} onChangeText={setSonarrKey} placeholder="Settings › General › API Key" secureTextEntry />
+      <GroupLabel>PLEX</GroupLabel>
+      <Field label="URL" value={plexUrl} onChangeText={setPlexUrl} placeholder="http://192.168.1.10:32400" keyboardType="url" />
+      <Field label="Plex token" value={plexToken} onChangeText={setPlexToken} placeholder="X-Plex-Token" secureTextEntry />
+      <Hint>To find the token: in Plex Web open any movie, choose ⋯ › Get Info › View XML. It’s the X-Plex-Token at the end of the address that opens.</Hint>
+      {error ? <Hint color={colors.danger}>{error}</Hint> : null}
+      {result ? (
+        <CardBlock>
+          <View style={{ padding: 16, gap: 6 }}>
+            <Text style={{ color: colors.success, fontSize: 16, fontWeight: '700' }}>Import finished</Text>
+            <Hint>{`${result.addedToList} added to My List, ${result.progressUpdated} watched or part-watched items updated.`}</Hint>
+            <Hint>{`Found ${result.movies} movies, ${result.shows} shows and ${result.plexTitles} Plex titles: ${result.watched} watched, ${result.inProgress} in progress, ${result.onDeck} up next, ${result.fromHistory ?? 0} more from Plex’s history.`}</Hint>
+            {result.warnings.map((w) => (
+              <Hint key={w} color={colors.accent}>{`! ${w}`}</Hint>
+            ))}
+          </View>
+        </CardBlock>
+      ) : null}
+      <ActionButton label="Import" icon="cloud-download-outline" primary busy={busy} disabled={!ready} onPress={() => void run()} />
+      {busy ? <Hint>This can take a minute for a big library.</Hint> : null}
     </SettingsPage>
   );
 }

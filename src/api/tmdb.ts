@@ -1,12 +1,10 @@
 // TMDB (The Movie Database) v3 client - powers the entire Discover section:
 // search, trending/popular/upcoming/recently-released rows, posters,
 // cast & crew and ratings (vote_average).
-import { usesServer } from '../lib/serverMode';
 import { allowedAtLevel, checkTitleAllowed, filterForProfile, KidsLevel, maxRestrictionAge, outsideList, restrictionActive, restrictionKnown } from '../lib/contentRating';
 import { ServiceConfig } from './types';
 import { webProxyFetch } from './webProxy';
 
-const BASE_URL = 'https://api.themoviedb.org/3';
 const IMAGE_BASE = 'https://image.tmdb.org/t/p';
 
 // Minimal movie shape returned by list/search endpoints (trending, popular,
@@ -474,20 +472,7 @@ async function tmdbFetch<T>(config: ServiceConfig, path: string, params: Record<
 }
 
 async function tmdbFetchRaw<T>(config: ServiceConfig, path: string, params: Record<string, string> = {}): Promise<T> {
-  if (usesServer()) {
-    return webProxyFetch<T>('tmdb', config, { path, params });
-  }
-
-  const url = new URL(BASE_URL + path);
-  url.searchParams.set('api_key', config.apiKey);
-  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-
-  const res = await fetch(url.toString());
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.status_message ?? `TMDB request failed: ${res.status}`);
-  }
-  return res.json();
+  return webProxyFetch<T>('tmdb', config, { path, params });
 }
 
 export const tmdbApi = {

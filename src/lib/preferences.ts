@@ -1,25 +1,5 @@
-// Small settings kept on this device, for every profile: how lists are sorted, and the region.
+// Small settings kept on this device, for every profile.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-export interface SortPreference {
-  sortKey: string;
-  sortAsc: boolean;
-}
-
-// `scope` is a caller-chosen string (e.g. "movies", "tvShows") so each list
-// screen remembers its own.
-const sortKeyFor = (scope: string) => `walkerlab_sort_${scope}`;
-
-// Reads the remembered sort key/direction for a given list screen, or `null`
-// if the user hasn't changed it from the default yet.
-export async function getSortPreference(scope: string): Promise<SortPreference | null> {
-  const raw = await AsyncStorage.getItem(sortKeyFor(scope));
-  return raw ? (JSON.parse(raw) as SortPreference) : null;
-}
-
-export async function setSortPreference(scope: string, pref: SortPreference): Promise<void> {
-  await AsyncStorage.setItem(sortKeyFor(scope), JSON.stringify(pref));
-}
 
 // Discover's "streaming availability" region (TMDB watch-provider filter,
 // Streaming Service row) - set from Settings > TMDB (Discover)'s "Default

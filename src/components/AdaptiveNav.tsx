@@ -4,7 +4,7 @@
 // icons; it starts narrow on a small tablet, and its own button changes it (remembered on the web).
 import { useEffect, useRef, useState } from 'react';
 import { hiddenSections } from './KidsGuard';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,12 +29,11 @@ import { useStatsAccess } from '../lib/statsAccess';
 import { FLOATING_BAR_GAP, TabBarClearanceContext } from '../lib/tabBarClearance';
 import { DEFAULT_TAB_ORDER, getTabOrder, splitTabOrder } from '../lib/tabOrder';
 import { colors } from '../theme/colors';
-import { usesServer } from '../lib/serverMode';
 
 const SIDEBAR_KEY = 'walkerflix_sidebar';
 function readSidebarPick(): boolean | null {
   try {
-    const v = Platform.OS === 'web' ? localStorage.getItem(SIDEBAR_KEY) : null;
+    const v = localStorage.getItem(SIDEBAR_KEY);
     return v === 'open' ? true : v === 'small' ? false : null;
   } catch {
     return null;
@@ -72,7 +71,7 @@ export function AdaptiveNav({ children }: { children: React.ReactNode }) {
   const pickSidebar = (open: boolean) => {
     setSidebarPick(open);
     try {
-      if (Platform.OS === 'web') localStorage.setItem(SIDEBAR_KEY, open ? 'open' : 'small');
+      localStorage.setItem(SIDEBAR_KEY, open ? 'open' : 'small');
     } catch {
       // Storage is off: it lasts until the page closes.
     }
@@ -140,7 +139,7 @@ export function AdaptiveNav({ children }: { children: React.ReactNode }) {
           icon: 'people-outline' as const,
           onPress: () => router.push('/who'),
         },
-    ...(usesServer() && !lock
+    ...(!lock
       ? [{ label: 'Log Out', icon: 'log-out-outline' as const, tint: colors.danger, onPress: logout }]
       : []),
   ];
@@ -176,7 +175,7 @@ export function AdaptiveNav({ children }: { children: React.ReactNode }) {
             {tier === 'phone' && order && !hideNavChrome ? (
               <FloatingPill primaryIds={primaryIds} onMorePress={() => setMoreSheetOpen(true)} blurTargetRef={contentBlurTarget} />
             ) : null}
-            {Platform.OS === 'web' ? <CastBar bottom={tier === 'phone' ? insets.bottom + FLOATING_PILL_BOTTOM + FLOATING_PILL_HEIGHT + 10 : 16} hidden={hideNavChrome} /> : null}
+            <CastBar bottom={tier === 'phone' ? insets.bottom + FLOATING_PILL_BOTTOM + FLOATING_PILL_HEIGHT + 10 : 16} hidden={hideNavChrome} />
           </View>
         </View>
         <ActionSheet visible={moreSheetOpen} title="More" options={moreSheetOptions} onClose={() => setMoreSheetOpen(false)} />

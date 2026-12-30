@@ -2,7 +2,6 @@
 import Constants from 'expo-constants';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Platform } from 'react-native';
 import { ChangePasswordModal } from '../src/components/ChangePasswordModal';
 import { askToLock } from '../src/components/DeviceLock';
 import { CardBlock, GroupLabel, Hint, ListRow, SettingsPage } from '../src/components/SettingsKit';
@@ -12,7 +11,6 @@ import { useSectionNames } from '../src/context/SectionNamesContext';
 import { useServers } from '../src/context/ServersContext';
 import { useServiceEnabled } from '../src/context/ServiceEnabledContext';
 import { alert } from '../src/lib/alert';
-import { getServerSession, usesServer } from '../src/lib/serverMode';
 import { SERVICE_META } from '../src/lib/serviceMeta';
 import { limitsText } from '../src/lib/users';
 import { colors } from '../src/theme/colors';
@@ -34,7 +32,7 @@ export default function SettingsScreen() {
         <CardBlock>
           <ListRow label="Switch profile" detail={`Watching as ${activeProfile.name}`} icon="people-outline" tint={colors.brand} onPress={() => router.push('/who')} />
           <ListRow label="Manage profiles" detail="Names, pictures, kids and PINs" icon="person-add-outline" tint={colors.brand} onPress={() => router.push('/who?manage=1')} />
-          {usesServer() && profiles.length > 1 && !activeProfile.kids ? (
+          {profiles.length > 1 && !activeProfile.kids ? (
             <ListRow label="Sort titles into profiles" detail={`Move ${activeProfile.name}’s list and watch history to other profiles`} icon="git-branch-outline" tint={colors.brand} onPress={() => router.push('/settings/sort')} />
           ) : null}
         </CardBlock>
@@ -42,18 +40,17 @@ export default function SettingsScreen() {
         <GroupLabel>YOUR PROFILE</GroupLabel>
         <CardBlock>
           <ListRow label="Playback & Quality" detail={limits && limitsText(limits) ? `Resolution, next episode and subtitles. Limited to ${limitsText(limits)}` : 'Resolution, next episode and subtitles'} icon="play-circle-outline" tint={colors.success} onPress={() => router.push('/settings/playback')} />
-          {usesServer() && Platform.OS === 'web' ? <ListRow label="Notifications" detail="New releases on your list" icon="notifications-outline" tint={colors.accent} onPress={() => router.push('/settings/notifications')} /> : null}
+          <ListRow label="Notifications" detail="New releases on your list" icon="notifications-outline" tint={colors.accent} onPress={() => router.push('/settings/notifications')} />
           <ListRow label="Section Order" detail="What the nav bar shows first" icon="reorder-four-outline" tint={colors.info} onPress={() => router.push('/settings/navigation')} />
           <ListRow label="Import My List & History" detail="From Radarr, Sonarr and Plex" icon="cloud-download-outline" tint={colors.accent} onPress={() => router.push('/settings/import')} />
         </CardBlock>
 
         <GroupLabel>THIS DEVICE</GroupLabel>
         <CardBlock>
-          {Platform.OS === 'web' ? <ListRow label="Lock this device to a profile" detail="For a child’s tablet" icon="lock-closed-outline" tint={colors.brand} onPress={() => askToLock(profiles)} /> : null}
-          {Platform.OS !== 'web' ? <ListRow label="Connection" detail={getServerSession()?.url ?? 'This device on its own'} icon="server-outline" onPress={() => router.push('/settings/server')} /> : null}
+          <ListRow label="Lock this device to a profile" detail="For a child’s tablet" icon="lock-closed-outline" tint={colors.brand} onPress={() => askToLock(profiles)} />
         </CardBlock>
 
-        {usesServer() && role === 'admin' ? (
+        {role === 'admin' ? (
           <>
             <GroupLabel>SERVER</GroupLabel>
             <CardBlock>
@@ -72,28 +69,26 @@ export default function SettingsScreen() {
           })}
         </CardBlock>}
 
-        {usesServer() ? <GroupLabel>ACCOUNT</GroupLabel> : null}
+        <GroupLabel>ACCOUNT</GroupLabel>
         <CardBlock>
-          {usesServer() ? <ListRow label="Change Password" detail={username} icon="key-outline" onPress={() => setChangePasswordOpen(true)} /> : null}
-          {usesServer() ? (
-            <ListRow
-              label="Log out"
-              icon="log-out-outline"
-              tint={colors.danger}
-              labelColor={colors.danger}
-              chevron={false}
-              onPress={() =>
-                alert('Log out?', 'You’ll need your password to sign in on this device again.', [
-                  { text: 'Log out', style: 'destructive', onPress: () => void logout() },
-                  { text: 'Cancel', style: 'cancel' },
-                ])
-              }
-            />
-          ) : null}
+          <ListRow label="Change Password" detail={username} icon="key-outline" onPress={() => setChangePasswordOpen(true)} />
+          <ListRow
+            label="Log out"
+            icon="log-out-outline"
+            tint={colors.danger}
+            labelColor={colors.danger}
+            chevron={false}
+            onPress={() =>
+              alert('Log out?', 'You’ll need your password to sign in on this device again.', [
+                { text: 'Log out', style: 'destructive', onPress: () => void logout() },
+                { text: 'Cancel', style: 'cancel' },
+              ])
+            }
+          />
         </CardBlock>
         <Hint color={colors.textMuted}>{`WalkerFlix ${Constants.expoConfig?.version ?? ''}`}</Hint>
       </SettingsPage>
-      {usesServer() ? <ChangePasswordModal visible={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} /> : null}
+      <ChangePasswordModal visible={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
     </>
   );
 }

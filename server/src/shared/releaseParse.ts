@@ -1,4 +1,4 @@
-// COPY of src/lib/releaseParse.ts (the server is a separate project) - keep the two in step.
+// Also in src/lib/releaseParse.ts, for the app to show (the server is a separate project): keep the two in step.
 // Reads what a Usenet release name says about the file: resolution, source,
 // video codec, HDR flavour and audio. Pure (no React, no API calls) so it can
 // be tested on its own. Scene/P2P names are messy, so every field is a best

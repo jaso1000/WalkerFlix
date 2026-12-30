@@ -3,7 +3,7 @@
 // all sit in one of these. Tapping outside or Escape closes it.
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ignoreLeftoverClick } from '../lib/webHold';
 import { colors } from '../theme/colors';
@@ -12,7 +12,7 @@ import { colors } from '../theme/colors';
 function useKeyboardHeight(on: boolean) {
   const [height, setHeight] = useState(0);
   useEffect(() => {
-    const vv = Platform.OS === 'web' && typeof window !== 'undefined' ? window.visualViewport : null;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!on || !vv) return;
     const read = () => setHeight(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
     read();

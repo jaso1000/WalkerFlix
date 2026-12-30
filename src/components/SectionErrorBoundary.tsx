@@ -1,5 +1,5 @@
 // Shown in place of a screen that threw while rendering, instead of the whole
-// app crashing (native) or going blank (web). Wired up per route through
+// app going blank. Wired up per route through
 // Expo Router's `ErrorBoundary` export - a route re-exports one of these:
 //
 //   export const ErrorBoundary = sectionErrorBoundary('Stats', colors.tautulli);

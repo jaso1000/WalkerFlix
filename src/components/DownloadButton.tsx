@@ -1,7 +1,6 @@
 // The Download button on a title's page (web): saves a movie or a season into this browser, to watch without
 // internet. The apps have their own (native/.../ui/DownloadsScreen.kt); same words and choices.
 import { useState } from 'react';
-import { Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { useServers } from '../context/ServersContext';
 import { alert } from '../lib/alert';
@@ -72,7 +71,6 @@ export function downloadOptions(f: FilmView): ActionSheetOption[] {
 export function DownloadButton({ films, one, name, season }: { films: Map<string, FilmView>; one?: Wanted; name?: string; season?: { name: string; number: number; episodes: (Wanted & { watched: boolean })[] | null } }) {
   const [menu, setMenu] = useState(false);
   const { sheet, ask } = useDownloader();
-  if (Platform.OS !== 'web') return null;
   const mine = one ? [...films.values()] : [...films.values()].filter((f) => f.season === season?.number);
   const ready = mine.filter((f) => f.state === 'ready').length;
   const going = mine.find((f) => f.state === 'going' || f.state === 'finding') ?? mine.find((f) => f.state === 'waiting' && f.note);

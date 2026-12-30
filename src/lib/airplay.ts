@@ -3,13 +3,12 @@
 // same as a Chromecast's (server/src/castStore.ts). What the page normally plays is handed to the browser
 // piece by piece, which a TV can't follow. So the player changes to that address, then Apple's list of TVs
 // opens. There's nothing like it for Android: Apple has no way for its apps to send to AirPlay.
-import { Platform } from 'react-native';
 import { apiFetch } from './backendApi';
 
 type AppleVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void; webkitCurrentPlaybackTargetIsWireless?: boolean };
 const WIRELESS = 'webkitcurrentplaybacktargetiswirelesschanged';
 
-export const airPlayHere = () => Platform.OS === 'web' && typeof window !== 'undefined' && 'WebKitPlaybackTargetAvailabilityEvent' in window;
+export const airPlayHere = () => typeof window !== 'undefined' && 'WebKitPlaybackTargetAvailabilityEvent' in window;
 export const onTv = (v: HTMLVideoElement | null) => !!(v as AppleVideo | null)?.webkitCurrentPlaybackTargetIsWireless;
 /** Apple's list of TVs. Only opens during a tap. */
 export const showTvs = (v: HTMLVideoElement) => (v as AppleVideo).webkitShowPlaybackTargetPicker?.();

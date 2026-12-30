@@ -3,11 +3,9 @@
 // confirmed-missing for TV series on OMDb's side, a known upstream
 // limitation, not a bug here.
 import { rated } from '../lib/cinema';
-import { usesServer } from '../lib/serverMode';
 import { ServiceConfig } from './types';
 import { webProxyFetch } from './webProxy';
 
-const BASE_URL = 'https://www.omdbapi.com/';
 
 export interface OmdbRatings {
   imdbRating?: number;
@@ -27,19 +25,7 @@ interface OmdbRawResponse {
 // response. OMDb signals failures via `Response: 'False'` in a 200 response
 // rather than an HTTP error status, so callers must check that field too.
 async function omdbFetch(config: ServiceConfig, params: Record<string, string>): Promise<OmdbRawResponse> {
-  if (usesServer()) {
-    return webProxyFetch<OmdbRawResponse>('omdb', config, { path: '', params });
-  }
-
-  const url = new URL(BASE_URL);
-  url.searchParams.set('apikey', config.apiKey);
-  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-
-  const res = await fetch(url.toString());
-  if (!res.ok) {
-    throw new Error(`OMDb request failed: ${res.status}`);
-  }
-  return res.json();
+  return webProxyFetch<OmdbRawResponse>('omdb', config, { path: '', params });
 }
 
 // Extracts and normalizes the three ratings this app cares about out of

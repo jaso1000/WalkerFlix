@@ -4,7 +4,6 @@
 // the remote: it follows along, saves how far you've got and starts the next episode. Closed and opened
 // again, it picks up where it was. The Android app's is native/.../data/Casting.kt.
 import { useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
 import { ServiceConfig, ServiceName } from '../api/types';
 import { apiFetch } from './backendApi';
 import { NextEpisode, nextEpisode } from './nextEpisode';
@@ -95,7 +94,7 @@ let remote: any = null;
 let controller: any = null;
 let loading = false;
 
-const canCast = () => Platform.OS === 'web' && typeof window !== 'undefined' && window.isSecureContext && /Chrome|Edg/.test(navigator.userAgent) && !/iPhone|iPad|OPR/.test(navigator.userAgent);
+const canCast = () => typeof window !== 'undefined' && window.isSecureContext && /Chrome|Edg/.test(navigator.userAgent) && !/iPhone|iPad|OPR/.test(navigator.userAgent);
 
 /** Fetches Google's script. Called when a player opens, or the page was already casting. */
 export function loadCast() {

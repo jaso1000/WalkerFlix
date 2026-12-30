@@ -4,7 +4,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { apiFetch } from './backendApi';
-import { usesServer } from './serverMode';
 
 export interface PlayerPrefs {
   subSize: 'xsmall' | 'small' | 'normal' | 'large' | 'huge';
@@ -53,7 +52,6 @@ type Saved = Partial<PlayerPrefs> & {
   subs?: string;
 };
 
-const localKey = (id: string) => `walkerplay_player_prefs_${id}`;
 export const readJson = async <T,>(key: string): Promise<T | null> => {
   try {
     return JSON.parse((await AsyncStorage.getItem(key)) ?? 'null') as T | null;
@@ -107,7 +105,7 @@ export function refreshPlayerPrefs(): Promise<void> {
     const at = edits;
     let next: Saved | null = null;
     try {
-      next = usesServer() ? (await apiFetch<{ prefs: Saved | null }>(`/api/player-prefs/${id}`)).prefs : await readJson<Saved>(localKey(id));
+      next = (await apiFetch<{ prefs: Saved | null }>(`/api/player-prefs/${id}`)).prefs;
     } catch {
       return; // keep what we have
     }
@@ -145,7 +143,6 @@ function change(patch: Saved) {
   const all = saved;
   writes = writes.then(async () => {
     try {
-      if (!usesServer()) return await AsyncStorage.setItem(localKey(id), JSON.stringify(all));
       // The first save for a profile sends everything, so it's the same everywhere from then on.
       await apiFetch(`/api/player-prefs/${id}`, { method: 'PUT', body: onServer && id === profileId ? patch : all });
       if (id === profileId) onServer = true;

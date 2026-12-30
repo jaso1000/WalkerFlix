@@ -3,8 +3,7 @@
 // profile/server/section-name/service-enabled contexts, dark navigation
 // theme) and mounts `AlertHost` once so the themed alert system works from
 // any screen. Provider order matters: `AuthGate` must be outermost (nothing
-// profile-scoped should even try to load before a web instance is unlocked -
-// it's a pure passthrough on native, see AuthContext.tsx), and within that,
+// profile-scoped should even try to load before you're signed in), and within that,
 // `ProfilesProvider` must be outermost among the rest since every other
 // profile-scoped context reads `activeProfileId` from it.
 import { DarkTheme, ThemeProvider } from 'expo-router/react-navigation';
@@ -12,7 +11,7 @@ import { KidsGuard } from '../src/components/KidsGuard';
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AdaptiveNav } from '../src/components/AdaptiveNav';
@@ -62,7 +61,7 @@ function useStartupRedirect(profilesLoading: boolean, activeProfileId: string) {
     getStartupScreen(activeProfileId)
       .then((id) => {
         // Not when a TV's sign-in code opened the app: that page is what they came for.
-        const linking = Platform.OS === 'web' && window.location.pathname === '/link';
+        const linking = window.location.pathname === '/link';
         if (id !== DEFAULT_STARTUP_SCREEN && !linking) router.replace(startupRoute(id));
       })
       .catch(() => {})
@@ -87,10 +86,7 @@ function RootStack() {
             tab switches, not "drilling into" something - the platform's
             default slide/fade push transition (used everywhere else in the
             app, left as the default below) implies forward motion that
-            doesn't really fit sibling-to-sibling switching, and was another
-            real contributor to native feeling slower than web (which has no
-            equivalent transition at all for a plain route change). Every
-            other screen keeps the default native transition. */}
+            doesn't really fit sibling-to-sibling switching. */}
         {(
           ['index', 'library', 'shows', 'movies', 'discover', 'spin', 'stats', 'franchises', 'infinidysk', 'settings'] as const
         ).map((name) => (
@@ -105,11 +101,11 @@ function RootStack() {
   );
 }
 
-if (Platform.OS === 'web') installWebHold();
+installWebHold();
 keepVideosReady();
 
 // Web: no browser focus ring / white box around text fields, and no tap highlight flash.
-if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('wp-input-reset')) {
+if (typeof document !== 'undefined' && !document.getElementById('wp-input-reset')) {
   const st = document.createElement('style');
   st.id = 'wp-input-reset';
   st.textContent =
@@ -123,7 +119,6 @@ export default function RootLayout() {
   // Expo's web page has a white background, which Chrome on Android shows for a moment when you pull
   // past the top or bottom of a page.
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
     document.documentElement.style.backgroundColor = colors.background;
     document.body.style.backgroundColor = colors.background;
   }, []);

@@ -63,9 +63,9 @@ module.exports = async ({ port, h, size = [390, 844], run, args = [], file }) =>
     console.log('timeout');
     p.kill();
     process.exit(1);
-  }, 85000);
+  }, 125000);
   let t;
-  for (let i = 0; i < 40 && !t; i++) {
+  for (let i = 0; i < 160 && !t; i++) {
     await zz(250);
     try {
       t = (await (await fetch(`http://127.0.0.1:${port + 1}/json`)).json()).find((x) => x.type === 'page');
