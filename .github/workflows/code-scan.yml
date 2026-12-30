@@ -1,0 +1,46 @@
+name: Code scan
+
+# GitHub's own scanner (CodeQL), over the server, the web app, the phone and TV apps and these workflows.
+on:
+  push:
+    branches: [windows-infinidysk]
+    paths: ['.github/workflows/code-scan.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build: none
+          - language: javascript-typescript
+            build: none
+          - language: java-kotlin
+            build: manual
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.build == 'manual'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build }}
+      - name: Compile the apps
+        if: matrix.build == 'manual'
+        working-directory: native
+        run: bash ./gradlew :app:compilePhoneReleaseKotlin :app:compileTvReleaseKotlin --no-daemon --no-build-cache
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: ${{ matrix.language }}
