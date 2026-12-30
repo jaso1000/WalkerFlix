@@ -121,7 +121,7 @@ export default function ServiceSettingsScreen() {
 
   return (
     <SettingsPage title={meta.label}>
-      <Hint>{meta.description}</Hint>
+      {builtIn ? null : <Hint>{meta.description}</Hint>}
       <CardBlock>
         <ListRow label={`Use ${meta.label}`} detail="In this profile" toggle={on} onPress={() => setEnabled(meta.name, !on)} />
       </CardBlock>
