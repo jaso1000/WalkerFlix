@@ -6,7 +6,7 @@
 // Everything is matched to TMDB ids (what the rest of the app uses): Radarr has them; Sonarr v4
 // and Plex usually do, with a TMDB lookup by TVDB id as the fallback.
 import { ListItem, Progress } from '../watchStore';
-import { ServiceConfig } from '../types';
+import { noSlash, ServiceConfig } from '../types';
 import { tmdb as tmdbShared, TmdbError } from './tmdbClient';
 
 export interface ImportSources {
@@ -22,7 +22,7 @@ export interface ImportResult {
 }
 
 const TIMEOUT = 60_000;
-const trim = (u: string) => u.replace(/\/+$/, '');
+const trim = noSlash;
 
 async function getJson<T>(url: string, headers: Record<string, string>): Promise<T> {
   const res = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(TIMEOUT) });

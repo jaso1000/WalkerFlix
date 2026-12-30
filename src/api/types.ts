@@ -21,6 +21,8 @@ export interface ServiceConfig {
   // should use (src/api/webProxy.ts).
   isConfigured?: boolean;
   hasApiKey?: boolean;
+  /** InfiniDysk installed beside a Windows server: used without being set up. */
+  builtIn?: boolean;
   hasPassword?: boolean;
   profileId?: string;
 }

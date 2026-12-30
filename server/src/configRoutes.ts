@@ -37,7 +37,7 @@ import {
 } from './store';
 import { validateIdParam } from './auth';
 import { hiddenKeys } from './watchStore';
-import { isShared, serviceFor } from './limits';
+import { besideUs, isShared, serviceFor } from './limits';
 import { cleanPlayerPrefs, cleanProfile, isSafeId, isServiceName, Profile, SectionId, ServiceConfig, ServiceName, StartupSectionId, Wheel } from './types';
 
 export const configRouter = Router();
@@ -110,7 +110,8 @@ configRouter.get('/config/:profileId/:service', (req, res) => {
   }
   const config = getServiceConfig(req.userId!, profileId, service);
   if (!config) {
-    res.json({ isConfigured: false });
+    const beside = service === 'infinidysk' ? serviceFor(req.userId!, profileId, service) : undefined;
+    res.json(beside ? { isConfigured: true, baseUrl: beside.baseUrl, hasApiKey: true, builtIn: true } : { isConfigured: false });
     return;
   }
   res.json({
@@ -158,7 +159,9 @@ configRouter.put('/config/:profileId/:service', (req, res) => {
   // `mergeServiceConfig` always returns a real ServiceConfig here (never
   // undefined) since `body` is a real object, not undefined.
   const next = mergeServiceConfig(getServiceConfig(req.userId!, profileId, service), body) as ServiceConfig;
-  setServiceConfig(req.userId!, profileId, service, next);
+  // Saving the one beside us as it was shown: it's used without being saved.
+  const same = service === 'infinidysk' && !next.apiKey && next.baseUrl === besideUs()?.baseUrl;
+  if (!same) setServiceConfig(req.userId!, profileId, service, next);
   res.json({ ok: true });
 });
 

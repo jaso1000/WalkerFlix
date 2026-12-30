@@ -302,6 +302,13 @@ export function isSafeId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) && !RESERVED_KEYS.has(value);
 }
 
+/** An address without the slashes at its end. Not a regular expression: a long run of slashes makes one of those take minutes. */
+export function noSlash(url: string): string {
+  let n = url.length;
+  while (n && url[n - 1] === '/') n--;
+  return url.slice(0, n);
+}
+
 export const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb'];
 
 // Mirrors src/lib/profiles.ts's newProfileId() exactly - good enough for a

@@ -103,6 +103,7 @@ async function play(ffmpegDir) {
   await wait(15_000); // past where it stops reading for a bit
   for (const n of [3, 12, 14, 30, 31]) ok(`part ${n}, further on`, good(await part(`v-${n}.ts`)));
   ok('the last part', good(await part('v-49.ts')));
+  await json('DELETE', '/api/config/default/infinidysk'); // back to the one that came with it, if one did
   dysk.close();
   dysk.closeAllConnections();
 }

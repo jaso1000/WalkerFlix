@@ -1,27 +1,93 @@
 name: Windows installer
 
-# Builds the Windows server's installer on Linux (scripts/build-windows-installer.sh), then tries it on a real
-# Windows machine: install, play and convert a film, update from inside, undo an update that doesn't start,
-# and uninstall. The installer that was tested is kept with the run, to attach to a release.
+# Builds InfiniDysk for Windows (windows/infinidysk/) and the Windows server's installer (on Linux,
+# scripts/build-windows-installer.sh), then tries it on real Windows machines: install, play and convert a film,
+# update from inside, undo an update that doesn't start, and uninstall; and an update from the first version,
+# which came without InfiniDysk. The installer that was tested is kept with the run, to attach to a release.
 on:
   workflow_dispatch:
+    inputs:
+      engine_tests:
+        description: Run InfiniDysk's own tests too (slow, and some can only pass on Linux)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  infinidysk:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # Compiling it takes a while, so the result is kept until something it's made from changes.
+      - uses: actions/cache@v4
+        id: made
+        with:
+          path: idysk
+          key: infinidysk-${{ hashFiles('windows/infinidysk/build.sh', 'windows/infinidysk/windows.patch', 'windows/infinidysk/usenet.rs', 'windows/infinidysk/winix/**') }}
+      - uses: actions/setup-node@v4
+        if: steps.made.outputs.cache-hit != 'true'
+        with:
+          node-version: 26
+      - name: Build
+        if: steps.made.outputs.cache-hit != 'true'
+        run: bash windows/infinidysk/build.sh /d/dysk idysk
+      - name: Check its packages for known problems
+        run: |
+          curl -fsSL -o scan.exe https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_windows_amd64.exe
+          echo 'aa70d283726977941ff7a0f227601f763b359b68d81f24e8514e7fe7b90809af  scan.exe' | sha256sum -c --quiet
+          ./scan.exe scan source --config windows/infinidysk/osv-scanner.toml -L idysk/Cargo.lock -L package-lock.json:idysk/ui-package-lock.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: infinidysk
+          path: idysk
+          if-no-files-found: error
+          retention-days: 7
+
+  engine-tests:
+    if: inputs.engine_tests
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Its own tests
+        shell: bash
+        run: |
+          mkdir out
+          sed 's/^cargo build.*usenet$/exit 0/; s/^cargo build.*infinidysk$/cargo test --workspace --lib --no-fail-fast 2>\&1 | tee "$OUT\/tests.log" || true/' windows/infinidysk/build.sh > windows/infinidysk/test.sh
+          bash windows/infinidysk/test.sh /d/dysk out
+          grep -E '^test result|^test .* FAILED' out/tests.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-tests
+          path: out/tests.log
+          retention-days: 7
+
   build:
+    needs: infinidysk
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: infinidysk
+          path: idysk
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - name: Install NSIS
         run: sudo apt-get update -q && sudo apt-get install -y -q nsis imagemagick
       - name: Build
-        run: TEST_SETUPS=1 bash scripts/build-windows-installer.sh
+        run: INFINIDYSK_DIR=idysk TEST_SETUPS=1 bash scripts/build-windows-installer.sh
       - uses: actions/upload-artifact@v4
         with:
           name: WalkerFlix-Server-Setup
@@ -41,8 +107,10 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    env:
+    env: &where
       PORT: '3456'
+      DYSK: C:\ProgramData\WalkerFlix InfiniDysk
+      DYSK_SID: S-1-5-80-95596759-1113263861-3836093484-1673107532-3057381808
       DATA: C:\ProgramData\WalkerFlix
       APP: C:\Program Files\WalkerFlix Server
       SID: S-1-5-80-3529651446-3010604706-3626100938-2708697853-2246316186
@@ -55,6 +123,7 @@ jobs:
         with:
           path: setups
           merge-multiple: true
+          pattern: '{WalkerFlix-Server-Setup,test-setups,infinidysk}'
 
       # The rest carry on after one fails, to say everything that's wrong at once.
       - name: Install
@@ -88,6 +157,31 @@ jobs:
           if ($port -ne $env:PORT) { throw "Firewall rule is for port $port" }
           (Get-FileHash "$env:DATA\walkerlab.key").Hash | Out-File key-hash.txt
 
+      - name: InfiniDysk runs as its own account too, for this computer only
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          $s = Get-CimInstance Win32_Service -Filter "Name='WalkerFlixInfiniDysk'"
+          $s | Format-List Name, StartName, StartMode, State
+          if ($s.StartName -ne 'NT SERVICE\WalkerFlixInfiniDysk' -or $s.StartMode -ne 'Auto') { throw 'Not set up as it should be' }
+          $p = Get-Process infinidysk
+          $on = Get-NetTCPConnection -OwningProcess $p.Id -State Listen
+          $on | Format-Table LocalAddress, LocalPort
+          if ($on | Where-Object LocalAddress -ne '127.0.0.1') { throw 'Other computers can reach it' }
+          function Sids($path) { (Get-Acl $path).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object AccessControlType -eq Allow | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique }
+          foreach ($d in $env:DYSK, "$env:DYSK\config", "$env:DYSK\config\infinidysk.sqlite") {
+            $extra = Sids $d | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544', $env:DYSK_SID }
+            if ($extra) { throw "$d is open to: $extra" }
+          }
+          $extra = Sids "$env:DYSK\walkerflix.key" | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544', $env:DYSK_SID, $env:SID }
+          if ($extra) { throw "The key is open to: $extra" }
+          if ((Get-Content "$env:DYSK\walkerflix.key").Length -ne 64) { throw 'Odd key' }
+          if ((Sids $env:APP) -contains $env:DYSK_SID) { throw 'It may change its own program' }
+          if ((Sids $env:DATA) -contains $env:DYSK_SID) { throw 'It may read WalkerFlix''s settings' }
+
+      - name: Plays a film from (pretend) Usenet
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node windows/dysk.mjs play $env:PORT setups\usenet.exe "$env:APP\ffmpeg"
+
       - name: Plays and converts a film
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node windows/test.mjs play $env:PORT "$env:APP\ffmpeg"
@@ -100,6 +194,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           if ((Get-ItemProperty 'HKLM:\Software\WalkerFlix Server').Port -ne $env:PORT) { throw 'The port changed' }
           if (-not (Select-String -Path "$env:APP\WalkerFlixService.xml" -Pattern 'Films &amp; more' -Quiet)) { throw 'The folders were forgotten' }
+          node windows/dysk.mjs again $env:PORT
+          if ($LASTEXITCODE) { exit 1 }
 
       - name: Undoes one that does not start
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -108,6 +204,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           if ((Get-FileHash "$env:DATA\walkerlab.key").Hash -ne (Get-Content key-hash.txt)) { throw 'The key changed' }
           if (Test-Path "$env:APP\update\old") { throw 'The old copy was left behind' }
+          if (Test-Path "$env:DYSK\before-update") { throw 'The copy of InfiniDysk''s settings was left behind' }
+          node windows/dysk.mjs again $env:PORT
+          if ($LASTEXITCODE) { exit 1 }
 
       - name: Uninstalls, and keeps the settings
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -116,6 +215,10 @@ jobs:
           $p = Start-Process "$env:APP\uninstall.exe" -ArgumentList "/S _?=$env:APP" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Uninstaller exited with $($p.ExitCode)" }
           if (Get-Service WalkerFlix -ErrorAction SilentlyContinue) { throw 'The service is still there' }
+          if (Get-Service WalkerFlixInfiniDysk -ErrorAction SilentlyContinue) { throw 'InfiniDysk is still there' }
+          $left = Get-ChildItem $env:APP -Recurse -Name -ErrorAction SilentlyContinue | Where-Object { $_ -ne 'uninstall.exe' } # still running, from in there
+          if ($left) { throw "Left behind: $left" }
+          if (-not (Test-Path "$env:DYSK\config\infinidysk.sqlite")) { throw 'InfiniDysk''s settings were deleted' }
           if (Get-NetFirewallRule -DisplayName 'WalkerFlix Server' -ErrorAction SilentlyContinue) { throw 'The firewall rule is still there' }
           if (Get-ScheduledTask 'WalkerFlix Server Update' -ErrorAction SilentlyContinue) { throw 'The updater is still there' }
           if (-not (Test-Path "$env:DATA\walkerlab.key")) { throw 'The settings were deleted' }
@@ -128,8 +231,54 @@ jobs:
           Get-ScheduledTaskInfo 'WalkerFlix Server Update' -ErrorAction SilentlyContinue | Format-List LastRunTime, LastTaskResult
           icacls $env:DATA; icacls $env:APP
           # The service keeps its logs open, so read them with shared access.
-          Get-ChildItem "$env:DATA\logs" -ErrorAction SilentlyContinue | ForEach-Object {
+          icacls $env:DYSK
+          Get-ChildItem "$env:DATA\logs", "$env:DYSK\logs", "$env:DYSK\config\logs" -ErrorAction SilentlyContinue | ForEach-Object {
             "== $($_.Name)"
             $fs = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite')
             try { (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
           }
+
+  from-the-first:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env: *where
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: setups
+          merge-multiple: true
+          pattern: '{WalkerFlix-Server-Setup,test-setups,infinidysk}'
+      - name: Install 0.3.87
+        run: |
+          Invoke-WebRequest https://github.com/jaso1000/WalkerFlix/releases/download/v0.3.87/WalkerFlix-Server-Setup.exe -OutFile first.exe
+          $p = Start-Process (Resolve-Path first.exe) -ArgumentList "/S /PORT=$env:PORT" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+      - name: It updates itself, and InfiniDysk isn't added by surprise
+        run: |
+          Set-ItemProperty 'HKLM:\Software\WalkerFlix Server' UpdateSource 'http://127.0.0.1:9777/latest'
+          node windows/test.mjs update $env:PORT setups\newer.exe 99.0.0
+          if ($LASTEXITCODE) { exit 1 }
+          if (Get-Service WalkerFlixInfiniDysk -ErrorAction SilentlyContinue) { throw 'InfiniDysk was added' }
+          if (Test-Path "$env:APP\infinidysk") { throw 'Its files were left' }
+      - name: The installer can add it, with port 3002 already in use
+        run: |
+          $busy = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 3002); $busy.Start()
+          $p = Start-Process (Resolve-Path setups\newer.exe) -ArgumentList '/S /INFINIDYSK=yes' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          if ((Get-ItemProperty 'HKLM:\Software\WalkerFlix Server').InfiniDyskPort -ne '3003') { throw 'Odd port' }
+          Start-Sleep 5
+          node windows/dysk.mjs play $env:PORT setups\usenet.exe "$env:APP\ffmpeg"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: And everything can be removed
+        run: |
+          $p = Start-Process "$env:APP\uninstall.exe" -ArgumentList "/S /PURGE _?=$env:APP" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller exited with $($p.ExitCode)" }
+          foreach ($d in $env:DATA, $env:DYSK) { if (Test-Path $d) { throw "$d is still there" } }

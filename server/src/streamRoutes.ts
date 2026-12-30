@@ -24,7 +24,7 @@ import { pickQuality, tallOf, typeOf, VideoInfo } from './webVideo';
 import { keptFile } from './keepStore';
 import { sending } from './nowPlaying';
 import { openUrl } from './services/openUrl';
-import { ServiceConfig } from './types';
+import { noSlash, ServiceConfig } from './types';
 
 export const streamRouter = Router();
 
@@ -85,7 +85,7 @@ async function linkFor(idysk: ServiceConfig | null, key: string, path: string): 
     cache.set(key, entry);
     return entry;
   }
-  const base = idysk.baseUrl.replace(/\/+$/, '');
+  const base = noSlash(idysk.baseUrl);
   const res = await fetch(`${base}/api/v1/links`, {
     method: 'POST',
     headers: { 'X-Api-Key': idysk.apiKey, 'Content-Type': 'application/json' },

@@ -93,16 +93,19 @@ Sign in with `http://192.168.1.10:3001` and your username and password.
 This runs the server as a Windows service. It works, but has had far less use than Docker, so please
 [report problems](../../issues).
 
-InfiniDysk doesn't run on Windows. Put it on a NAS, Raspberry Pi or other Linux machine on your network first.
+InfiniDysk is included. It isn't made for Windows, so this is our own build of it: report problems with it here,
+not to them. If you already run it somewhere else, the installer can use that instead.
 
 1. Download `WalkerFlix-Server-Setup.exe` from the [latest release](../../releases/latest) and run it.
    It isn't signed, so Windows may warn you: choose More info > Run anyway.
 2. Keep port `3001`, and pick your movie and TV folders if you want [Keep on server](#keep-on-server).
-3. Open `http://localhost:3001` and carry on from step 4 above.
+3. Open **InfiniDysk (Usenet provider)** from the Start menu, make its admin account and add your Usenet provider.
+4. Open `http://localhost:3001` and carry on from step 4 above. InfiniDysk is already connected.
 
 - **Updating:** Settings > Admin > Update, or turn on "Update by itself". If a new version won't start, the old one is put back.
 - **Converting video** uses the processor only, not the graphics card.
-- **Your data** is in `C:\ProgramData\WalkerFlix`, with logs. Uninstalling keeps it unless you say otherwise.
+- **InfiniDysk** can only be opened on that PC, is updated along with WalkerFlix, and can't be mounted as a drive.
+- **Your data** is in `C:\ProgramData\WalkerFlix` and `C:\ProgramData\WalkerFlix InfiniDysk`, with logs. Uninstalling keeps it unless you say otherwise.
 - **Https:** run the reverse proxy on the same computer.
 
 ## Away from home

@@ -3,9 +3,10 @@
 // typing an address doesn't help: at worst it's signed out, and signing in takes the password.
 // Set and undone in authRoutes.ts (/lock, /unlock).
 
+import { noSlash } from './types';
 /** Anything not listed is refused, so a new route is closed to locked devices until it's added here. */
 export function lockedMay(method: string, url: string, lock: string): boolean {
-  const [, , area, who, what, ...more] = url.split('?')[0].replace(/\/+$/, '').split('/');
+  const [, , area, who, what, ...more] = noSlash(url.split('?')[0]).split('/');
   const get = method === 'GET' || method === 'HEAD';
   const own = who === lock;
   switch (area) {

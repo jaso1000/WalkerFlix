@@ -23,6 +23,7 @@ interface RedactedConfigResponse {
   isConfigured: boolean;
   baseUrl?: string;
   hasApiKey?: boolean;
+  builtIn?: boolean;
   hasPassword?: boolean;
   username?: string;
   trustedCertFingerprint?: string;
@@ -43,6 +44,7 @@ async function getServiceConfigWeb(profileId: string, name: ServiceName): Promis
     trustedCertFingerprint: res.trustedCertFingerprint,
     isConfigured: true,
     hasApiKey: res.hasApiKey,
+    builtIn: res.builtIn,
     hasPassword: res.hasPassword,
     profileId,
   };

@@ -1,9 +1,11 @@
 // InfiniDysk's own API for the web app's InfiniDysk page: its key goes in a header, JSON in and out,
 // and an empty answer is fine.
-import { ProxyRequestBody, ServiceConfig } from '../types';
+import { noSlash, ProxyRequestBody, ServiceConfig } from '../types';
 
 export async function arrProxyRequest<T>(config: ServiceConfig, req: ProxyRequestBody): Promise<T> {
-  const url = new URL(config.baseUrl.replace(/\/+$/, '') + req.path);
+  // Anything else could turn the address into another one's.
+  if (typeof req.path !== 'string' || !req.path.startsWith('/')) throw new Error('Bad path.');
+  const url = new URL(noSlash(config.baseUrl) + req.path);
   if (req.params) {
     Object.entries(req.params).forEach(([key, value]) => url.searchParams.set(key, value));
   }

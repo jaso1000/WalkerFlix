@@ -1,0 +1,10 @@
+# Known problems in InfiniDysk's packages that don't matter here. Its own deny.toml says the same.
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0071"
+reason = "rsa: a timing attack on private keys. Only used to check single sign-on, with public ones. No fix yet."
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono: no longer looked after, not a hole."
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0542"
+reason = "humantime: no longer looked after, not a hole."

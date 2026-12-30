@@ -69,7 +69,7 @@ proxyRouter.post('/:profileId/:service', async (req, res) => {
     console.log(`[proxy] ${service} ${body.path} -> ok${preview}`);
     res.json(result ?? {});
   } catch (e) {
-    console.error(`[proxy] ${service} ${body.path} -> FAILED:`, e);
+    console.error('[proxy] %s %s -> FAILED:', service, body.path, e);
     res.status(502).json({ error: e instanceof Error ? e.message : 'Upstream request failed.' });
   }
 });

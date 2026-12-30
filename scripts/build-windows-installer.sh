@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Builds the Windows server's installer, WalkerFlix-Server-Setup.exe (beta): the same server and web app as
-# the Docker image, with its own Node, ffmpeg and a WinSW service wrapper, packed by NSIS
+# the Docker image, with its own Node, ffmpeg, InfiniDysk and a WinSW service wrapper, packed by NSIS
 # (windows/installer.nsi). Nothing has to be installed first.
+#
+# InfiniDysk can only be compiled on Windows (windows/infinidysk/build.sh), so its result is given in
+# INFINIDYSK_DIR.
 #
 # Builds from a commit (`git archive`), never from uncommitted work. Runs on Linux with node/npm, git, curl,
 # unzip, makensis and optionally ImageMagick for the icon; .github/workflows/windows-installer.yml does that,
@@ -25,6 +28,8 @@ WINSW_SHA256="b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f"
 FFMPEG_VERSION="9.1"
 FFMPEG_SHA256="b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 
+IDYSK="$(cd "${INFINIDYSK_DIR:?the folder windows/infinidysk/build.sh made}" && pwd)"
+
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="$REPO_DIR/dist-windows"
 WORK="$(mktemp -d)"
@@ -32,7 +37,7 @@ trap 'rm -rf "$WORK"' EXIT
 SRC="$WORK/src"
 STAGE="$WORK/stage"
 DL="$WORK/dl"
-mkdir -p "$SRC" "$STAGE/app" "$STAGE/node" "$STAGE/ffmpeg" "$STAGE/update" "$DL" "$OUT_DIR"
+mkdir -p "$SRC" "$STAGE/app" "$STAGE/node" "$STAGE/ffmpeg" "$STAGE/infinidysk" "$STAGE/update" "$DL" "$OUT_DIR"
 
 if ! command -v makensis >/dev/null; then
   echo "makensis not found - install NSIS (apt install nsis)." >&2
@@ -73,6 +78,8 @@ unzip -q -j "$DL/ffmpeg.zip" "$FFMPEG_DIR/bin/ffmpeg.exe" "$FFMPEG_DIR/bin/ffpro
 cp "$SRC/windows/update.ps1" "$STAGE/update/"
 cp "$DL/winsw.exe" "$STAGE/WalkerFlixService.exe"
 cp "$SRC/LICENSE" "$STAGE/LICENSE"
+cp "$IDYSK/infinidysk.exe" "$IDYSK/LICENSE" "$IDYSK/version.txt" "$SRC/windows/infinidysk/setup.js" "$STAGE/infinidysk/"
+cp "$DL/winsw.exe" "$STAGE/infinidysk/WalkerFlixInfiniDysk.exe"
 
 MAGICK="$(command -v magick || command -v convert || true)"
 ICON=()

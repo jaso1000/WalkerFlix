@@ -2,6 +2,7 @@
 ;   ${STAGE}\app\                    the server (dist\, node_modules\, package.json) + public\ (the web app)
 ;   ${STAGE}\node\node.exe           its own Node: nothing needs to be installed first
 ;   ${STAGE}\ffmpeg\                 ffmpeg.exe, ffprobe.exe and their licence
+;   ${STAGE}\infinidysk\             InfiniDysk for Windows (windows/infinidysk/), its licence and its own WinSW
 ;   ${STAGE}\update\update.ps1       Settings > Admin > Update
 ;   ${STAGE}\WalkerFlixService.exe    WinSW, which runs it as a service
 ;   ${STAGE}\LICENSE
@@ -10,13 +11,16 @@
 ;   C:\Program Files\WalkerFlix Server\   the program, replaced whole by an update
 ;   C:\ProgramData\WalkerFlix\            settings, key and logs: never touched by an update, and kept
 ;                                         on uninstall unless asked
+;   C:\ProgramData\WalkerFlix InfiniDysk\  the same for InfiniDysk, with the key WalkerFlix opens it with
 ;
 ; The service runs as its own account (NT SERVICE\WalkerFlix), as it reads files from the internet: it can
 ; write to its data folder and the folders chosen for "Keep on server", and nothing else. It can't change its
 ; own program, so updating is a scheduled task that runs as SYSTEM, which it may start and nothing more.
+; InfiniDysk is a second service with an account of its own (NT SERVICE\WalkerFlixInfiniDysk), which can only
+; write to its own data folder. Only this computer can reach it: WalkerFlix passes films on to everyone else.
 ;
-; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/MOVIES="D:\My movies"] [/TV=D:\TV] [/D=C:\path]   (/D last)
-; Silent uninstall: uninstall.exe /S [/PURGE]   (/PURGE also deletes the data folder)
+; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/INFINIDYSK=yes|no] [/MOVIES="D:\My movies"] [/TV=D:\TV] [/D=C:\path]   (/D last)
+; Silent uninstall: uninstall.exe /S [/PURGE]   (/PURGE also deletes the data folders)
 
 Unicode true
 !include "MUI2.nsh"
@@ -40,6 +44,8 @@ Unicode true
 !define SERVICE_ID "WalkerFlix"
 ; NT SERVICE\WalkerFlix. Worked out from the name, so it's the same everywhere.
 !define SERVICE_SID "S-1-5-80-3529651446-3010604706-3626100938-2708697853-2246316186"
+!define IDYSK_ID "WalkerFlixInfiniDysk"
+!define IDYSK_SID "S-1-5-80-95596759-1113263861-3836093484-1673107532-3057381808"
 !define TASK "WalkerFlix Server Update"
 !define REGKEY "Software\WalkerFlix Server"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\WalkerFlixServer"
@@ -82,12 +88,17 @@ Var TV
 Var MoviesField
 Var TVField
 Var PrevInstallDir
+Var Idysk ; "1": InfiniDysk is installed here too
+Var IdyskPort
+Var IdyskDir
+Var IdyskHere
 
-!define MUI_WELCOMEPAGE_TEXT "This installs ${APPNAME} ${VERSION} as a Windows service.$\r$\n$\r$\nIt's a beta: the Docker version has had far more use.$\r$\n$\r$\nYou also need InfiniDysk, which doesn't run on Windows. It can be on another computer or NAS on your network.$\r$\n$\r$\nIf ${APPNAME} is already installed, it's updated and your settings are kept."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APPNAME} ${VERSION} as a Windows service.$\r$\n$\r$\nIt's a beta: the Docker version has had far more use.$\r$\n$\r$\nIt can install InfiniDysk too, which does the streaming. You'll need a Usenet provider and an indexer.$\r$\n$\r$\nIf ${APPNAME} is already installed, it's updated and your settings are kept."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${STAGE}\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom PortPage PortPageLeave
+Page custom IdyskPage IdyskPageLeave
 Page custom FoldersPage FoldersPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN
@@ -109,6 +120,7 @@ Function .onInit
   SetShellVarContext all
   SetRegView 64
   StrCpy $DataDir "$APPDATA\WalkerFlix"  ; $APPDATA = C:\ProgramData under SetShellVarContext all
+  StrCpy $IdyskDir "$APPDATA\WalkerFlix InfiniDysk"
   ReadRegStr $PrevInstallDir HKLM "${REGKEY}" "InstallDir"
   ; An update goes where it already is, unless /D= says otherwise. (InstallDirRegKey looks in the 32-bit registry.)
   ${If} $PrevInstallDir != ""
@@ -133,6 +145,26 @@ Function .onInit
     MessageBox MB_ICONSTOP "Invalid port '$Port' - use a number from 1 to 65535." /SD IDOK
     SetErrorLevel 2
     Abort
+  ${EndIf}
+
+  ; From before it came with one, there's already an InfiniDysk somewhere else.
+  ReadRegStr $IdyskPort HKLM "${REGKEY}" "InfiniDyskPort"
+  ReadRegStr $Idysk HKLM "${REGKEY}" "InfiniDysk"
+  ${If} $Idysk == ""
+    ${If} $PrevInstallDir == ""
+      StrCpy $Idysk "1"
+    ${Else}
+      StrCpy $Idysk "0"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/INFINIDYSK=" $R1
+  ${IfNot} ${Errors}
+    ${If} $R1 == "no"
+      StrCpy $Idysk "0"
+    ${Else}
+      StrCpy $Idysk "1"
+    ${EndIf}
   ${EndIf}
 
   ReadRegStr $Movies HKLM "${REGKEY}" "Movies"
@@ -186,6 +218,38 @@ Function PortPageLeave
   ${If} $0 != "ok"
     MessageBox MB_ICONEXCLAMATION "Enter a port number from 1 to 65535."
     Abort
+  ${EndIf}
+FunctionEnd
+
+Function IdyskPage
+  !insertmacro MUI_HEADER_TEXT "InfiniDysk" "It streams from your Usenet provider, and WalkerFlix plays from it."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateRadioButton} 0 0 100% 12u "Install it on this PC"
+  Pop $IdyskHere
+  ${NSD_CreateLabel} 12u 14u 280u 24u "WalkerFlix is connected to it for you. You add your Usenet provider afterwards, from the Start menu."
+  Pop $0
+  ${NSD_CreateRadioButton} 0 46u 100% 12u "I already have one, on another computer or NAS"
+  Pop $1
+  ${NSD_CreateLabel} 12u 60u 280u 24u "Enter its address and key in WalkerFlix's settings."
+  Pop $0
+  ${If} $Idysk == "1"
+    ${NSD_Check} $IdyskHere
+  ${Else}
+    ${NSD_Check} $1
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function IdyskPageLeave
+  ${NSD_GetState} $IdyskHere $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $Idysk "1"
+  ${Else}
+    StrCpy $Idysk "0"
   ${EndIf}
 FunctionEnd
 
@@ -289,6 +353,17 @@ Section "Install"
       Pop $0
     ${EndIf}
   ${EndIf}
+  ${If} $PrevInstallDir != ""
+  ${AndIf} ${FileExists} "$PrevInstallDir\infinidysk\${IDYSK_ID}.xml"
+    DetailPrint "Stopping InfiniDysk..."
+    nsExec::ExecToLog '"$PrevInstallDir\infinidysk\${IDYSK_ID}.exe" stopwait'
+    Pop $0
+    ${If} $PrevInstallDir != $INSTDIR
+    ${OrIf} $Idysk != "1"
+      nsExec::ExecToLog '"$PrevInstallDir\infinidysk\${IDYSK_ID}.exe" uninstall'
+      Pop $0
+    ${EndIf}
+  ${EndIf}
 
   ; Replace program files wholesale so stale web bundles/deps never linger.
   ; Only ever removes our own subfolders, and only if this is our install.
@@ -296,6 +371,7 @@ Section "Install"
     RMDir /r "$INSTDIR\app"
     RMDir /r "$INSTDIR\node"
     RMDir /r "$INSTDIR\ffmpeg"
+    RMDir /r "$INSTDIR\infinidysk"
   ${EndIf}
 
   SetOutPath "$INSTDIR"
@@ -312,6 +388,11 @@ Section "Install"
     ${EndIf}
   ${EndIf}
   File /r "${STAGE}\*"
+  ${If} $Idysk == "1"
+    Call InstallIdysk
+  ${Else}
+    RMDir /r "$INSTDIR\infinidysk"
+  ${EndIf}
 
   CreateDirectory "$DataDir\logs"
   CreateDirectory "$DataDir\temp"
@@ -346,6 +427,10 @@ Section "Install"
   ; Without these it would look for C:\media, as in Docker.
   FileWriteUTF16LE $0 '  <env name="WALKERFLIX_MOVIES_DIR" value="$R3"/>$\r$\n'
   FileWriteUTF16LE $0 '  <env name="WALKERFLIX_TV_DIR" value="$R4"/>$\r$\n'
+  ${If} $Idysk == "1"
+    FileWriteUTF16LE $0 '  <env name="WALKERFLIX_INFINIDYSK_URL" value="http://127.0.0.1:$IdyskPort"/>$\r$\n'
+    FileWriteUTF16LE $0 '  <env name="WALKERFLIX_INFINIDYSK_KEY_FILE" value="$IdyskDir\walkerflix.key"/>$\r$\n'
+  ${EndIf}
   FileWriteUTF16LE $0 '  <startmode>Automatic</startmode>$\r$\n'
   FileWriteUTF16LE $0 '  <onfailure action="restart" delay="10 sec"/>$\r$\n'
   FileWriteUTF16LE $0 '  <onfailure action="restart" delay="30 sec"/>$\r$\n'
@@ -403,6 +488,21 @@ Section "Install"
     Pop $0
   ${EndIf}
 
+  ${If} $Idysk == "1"
+    ; Made in a folder that's locked already. WalkerFlix may read it, and nothing else in there.
+    nsExec::ExecToLog '"$INSTDIR\node\node.exe" "$INSTDIR\infinidysk\setup.js" key "$IdyskDir\walkerflix.key"'
+    Pop $0
+    ${If} $0 == 0
+      nsExec::ExecToLog 'icacls "$IdyskDir\walkerflix.key" /grant *${SERVICE_SID}:R /Q'
+      Pop $0
+    ${EndIf}
+    ${If} $0 != 0
+      MessageBox MB_ICONSTOP "Couldn't make the key WalkerFlix opens InfiniDysk with ($0)." /SD IDOK
+      SetErrorLevel 6
+      Abort
+    ${EndIf}
+  ${EndIf}
+
   ; The updater: runs as SYSTEM, and the service may read and start it (FRFX) but not change it.
   DetailPrint "Adding the updater..."
   InitPluginsDir
@@ -433,6 +533,8 @@ Section "Install"
   WriteRegStr HKLM "${REGKEY}" "Version" "${VERSION}"
   WriteRegStr HKLM "${REGKEY}" "Movies" "$Movies"
   WriteRegStr HKLM "${REGKEY}" "TV" "$TV"
+  WriteRegStr HKLM "${REGKEY}" "InfiniDysk" "$Idysk"
+  WriteRegStr HKLM "${REGKEY}" "InfiniDyskPort" "$IdyskPort"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME} (beta)"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "WalkerFlix"
@@ -450,6 +552,19 @@ Section "Install"
   WriteINIStr "$SMPROGRAMS\WalkerFlix Server\Open WalkerFlix.url" "InternetShortcut" "URL" "http://localhost:$Port/"
   CreateShortcut "$SMPROGRAMS\WalkerFlix Server\Uninstall WalkerFlix Server.lnk" "$INSTDIR\uninstall.exe"
 
+  ${If} $Idysk == "1"
+    WriteINIStr "$SMPROGRAMS\WalkerFlix Server\InfiniDysk (Usenet provider).url" "InternetShortcut" "URL" "http://localhost:$IdyskPort/"
+    DetailPrint "Starting InfiniDysk..."
+    nsExec::ExecToLog '"$INSTDIR\infinidysk\${IDYSK_ID}.exe" start'
+    Pop $0
+    ${If} $0 != 0
+      MessageBox MB_ICONEXCLAMATION "InfiniDysk was installed but didn't start (exit code $0). Check the logs in $IdyskDir\logs." /SD IDOK
+      SetErrorLevel 4
+    ${EndIf}
+  ${Else}
+    Delete "$SMPROGRAMS\WalkerFlix Server\InfiniDysk (Usenet provider).url"
+  ${EndIf}
+
   DetailPrint "Starting the ${APPNAME} service..."
   nsExec::ExecToLog '"$INSTDIR\WalkerFlixService.exe" start'
   Pop $0
@@ -459,11 +574,90 @@ Section "Install"
   ${EndIf}
 SectionEnd
 
+; Everything but its key and starting it, which come once WalkerFlix's own service is there. Uses $0 and $R1-$R2.
+Function InstallIdysk
+  ${If} $IdyskPort == ""
+  ${OrIf} $IdyskPort == $Port
+    nsExec::ExecToStack '"$INSTDIR\node\node.exe" "$INSTDIR\infinidysk\setup.js" port $Port'
+    Pop $0
+    Pop $IdyskPort
+    ${If} $0 != 0
+      MessageBox MB_ICONSTOP "Couldn't find a free port for InfiniDysk ($0)." /SD IDOK
+      SetErrorLevel 6
+      Abort
+    ${EndIf}
+  ${EndIf}
+  CreateDirectory "$IdyskDir\config"
+  CreateDirectory "$IdyskDir\logs"
+  CreateDirectory "$IdyskDir\temp"
+  ${WordReplace} "$INSTDIR" "&" "&amp;" "+" $R1
+  ${WordReplace} "$IdyskDir" "&" "&amp;" "+" $R2
+  FileOpen $0 "$INSTDIR\infinidysk\${IDYSK_ID}.xml" w
+  FileWriteUTF16LE /BOM $0 '<?xml version="1.0" encoding="UTF-16"?>$\r$\n'
+  FileWriteUTF16LE $0 '<service>$\r$\n'
+  FileWriteUTF16LE $0 '  <id>${IDYSK_ID}</id>$\r$\n'
+  FileWriteUTF16LE $0 '  <name>InfiniDysk for WalkerFlix</name>$\r$\n'
+  FileWriteUTF16LE $0 '  <description>Streams from your Usenet provider for WalkerFlix (port $IdyskPort, this PC only).</description>$\r$\n'
+  FileWriteUTF16LE $0 '  <executable>$R1\infinidysk\infinidysk.exe</executable>$\r$\n'
+  FileWriteUTF16LE $0 '  <workingdirectory>$R2</workingdirectory>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="INFINIDYSK_CONFIG_DIR" value="$R2\config"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="INFINIDYSK_LISTEN" value="127.0.0.1:$IdyskPort"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="INFINIDYSK_FFPROBE" value="$R1\ffmpeg\ffprobe.exe"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="INFINIDYSK__AUTH__API_KEY_FILE" value="$R2\walkerflix.key"/>$\r$\n'
+  ; Windows has no FUSE. New versions of it come with WalkerFlix's.
+  FileWriteUTF16LE $0 '  <env name="INFINIDYSK__MOUNT__FUSE" value="false"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="INFINIDYSK__UPDATE__CHECK" value="false"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="PATH" value="$SYSDIR;$WINDIR"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="TEMP" value="$R2\temp"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="TMP" value="$R2\temp"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <startmode>Automatic</startmode>$\r$\n'
+  FileWriteUTF16LE $0 '  <onfailure action="restart" delay="10 sec"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <onfailure action="restart" delay="30 sec"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <resetfailure>1 hour</resetfailure>$\r$\n'
+  FileWriteUTF16LE $0 '  <stoptimeout>20 sec</stoptimeout>$\r$\n'
+  FileWriteUTF16LE $0 '  <logpath>$R2\logs</logpath>$\r$\n'
+  FileWriteUTF16LE $0 '  <log mode="roll-by-size">$\r$\n'
+  FileWriteUTF16LE $0 '    <sizeThreshold>10240</sizeThreshold>$\r$\n'
+  FileWriteUTF16LE $0 '    <keepFiles>5</keepFiles>$\r$\n'
+  FileWriteUTF16LE $0 '  </log>$\r$\n'
+  FileWriteUTF16LE $0 '</service>$\r$\n'
+  FileClose $0
+
+  nsExec::Exec 'sc.exe query ${IDYSK_ID}'
+  Pop $0
+  ${If} $0 != 0
+    DetailPrint "Registering InfiniDysk..."
+    nsExec::ExecToLog '"$INSTDIR\infinidysk\${IDYSK_ID}.exe" install'
+    Pop $0
+    ${If} $0 != 0
+      MessageBox MB_ICONSTOP "Couldn't register the InfiniDysk Windows service (exit code $0)." /SD IDOK
+      SetErrorLevel 3
+      Abort
+    ${EndIf}
+  ${EndIf}
+  nsExec::ExecToLog 'sc.exe config ${IDYSK_ID} obj= "NT SERVICE\${IDYSK_ID}"'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP "Couldn't set the account for the InfiniDysk service (exit code $0)." /SD IDOK
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
+  ; Its folder will hold the Usenet provider's password. As for WalkerFlix's own, below.
+  nsExec::ExecToLog 'icacls "$IdyskDir" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *${IDYSK_SID}:(OI)(CI)M /Q'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP "Couldn't restrict permissions on $IdyskDir (icacls exit code $0), so nothing was started." /SD IDOK
+    SetErrorLevel 5
+    Abort
+  ${EndIf}
+FunctionEnd
+
 ; ---------------------------------------------------------------------------
 Function un.onInit
   SetShellVarContext all
   SetRegView 64
   StrCpy $DataDir "$APPDATA\WalkerFlix"  ; $APPDATA = C:\ProgramData under SetShellVarContext all
+  StrCpy $IdyskDir "$APPDATA\WalkerFlix InfiniDysk"
 FunctionEnd
 
 Section "Uninstall"
@@ -475,6 +669,12 @@ Section "Uninstall"
   Pop $0
   nsExec::ExecToLog '"$INSTDIR\WalkerFlixService.exe" uninstall'
   Pop $0
+  ${If} ${FileExists} "$INSTDIR\infinidysk\${IDYSK_ID}.xml"
+    nsExec::ExecToLog '"$INSTDIR\infinidysk\${IDYSK_ID}.exe" stopwait'
+    Pop $0
+    nsExec::ExecToLog '"$INSTDIR\infinidysk\${IDYSK_ID}.exe" uninstall'
+    Pop $0
+  ${EndIf}
   nsExec::Exec 'netsh advfirewall firewall delete rule name="${FWRULE}"'
   Pop $0
   nsExec::Exec 'schtasks.exe /delete /f /tn "${TASK}"'
@@ -496,6 +696,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\node"
   RMDir /r "$INSTDIR\ffmpeg"
+  RMDir /r "$INSTDIR\infinidysk"
   RMDir /r "$INSTDIR\update"
   Delete "$INSTDIR\WalkerFlixService.exe"
   Delete "$INSTDIR\WalkerFlixService.xml"
@@ -512,9 +713,11 @@ Section "Uninstall"
   ${un.GetOptions} $R0 "/PURGE" $R1
   ${IfNot} ${Errors}
     RMDir /r "$DataDir"
+    RMDir /r "$IdyskDir"
   ${Else}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete WalkerFlix's data in $DataDir?$\r$\n$\r$\nThis permanently deletes every account, list and setting, and can't be undone. Choose No to keep it for a future reinstall." /SD IDNO IDNO keepData
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the data in $DataDir and $IdyskDir?$\r$\n$\r$\nThis permanently deletes every account, list and setting, and your Usenet provider's details, and can't be undone. Choose No to keep it for a future reinstall." /SD IDNO IDNO keepData
       RMDir /r "$DataDir"
+      RMDir /r "$IdyskDir"
     keepData:
   ${EndIf}
 SectionEnd

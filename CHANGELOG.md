@@ -2,6 +2,16 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.88
+
+### New
+
+- **InfiniDysk on Windows (beta).** The Windows installer can now set it up too, already connected, so one PC is all you need. If you have the Windows server already, run the new installer and choose "Install it on this PC".
+
+### Security
+
+- Went through GitHub's code scanner. A signed-in account can no longer freeze the server with an oddly long address.
+
 ## 0.3.87 (2026-12-30)
 
 ### New

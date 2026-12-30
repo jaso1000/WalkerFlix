@@ -1,6 +1,7 @@
 // What the admin allows another account (Settings > Accounts): whether it uses the admin's services, the
 // highest quality, how much bandwidth each stream may take and how many can play at once. All of it is
 // applied here, on the server, so it holds whatever the app asks for.
+import fs from 'fs';
 import { Transform } from 'stream';
 import { keptHeight } from './keepStore';
 import { parseRelease } from './shared/releaseParse';
@@ -38,12 +39,28 @@ export const limitsHeader = (device?: string) => {
 export const preferredOn = (device?: string): Limits => (rulesOf(device).prefer ? setFor(device) : {});
 export const isLimited = (l: Limits) => !!(l.maxHeight || l.maxMbps || l.maxStreams);
 
+/** The InfiniDysk the Windows installer put beside this server (windows/installer.nsi). Not set anywhere else. */
+const BESIDE = process.env.WALKERFLIX_INFINIDYSK_URL;
+let besideKey = '';
+export function besideUs(): ServiceConfig | undefined {
+  if (!BESIDE) return undefined;
+  try {
+    besideKey ||= fs.readFileSync(process.env.WALKERFLIX_INFINIDYSK_KEY_FILE ?? '', 'utf8').trim();
+  } catch {
+    return undefined;
+  }
+  return besideKey ? { baseUrl: BESIDE, apiKey: besideKey } : undefined;
+}
+/** Only this computer can open it, so whatever it plays has to go through us. */
+export const onlyHere = (c: ServiceConfig) => /^https?:\/\/(127\.|localhost[:/]|localhost$|\[::1\])/i.test(c.baseUrl);
+
 /** The service this profile uses: its own, those of the profile it borrows from, or the admin's for an account that shares them. */
 export function serviceFor(userId: string, profileId: string, service: ServiceName): ServiceConfig | undefined {
   if (!isShared(userId)) {
     const all = getProfiles(userId);
     const from = all.find((p) => p.id === profileId)?.servicesFrom;
-    return getServiceConfig(userId, from && all.some((p) => p.id === from) ? from : profileId, service);
+    const own = getServiceConfig(userId, from && all.some((p) => p.id === from) ? from : profileId, service);
+    return own ?? (service === 'infinidysk' && getUserById(userId)?.role === 'admin' ? besideUs() : undefined);
   }
   const admin = getUsers().find((u) => u.role === 'admin');
   if (!admin) return undefined;
@@ -52,7 +69,7 @@ export function serviceFor(userId: string, profileId: string, service: ServiceNa
     const c = getServiceConfig(admin.id, id, service);
     if (c?.baseUrl || c?.apiKey) return c;
   }
-  return undefined;
+  return service === 'infinidysk' ? besideUs() : undefined;
 }
 
 const heightName = (h: number) => (h >= 2160 ? '4K' : `${h}p`);

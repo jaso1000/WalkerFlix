@@ -45,6 +45,7 @@ export default function ServiceSettingsScreen() {
   const [busy, setBusy] = useState<'test' | 'save' | 'remove' | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [another, setAnother] = useState(false); // use a different InfiniDysk from the built-in one
 
   // Fill the fields in once per profile, when what's loaded really is that profile's (the profile can
   // change a moment before its services have loaded) - never again, so nothing typed is overwritten.
@@ -66,7 +67,7 @@ export default function ServiceSettingsScreen() {
   if (!meta) return null;
 
   // On the server a saved key is never sent back: the field is blank, and blank means "keep it".
-  const hasKey = !!existing?.hasApiKey || !!existing?.apiKey;
+  const hasKey = !(another && existing?.builtIn) && (!!existing?.hasApiKey || !!existing?.apiKey);
   const ready = (!meta.requiresUrl || !!baseUrl.trim()) && (!!apiKey.trim() || hasKey);
   const typed = (): ServiceConfig => ({ baseUrl: baseUrl.trim().replace(/\/+$/, ''), apiKey: apiKey.trim(), profileId });
 
@@ -115,6 +116,7 @@ export default function ServiceSettingsScreen() {
     }
   };
   const on = isEnabled(meta.name);
+  const builtIn = !!existing?.builtIn && !another;
   const section = meta.name === 'infinidysk' ? ('infinidysk' as const) : null;
 
   return (
@@ -123,14 +125,24 @@ export default function ServiceSettingsScreen() {
       <CardBlock>
         <ListRow label={`Use ${meta.label}`} detail="In this profile" toggle={on} onPress={() => setEnabled(meta.name, !on)} />
       </CardBlock>
-      {meta.requiresUrl ? <Field label="URL" value={baseUrl} onChangeText={setBaseUrl} placeholder={meta.placeholder} keyboardType="url" /> : null}
-      <Field label="API key" value={apiKey} onChangeText={setApiKey} placeholder={hasKey ? 'Currently set — leave blank to keep' : 'Paste your API key'} secureTextEntry />
+      {builtIn ? (
+        <>
+          <GroupLabel>BUILT IN</GroupLabel>
+          <Hint>{`It’s on the server’s own PC. Add your Usenet provider there, at ${existing!.baseUrl.replace('127.0.0.1', 'localhost')}`}</Hint>
+        </>
+      ) : null}
+      {meta.requiresUrl && !builtIn ? <Field label="URL" value={baseUrl} onChangeText={setBaseUrl} placeholder={meta.placeholder} keyboardType="url" /> : null}
+      {builtIn ? null : <Field label="API key" value={apiKey} onChangeText={setApiKey} placeholder={hasKey ? 'Currently set — leave blank to keep' : 'Paste your API key'} secureTextEntry />}
       {meta.signupUrl ? <ActionButton label="Get a free key" icon="open-outline" onPress={() => void Linking.openURL(meta.signupUrl!)} /> : null}
       {message ? <Hint color={message.ok ? colors.success : colors.danger}>{message.text}</Hint> : null}
       <ButtonRow>
         <ActionButton label="Test" icon="pulse-outline" busy={busy === 'test'} disabled={!ready} onPress={() => void run('test', 'Connected', () => TEST_CONNECTION[meta.name](typed()))} />
-        <ActionButton label="Save" icon="checkmark" primary busy={busy === 'save'} disabled={!ready} onPress={() => void save()} />
-        {existing ? <ActionButton label="Remove" icon="trash-outline" danger busy={busy === 'remove'} onPress={remove} /> : null}
+        {builtIn ? (
+          <ActionButton label="Use another" icon="swap-horizontal-outline" onPress={() => { setAnother(true); setBaseUrl(''); }} />
+        ) : (
+          <ActionButton label="Save" icon="checkmark" primary busy={busy === 'save'} disabled={!ready} onPress={() => void save()} />
+        )}
+        {existing && !existing.builtIn ? <ActionButton label="Remove" icon="trash-outline" danger busy={busy === 'remove'} onPress={remove} /> : null}
       </ButtonRow>
 
       {meta.name === 'tmdb' ? (

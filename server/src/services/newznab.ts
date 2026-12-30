@@ -1,7 +1,7 @@
 // Newznab indexer calls for server mode - the server's copy of the client's src/api/newznab.ts
 // (search params and the regex XML parser mirror it; keep the two in step). The server is a
 // standalone project, so it's duplicated rather than imported.
-import { IndexerService, ServiceConfig } from '../types';
+import { IndexerService, noSlash, ServiceConfig } from '../types';
 
 export interface NzbRelease {
   service: IndexerService;
@@ -22,7 +22,7 @@ export type SearchTarget =
 const TIMEOUT_MS = 20_000;
 
 export function apiBase(baseUrl: string): string {
-  const b = baseUrl.replace(/\/+$/, '');
+  const b = noSlash(baseUrl);
   return /\/api$/i.test(b) ? b : `${b}/api`;
 }
 

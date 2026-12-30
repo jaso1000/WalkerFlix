@@ -1,0 +1,418 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 083eb4d..6a2ffff 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2380,15 +2380,6 @@ dependencies = [
+  "libc",
+ ]
+ 
+-[[package]]
+-name = "memoffset"
+-version = "0.9.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+-dependencies = [
+- "autocfg",
+-]
+-
+ [[package]]
+ name = "mime"
+ version = "0.3.17"
+@@ -2464,14 +2455,9 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+ [[package]]
+ name = "nix"
+ version = "0.32.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+ dependencies = [
+  "bitflags",
+- "cfg-if",
+- "cfg_aliases",
+- "libc",
+- "memoffset",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -4961,9 +4947,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "webpki-root-certs"
+-version = "1.0.9"
++version = "1.0.10"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b96554aa2acc8ccdb7e1c9a58a7a68dd5d13bccc69cd124cb09406db612a1c9b"
++checksum = "58ec80e73fd8baf57bf0d9615554c75348bda990d6d5bbeab964dd068319fecb"
+ dependencies = [
+  "rustls-pki-types",
+ ]
+diff --git a/Cargo.toml b/Cargo.toml
+index 9870f50..0a76428 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -173,4 +173,5 @@ opt-level = 3
+ # sqlx means reapplying the patch; drop it when upstream can wait for its handles.
+ # See vendor/README.md.
+ [patch.crates-io]
++nix = { path = "crates/winix" }
+ sqlx-sqlite = { path = "vendor/sqlx-sqlite" }
+diff --git a/crates/import/src/decypharr/survey.rs b/crates/import/src/decypharr/survey.rs
+index b7e8a8f..ced99f3 100644
+--- a/crates/import/src/decypharr/survey.rs
++++ b/crates/import/src/decypharr/survey.rs
+@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
+ use std::fmt;
+ use std::fs::File as FsFile;
+ use std::io::Read as _;
+-use nix::unix::fs::MetadataExt as _;
+ use std::path::{Component, Path, PathBuf};
+ 
+ use infinidysk_core::format_decimal_bytes;
+@@ -921,11 +920,15 @@ fn scan_library_dirs(
+ 
+         let mut stack = vec![abs_root];
+         while let Some(dir) = stack.pop() {
+-            let Ok(dir_meta) = std::fs::symlink_metadata(&dir) else {
++            let Ok(_) = std::fs::symlink_metadata(&dir) else {
+                 out.dirs_unreadable += 1;
+                 continue;
+             };
+-            if !visited_dirs.insert((dir_meta.dev(), dir_meta.ino())) {
++            let Ok(id) = nix::unix::fs::id(&dir) else {
++                out.dirs_unreadable += 1;
++                continue;
++            };
++            if !visited_dirs.insert(id) {
+                 continue;
+             }
+             let Ok(entries) = std::fs::read_dir(&dir) else {
+diff --git a/crates/infinidysk/src/admin/settings.rs b/crates/infinidysk/src/admin/settings.rs
+index 6d3cf0d..fdf7bbc 100644
+--- a/crates/infinidysk/src/admin/settings.rs
++++ b/crates/infinidysk/src/admin/settings.rs
+@@ -243,7 +243,7 @@ async fn write_settings(
+     let wanted = |current: &config::Imports, next: &config::Imports| {
+         let dir = next.strm_dir.trim();
+         (next.strategy == ImportStrategy::Strm
+-            && dir.starts_with('/')
++            && config::absolute(dir)
+             && (current.strategy != next.strategy || current.strm_dir != dir))
+             .then(|| dir.to_owned())
+     };
+diff --git a/crates/infinidysk/src/backup/boot.rs b/crates/infinidysk/src/backup/boot.rs
+index f577c06..784ebb7 100644
+--- a/crates/infinidysk/src/backup/boot.rs
++++ b/crates/infinidysk/src/backup/boot.rs
+@@ -264,7 +264,7 @@ pub(super) fn apply_pending_with(
+     }
+     let durable = (|| {
+         steps.run(|| remove(&with(&i, ".tmp")))?;
+-        steps.run(|| File::open(&i)?.sync_all())?;
++        steps.run(|| nix::unix::fs::sync(&i))?;
+         steps.run(|| sync_dir(paths.dir()))
+     })();
+     durable.map_err(|e| unresolved("saving the restore request", &[&i], &e))?;
+diff --git a/crates/infinidysk/src/backup/files.rs b/crates/infinidysk/src/backup/files.rs
+index d15a4b9..931f80a 100644
+--- a/crates/infinidysk/src/backup/files.rs
++++ b/crates/infinidysk/src/backup/files.rs
+@@ -141,7 +141,7 @@ fn parent(path: &Path) -> &Path {
+ }
+ 
+ pub(super) fn sync_dir(dir: &Path) -> io::Result<()> {
+-    File::open(dir)?.sync_all()
++    nix::unix::fs::sync(dir)
+ }
+ 
+ /// Removes `path`; a missing file is fine.
+diff --git a/crates/infinidysk/src/config.rs b/crates/infinidysk/src/config.rs
+index b5f4521..454894a 100644
+--- a/crates/infinidysk/src/config.rs
++++ b/crates/infinidysk/src/config.rs
+@@ -66,6 +66,11 @@ pub use self::webdav::WebDav;
+ /// stored secret.
+ pub const MASK: &str = "********";
+ const ENV_PREFIX: &str = "INFINIDYSK__";
++/// Whether `path` starts at the top: `/`, or a drive on Windows.
++pub(crate) fn absolute(path: &str) -> bool {
++    path.starts_with('/') || std::path::Path::new(path).is_absolute()
++}
++
+ /// The disk cache folder when none is saved, for callers that know no config folder.
+ pub const DEFAULT_CACHE_DIR: &str = "/config/cache";
+ 
+@@ -499,14 +504,14 @@ impl Settings {
+         self.network.provider_proxy.check_values()?;
+         self.par2_bucket.check_values()?;
+         if let Some(dir) = &self.performance.disk_cache_dir
+-            && !std::path::Path::new(dir).is_absolute()
++            && !absolute(dir)
+         {
+             return Err(invalid(
+                 "performance.disk_cache_dir",
+                 "Disk cache dir must be an absolute path".to_owned(),
+             ));
+         }
+-        if !self.mount.dir.starts_with('/') {
++        if !absolute(&self.mount.dir) {
+             return Err(invalid(
+                 "mount.dir",
+                 "Mount dir must be an absolute path".to_owned(),
+@@ -580,7 +585,7 @@ impl Settings {
+             &BACKUP_KEEP,
+         )?;
+         let backup_dir = self.maintenance.backup.dir.trim();
+-        if !backup_dir.is_empty() && !backup_dir.starts_with('/') {
++        if !backup_dir.is_empty() && !absolute(backup_dir) {
+             return Err(invalid(
+                 "maintenance.backup.dir",
+                 "Backup folder must be an absolute path".to_owned(),
+@@ -609,7 +614,7 @@ impl Settings {
+             .unread_categories
+             .retain(|name| seen.insert(name.to_lowercase()));
+         let strm_dir = self.imports.strm_dir.trim();
+-        if !strm_dir.starts_with('/') {
++        if !absolute(strm_dir) {
+             return Err(invalid(
+                 "imports.strm_dir",
+                 "STRM directory must be an absolute path".to_owned(),
+@@ -622,7 +627,7 @@ impl Settings {
+         for (i, dir) in self.imports.library_dirs.iter_mut().enumerate() {
+             for path in [&mut dir.path, &mut dir.arr_path] {
+                 let trimmed = path.trim();
+-                if !trimmed.is_empty() && !trimmed.starts_with('/') {
++                if !trimmed.is_empty() && !absolute(trimmed) {
+                     return Err(invalid(
+                         "imports.library_dirs",
+                         format!("Library folder {} must be an absolute path", i + 1),
+@@ -765,7 +770,7 @@ pub(crate) fn supplied_text(
+         (Some(_), Some(_)) => Err(bad("set the variable or its _FILE, not both")),
+         (direct, None) => Ok(direct),
+         (None, Some(path)) => {
+-            if !std::path::Path::new(&path).is_absolute() {
++            if !absolute(&path) {
+                 return Err(bad("_FILE needs an absolute path"));
+             }
+             let mut text = std::fs::read_to_string(path)
+diff --git a/crates/infinidysk/src/config/performance.rs b/crates/infinidysk/src/config/performance.rs
+index dd2d3b8..3113a50 100644
+--- a/crates/infinidysk/src/config/performance.rs
++++ b/crates/infinidysk/src/config/performance.rs
+@@ -223,7 +223,7 @@ impl Performance {
+     pub(super) fn validate(&self, mount_dir: &str, default_cache_dir: &str) -> Result<(), Error> {
+         let cache_dir = self.disk_cache_dir.as_deref().unwrap_or(default_cache_dir);
+         let dir = std::path::Path::new(cache_dir);
+-        if !dir.is_absolute() {
++        if !super::absolute(cache_dir) {
+             return Err(invalid(
+                 "performance.disk_cache_dir",
+                 "Disk cache dir must be an absolute path".to_owned(),
+diff --git a/crates/infinidysk/src/database.rs b/crates/infinidysk/src/database.rs
+index 4d41928..8e068f1 100644
+--- a/crates/infinidysk/src/database.rs
++++ b/crates/infinidysk/src/database.rs
+@@ -154,7 +154,7 @@ fn sync_dir(dir: &Path) -> io::Result<()> {
+     if FAIL_DIR_SYNC.replace(false) {
+         return Err(io::Error::other("injected"));
+     }
+-    File::open(dir)?.sync_all()
++    nix::unix::fs::sync(dir)
+ }
+ 
+ /// Where the database URL came from.
+@@ -214,8 +214,7 @@ pub fn select(env_url: Option<String>, dir: &Path) -> anyhow::Result<(BootFile,
+     let file = BootFile::load(dir)?;
+     let path = dir.join(BOOT_FILE);
+     if path.exists() {
+-        File::open(&path)
+-            .and_then(|f| f.sync_all())
++        nix::unix::fs::sync(&path)
+             .and_then(|()| sync_dir(dir))
+             .with_context(|| {
+                 format!(
+@@ -1147,7 +1146,7 @@ impl Migrator {
+                     if !meta.is_file() || meta.nlink() != 1 || meta.len() != 0 {
+                         return Err(e);
+                     }
+-                    File::open(&marker)?.sync_all()?;
++                    nix::unix::fs::sync(&marker)?;
+                 }
+                 Err(e) => return Err(e),
+             }
+diff --git a/crates/infinidysk/src/instance.rs b/crates/infinidysk/src/instance.rs
+index 3815981..a6a5833 100644
+--- a/crates/infinidysk/src/instance.rs
++++ b/crates/infinidysk/src/instance.rs
+@@ -93,6 +93,7 @@ impl Busy {
+ /// that lock without write access still lock it then.
+ fn open(path: &Path) -> io::Result<File> {
+     OpenOptions::new()
++        .read(true)
+         .append(true)
+         .create(true)
+         .open(path)
+diff --git a/crates/infinidysk/src/main.rs b/crates/infinidysk/src/main.rs
+index f7c35e5..c53d13f 100644
+--- a/crates/infinidysk/src/main.rs
++++ b/crates/infinidysk/src/main.rs
+@@ -10,7 +10,10 @@ use infinidysk::logs::{self, Capture};
+ use infinidysk::update::swap::{self, Guard, Start, Swapped};
+ use infinidysk::update::{self, Failure};
+ use tokio::net::TcpListener;
++#[cfg(unix)]
+ use tokio::signal::unix::{SignalKind, signal};
++#[cfg(windows)]
++use tokio::signal::windows::ctrl_break;
+ use tokio_util::sync::CancellationToken;
+ use tracing_subscriber::layer::SubscriberExt as _;
+ use tracing_subscriber::util::SubscriberInitExt as _;
+@@ -239,7 +242,10 @@ async fn run(
+         }
+     };
+     let cancel = CancellationToken::new();
++    #[cfg(unix)]
+     let mut term = signal(SignalKind::terminate()).context("installing the SIGTERM handler")?;
++    #[cfg(windows)]
++    let mut term = ctrl_break().context("installing the Ctrl+Break handler")?;
+     let stop = cancel.clone();
+     let signalled = Arc::new(AtomicBool::new(false));
+     let signal_seen = Arc::clone(&signalled);
+diff --git a/crates/infinidysk/src/maintenance/pointers.rs b/crates/infinidysk/src/maintenance/pointers.rs
+index eacdde6..d37c0c2 100644
+--- a/crates/infinidysk/src/maintenance/pointers.rs
++++ b/crates/infinidysk/src/maintenance/pointers.rs
+@@ -209,8 +209,7 @@ fn read_folders(
+     let mut walk = Walk {
+         skip: mount_paths
+             .iter()
+-            .filter_map(|(m, _)| fs::metadata(m).ok())
+-            .map(|m| (m.dev(), m.ino()))
++            .filter_map(|(m, _)| nix::unix::fs::id(m).ok())
+             .collect(),
+         pointers: Pointers::default(),
+         resolver,
+@@ -278,7 +277,7 @@ impl Walk<'_> {
+                 self.pointers
+                     .add_link(imported, &resolved.to_string_lossy());
+             } else if meta.is_dir() {
+-                if !self.skip.contains(&(meta.dev(), meta.ino())) {
++                if !self.skip.contains(&nix::unix::fs::id(&path).map_err(|e| failed(e, &path))?) {
+                     self.dir(&path)?;
+                 }
+             } else if meta.is_file()
+diff --git a/crates/infinidysk/src/repair/storage.rs b/crates/infinidysk/src/repair/storage.rs
+index 5ca31f0..f0f2213 100644
+--- a/crates/infinidysk/src/repair/storage.rs
++++ b/crates/infinidysk/src/repair/storage.rs
+@@ -91,10 +91,7 @@ async fn read_rollback(
+             // A concurrent delete may have unlinked the copy without syncing its
+             // directory yet. Make the absence durable before releasing any repairs.
+             let sync = async {
+-                tokio::fs::File::open(path.with_file_name("."))
+-                    .await?
+-                    .sync_all()
+-                    .await
++                nix::unix::fs::sync(path.with_file_name("."))
+             }
+             .await;
+             if let Err(error) = sync {
+@@ -195,7 +192,7 @@ impl Repairs {
+         snapshot.close().await;
+         result?;
+         let path = path.to_owned();
+-        tokio::task::spawn_blocking(move || std::fs::File::open(path)?.sync_all()).await??;
++        tokio::task::spawn_blocking(move || nix::unix::fs::sync(path)).await??;
+         Ok(())
+     }
+ 
+diff --git a/crates/infinidysk/src/update/stage.rs b/crates/infinidysk/src/update/stage.rs
+index c3357b6..b69203a 100644
+--- a/crates/infinidysk/src/update/stage.rs
++++ b/crates/infinidysk/src/update/stage.rs
+@@ -673,8 +673,7 @@ fn extract(
+             named.trim()
+         )));
+     }
+-    File::open(into)
+-        .and_then(|dir| dir.sync_all())
++    nix::unix::fs::sync(into)
+         .map_err(disk(into))
+ }
+ 
+diff --git a/crates/infinidysk/src/update/swap.rs b/crates/infinidysk/src/update/swap.rs
+index 5edbbf9..3404046 100644
+--- a/crates/infinidysk/src/update/swap.rs
++++ b/crates/infinidysk/src/update/swap.rs
+@@ -279,7 +279,7 @@ impl Steps {
+ }
+ 
+ fn sync_dir(dir: &Path) -> io::Result<()> {
+-    File::open(dir)?.sync_all()
++    nix::unix::fs::sync(dir)
+ }
+ 
+ /// Removes `dir` and all in it, then its parent when that is empty. A missing folder is
+diff --git a/crates/infinidysk/src/upgrade/leftovers.rs b/crates/infinidysk/src/upgrade/leftovers.rs
+index bccfca5..a9ca8dd 100644
+--- a/crates/infinidysk/src/upgrade/leftovers.rs
++++ b/crates/infinidysk/src/upgrade/leftovers.rs
+@@ -230,7 +230,7 @@ fn identities(paths: &[PathBuf]) -> Vec<Identity> {
+                     _ => given.clone(),
+                 }
+             });
+-            let id = fs::metadata(p).ok().map(|m| (m.dev(), m.ino()));
++            let id = nix::unix::fs::id(p).ok();
+             Identity { path, id }
+         })
+         .collect()
+@@ -254,7 +254,9 @@ fn classify(path: &Path, live: &[Identity]) -> Class {
+     let Ok(real) = fs::canonicalize(path) else {
+         return Class::NotAssessed(LeftoverReason::Unreadable);
+     };
+-    let id = (meta.dev(), meta.ino());
++    let Ok(id) = nix::unix::fs::id(path) else {
++        return Class::NotAssessed(LeftoverReason::Unreadable);
++    };
+     let overlaps =
+         |l: &Identity| l.id == Some(id) || l.path.starts_with(&real) || real.starts_with(&l.path);
+     if live.iter().any(overlaps) {
+diff --git a/crates/nntp/src/patch/files.rs b/crates/nntp/src/patch/files.rs
+index 2f0fa5d..b9fa0d4 100644
+--- a/crates/nntp/src/patch/files.rs
++++ b/crates/nntp/src/patch/files.rs
+@@ -36,7 +36,7 @@ pub(super) fn directory(path: &Path) -> Result<(File, File), Error> {
+     let name = path
+         .file_name()
+         .ok_or(Error::Integrity("store directory must be named"))?;
+-    let parent = File::open(parent)?;
++    let parent = File::from(openat(nix::fcntl::AT_FDCWD, parent, OFlag::O_RDONLY | OFlag::O_DIRECTORY, Mode::empty())?);
+     match mkdirat(&parent, name, Mode::S_IRWXU) {
+         Ok(()) | Err(Errno::EEXIST) => {}
+         Err(error) => return Err(error.into()),
+diff --git a/crates/stream/src/disk.rs b/crates/stream/src/disk.rs
+index eb018b2..98523f8 100644
+--- a/crates/stream/src/disk.rs
++++ b/crates/stream/src/disk.rs
+@@ -469,7 +469,10 @@ impl Disk {
+         let touch = Arc::clone(&self.touches);
+         tokio::task::spawn_blocking(move || {
+             let result =
+-                std::fs::File::open(path).and_then(|file| file.set_modified(SystemTime::now()));
++                std::fs::OpenOptions::new()
++                    .write(true)
++                    .open(path)
++                    .and_then(|file| file.set_modified(SystemTime::now()));
+             #[cfg(feature = "bench")]
+             drop(touch);
+             result
+@@ -1128,7 +1131,9 @@ mod tests {
+         }
+         let path = disk.path(key("a@b"));
+         let old = UNIX_EPOCH + Duration::from_secs(1_000_000);
+-        std::fs::File::open(&path)
++        std::fs::OpenOptions::new()
++            .write(true)
++            .open(&path)
+             .unwrap()
+             .set_modified(old)
+             .unwrap();

@@ -12,10 +12,10 @@ import { parseRelease } from '../shared/releaseParse';
 import { rankReleases, ScoredRelease, scoreRelease } from '../shared/releaseScore';
 import { clearFailed, Failed, failedOf, failedReleases, markFailed } from '../failedReleases';
 import { keptFor } from '../keepStore';
-import { isLimited, isShared, limitsOf, limitText, mayOpen, overLimit, preferredOn, serviceFor } from '../limits';
+import { isLimited, isShared, limitsOf, limitText, mayOpen, onlyHere, overLimit, preferredOn, serviceFor } from '../limits';
 import { getPlayerPrefs } from '../store';
 import { audioIn } from '../streamRoutes';
-import { INDEXER_SERVICES, IndexerService, ServiceConfig } from '../types';
+import { INDEXER_SERVICES, IndexerService, noSlash, ServiceConfig } from '../types';
 import { fetchNzb, hideKey, NzbGone, NzbRelease, revealLink, search, SearchTarget } from './newznab';
 
 /** Nobody has asked how a start is going for this long: the player was closed, so stop trying. */
@@ -55,7 +55,7 @@ interface HistoryJob { id: string; name: string; status: string; path?: string |
 interface FileEntry { name: string; path: string; kind: string; item_id?: string; added?: number | string | null; size?: number | null }
 
 async function idysk<T>(c: ServiceConfig, path: string, init: { method?: string; params?: Record<string, string>; body?: unknown } = {}): Promise<T> {
-  const url = new URL(`${c.baseUrl.replace(/\/+$/, '')}${path}`);
+  const url = new URL(`${noSlash(c.baseUrl)}${path}`);
   Object.entries(init.params ?? {}).forEach(([k, v]) => url.searchParams.set(k, v));
   const res = await fetch(url, {
     method: init.method ?? 'GET',
@@ -75,7 +75,7 @@ async function queueNzb(c: ServiceConfig, nzb: string, title: string): Promise<s
   const form = new FormData();
   const fileName = `${title.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim().slice(0, 180) || 'release'}.nzb`;
   form.append('nzb', new Blob([nzb], { type: 'application/x-nzb' }), fileName);
-  const res = await fetch(`${c.baseUrl.replace(/\/+$/, '')}/api/v1/queue`, { method: 'POST', headers: { 'X-Api-Key': c.apiKey }, body: form, signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(`${noSlash(c.baseUrl)}/api/v1/queue`, { method: 'POST', headers: { 'X-Api-Key': c.apiKey }, body: form, signal: AbortSignal.timeout(30_000) });
   const body = (await res.json().catch(() => null)) as { id?: string | number; error?: string; message?: string } | null;
   if (!res.ok || body?.id === undefined) {
     const why = body?.message ?? body?.error ?? `InfiniDysk refused the NZB (${res.status})`;
@@ -341,7 +341,7 @@ export async function importRelease(userId: string, profileId: string, release: 
 /** A playback link, good for six hours. */
 export async function linkTo(c: ServiceConfig, path: string): Promise<string> {
   const link = await idysk<{ url: string }>(c, '/api/v1/links', { method: 'POST', body: { path } });
-  return link.url.startsWith('http') ? link.url : `${c.baseUrl.replace(/\/+$/, '')}${link.url}`;
+  return link.url.startsWith('http') ? link.url : `${noSlash(c.baseUrl)}${link.url}`;
 }
 
 async function streamOne(userId: string, device: string, profileId: string, release: NzbRelease, episode: Wanted | undefined, job: Job, tooMuch: (r: { title: string; size: number }) => boolean): Promise<StreamReady> {
@@ -349,8 +349,9 @@ async function streamOne(userId: string, device: string, profileId: string, rele
   job.step = 'linking';
   const link = await linkTo(c, file.path);
   void tidyGrabs(c, dir).catch(() => undefined);
-  // Limits are applied as it passes through, and a borrowed InfiniDysk's address isn't given out.
-  const relay = isShared(userId) || isLimited(limitsOf(userId, device));
+  // Limits are applied as it passes through, a borrowed InfiniDysk's address isn't given out, and one on
+  // this computer can't be reached from another.
+  const relay = onlyHere(c) || isShared(userId) || isLimited(limitsOf(userId, device));
   return { url: relay ? RELAY : link, fileName: file.name, size: file.size ?? 0, path: file.path, release, ...(tooMuch({ title: file.path, size: file.size ?? 0 }) ? { convert: true } : {}) };
 }
 
