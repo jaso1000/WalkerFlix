@@ -273,7 +273,8 @@ jobs:
           $busy = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 3002); $busy.Start()
           $p = Start-Process (Resolve-Path setups\newer.exe) -ArgumentList '/S /INFINIDYSK=yes' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
-          if ((Get-ItemProperty 'HKLM:\Software\WalkerFlix Server').InfiniDyskPort -ne '3003') { throw 'Odd port' }
+          $on = (Get-ItemProperty 'HKLM:\Software\WalkerFlix Server').InfiniDyskPort
+          if ($on -ne '3003') { throw "It's on port '$on'" }
           Start-Sleep 5
           node windows/dysk.mjs play $env:PORT setups\usenet.exe "$env:APP\ffmpeg"
           if ($LASTEXITCODE) { exit 1 }

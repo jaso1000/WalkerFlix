@@ -5,7 +5,7 @@
 //   node dysk.mjs play <port> <usenet.exe> <ffmpeg folder>
 //   node dysk.mjs again <port>       it's all still there (after an update, say)
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -14,7 +14,7 @@ import path from 'node:path';
 const [what, port, usenet, ffmpegDir] = process.argv.slice(2);
 const BASE = `http://127.0.0.1:${port}`;
 const LOGIN = path.join(os.tmpdir(), 'walkerflix-test-login.json'); // shared with test.mjs
-const KEY = fs.readFileSync('C:/ProgramData/WalkerFlix InfiniDysk/walkerflix.key', 'utf8').trim();
+const KEY = fs.readFileSync(process.env.KEY_FILE ?? 'C:/ProgramData/WalkerFlix InfiniDysk/walkerflix.key', 'utf8').trim();
 let bad = 0;
 const ok = (name, good, more = '') => {
   if (!good) bad++;
@@ -52,7 +52,7 @@ ok('WalkerFlix can talk to it', status.status === 200 && !!status.body?.version,
 
 if (what === 'again') {
   const s = await dysk('GET', '/api/v1/settings');
-  ok('the Usenet provider is still there', s.body?.providers?.[0]?.name === 'pretend', s.status);
+  ok('the Usenet provider is still there', s.body?.settings?.providers?.[0]?.name === 'pretend', s.status);
   const h = await dysk('GET', '/api/v1/history?limit=10');
   ok('and what it had', h.body?.some((j) => j.status === 'completed'), h.text);
 } else {
@@ -73,7 +73,8 @@ if (what === 'again') {
   });
   await new Promise((r) => indexer.listen(0, '127.0.0.1', r));
   try {
-    const p = await dysk('PATCH', '/api/v1/settings', { providers: [{ name: 'pretend', hostname: '127.0.0.1', port: newsPort, tls: false, max_connections: 10, enabled: true }] });
+    const { revision } = (await dysk('GET', '/api/v1/settings')).body;
+    const p = await dysk('PATCH', '/api/v1/settings', { revision, changes: { providers: [{ id: randomUUID(), username: '', password: '', name: 'pretend', hostname: '127.0.0.1', port: newsPort, tls: false, max_connections: 10, enabled: true }] } });
     ok('takes a Usenet provider', p.status < 300, `${p.status} ${p.text}`);
     await wf('PUT', '/api/config/default/indexer1', { baseUrl: `http://127.0.0.1:${indexer.address().port}`, apiKey: 'test' });
     const started = await wf('POST', '/api/play/default/start', { target: { type: 'movie', title: 'Test Film', year: 2026 }, caps: { maxHeight: 1080, hevc: true }, runtimeMinutes: 10 });

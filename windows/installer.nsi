@@ -157,6 +157,7 @@ Function .onInit
       StrCpy $Idysk "0"
     ${EndIf}
   ${EndIf}
+  ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/INFINIDYSK=" $R1
   ${IfNot} ${Errors}
