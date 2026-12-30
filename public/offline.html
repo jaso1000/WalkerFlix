@@ -46,7 +46,7 @@
   dialog button { display:flex; gap:12px; align-items:center; width:100%; padding:14px 18px; border-top:1px solid var(--line); font-weight:600; }
   dialog button svg { font-size:18px; color:var(--soft); }
   dialog button.bad, dialog button.bad svg { color:var(--bad); }
-  /* The player: the same sizes and colours as src/components/VideoPlayer.tsx's styles. Change them together. */
+  /* The player: the same sizes and colours as src/components/player/styles.ts. Change them together. */
   #player { position:fixed; inset:0; background:#000; display:none; overflow:hidden; user-select:none; -webkit-user-select:none; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; line-height:normal;
     --l:env(safe-area-inset-left,0px); --r:env(safe-area-inset-right,0px); --gap:env(safe-area-inset-bottom,0px); }
   #player.on { display:block; }
@@ -312,7 +312,7 @@ addEventListener('online', () => check());
 addEventListener('offline', () => check());
 
 // ---- The player ----
-// Looks and works like the app's (src/components/VideoPlayer.tsx: change them together), minus what
+// Looks and works like the app's (src/components/VideoPlayer.tsx and player/: change them together), minus what
 // needs a server: other sound tracks, quality and audio timing. The file's pieces are fed to the
 // browser as it needs them.
 const v = $('v'), P = $('player'), MS = self.ManagedMediaSource ?? self.MediaSource, KIND = 'video/mp4; codecs="avc1.640028, mp4a.40.2"';

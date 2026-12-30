@@ -15,8 +15,8 @@ import androidx.media3.common.util.Util
 import kotlinx.serialization.Serializable
 
 /**
- * What this device can show and play - sent with Play so the server picks a release that suits it
- * (the Expo app's modules/device-caps). DTS and TrueHD always count as playable: the FFmpeg decoder
+ * What this device can show and play - sent with Play so the server picks a release that suits it.
+ * DTS and TrueHD always count as playable: the FFmpeg decoder
  * handles them when there's no hardware decoder or HDMI passthrough. `AppState.caps` takes DTS out when this
  * device is set to avoid it.
  */

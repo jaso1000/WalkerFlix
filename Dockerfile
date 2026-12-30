@@ -21,6 +21,8 @@ WORKDIR /app
 # missing that are in fact resolvable. Survived SDK 54 by luck; SDK 57's
 # dependency graph makes the difference load-bearing.
 COPY package.json package-lock.json .npmrc ./
+# Applied as part of npm ci, so they have to be here already.
+COPY patches ./patches
 RUN npm ci
 COPY . .
 RUN npx expo export -p web

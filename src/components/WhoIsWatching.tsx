@@ -1,5 +1,4 @@
-// "Who's watching?" - the profile picker (Netflix/Plex style), shared by the phone/web app (app/who.tsx)
-// and the TV (tv/app/who.tsx). Big avatar tiles that work with touch, a mouse or a TV remote.
+// "Who's watching?" - the profile picker (Netflix/Plex style), on app/who.tsx. Big avatar tiles that work with touch, a mouse or the keyboard.
 // Profiles can be kids profiles (rating limit), have a 4-digit PIN, and share another profile's
 // services so a new family member's profile works straight away. Kids profiles can't manage
 // profiles; switching to a PIN-locked profile asks for its PIN.
