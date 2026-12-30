@@ -2,6 +2,12 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.92 (2026-12-30)
+
+### Changed
+
+- **Spin wheels leave out what isn't out yet.** When you edit a wheel, My List shows only titles you can watch at home. Untick **Released only** to see the rest.
+
 ## 0.3.91 (2026-12-30)
 
 ### Added
