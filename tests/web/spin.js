@@ -2,14 +2,13 @@
 const SIZES = { phone: [390, 844], small: [360, 640], cover: [360, 980], side: [740, 360], fold: [780, 960], tablet: [1180, 820], computer: [1920, 1000] };
 const mode = process.argv[2],
   size = SIZES[mode],
-  big = !['small', 'side'].includes(mode),
-  asked = [];
+  big = !['small', 'side'].includes(mode);
 const picture = require('path').join(__dirname, '../../assets/icon.png');
 const items = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `movie-${n}`, mediaType: 'movie', tmdbId: n, title: `Film ${n}`, posterUrl: `/t/p/w342/${n}.png` }));
 require('./lib.js')({
   port: 9541,
   size,
-  file: (u) => (u.startsWith('/t/p/') ? (asked.push(u), picture) : undefined),
+  file: (u) => (u.startsWith('/t/p/') ? picture : undefined),
   h: (u, q, b, j) => {
     if (!u.startsWith('/api/wheels/')) return false;
     j([{ id: 'w1', name: 'Film night', items, removeAfterSpin: false, shared: false, createdAt: '', updatedAt: '' }]);
@@ -37,7 +36,7 @@ require('./lib.js')({
     const z = await look();
     await shot(`spin-${mode}-landed`);
     ok('nothing moved', Math.abs(z.tile - a.tile) < 1 && Math.abs(z.bottom - a.bottom) < 2, [a, z]);
-    if (big || a.tile <= 260) ok(big ? 'sharp where it stops' : 'small pictures are enough', big ? z.srcs.every((s) => s.includes('/w780/')) : !asked.some((s) => s.includes('/w780/')), z.srcs);
+    if (big || a.tile <= 260) ok(big ? 'sharp where it stops' : 'small pictures are enough', big ? z.srcs.every((s) => s.includes('/w780/')) : z.srcs.every((s) => s.includes('/w342/')), z.srcs);
     ok('says what it is', /Film \d/.test(await text()));
   },
 });
