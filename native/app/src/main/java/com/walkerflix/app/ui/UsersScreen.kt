@@ -59,11 +59,14 @@ internal fun UsersPage(app: AppState, back: () -> Unit) {
 
 /** What an account may use. */
 @Composable
-private fun ColumnScope.Allow(shared: Boolean, limits: Limits, onShared: (Boolean) -> Unit, onLimits: (Limits) -> Unit, first: Boolean) {
+private fun ColumnScope.Allow(shared: Boolean, home: Boolean, limits: Limits, onShared: (Boolean) -> Unit, onHome: (Boolean) -> Unit, onLimits: (Limits) -> Unit, first: Boolean) {
     var menu by remember { mutableStateOf<String?>(null) }
     fun label(l: List<Pair<Int, String>>, v: Int, unit: String) = l.find { it.first == v }?.second ?: "$v $unit"
     GroupLabel("SERVICES")
-    CardBlock { ListRow("Use my services", "They won’t see your keys", toggle = shared, divider = false, initial = first) { onShared(!shared) } }
+    CardBlock {
+        ListRow("Use my services", "They won’t see your keys", toggle = shared, divider = false, initial = first) { onShared(!shared) }
+        ListRow("Can reach my home network", "For services they run there", toggle = home) { onHome(!home) }
+    }
     if (!shared) Hint("They’ll need their own InfiniDysk and indexers.")
     GroupLabel("LIMITS")
     CardBlock {
@@ -86,6 +89,7 @@ private fun AddUser(app: AppState, done: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var shared by remember { mutableStateOf(true) }
+    var home by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(Limits()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -94,11 +98,11 @@ private fun AddUser(app: AppState, done: () -> Unit) {
         Body {
             Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Username", background = C.surface)
             Field(password, { password = it }, Modifier.fillMaxWidth(), label = "Password (at least 8 characters)", secret = true, background = C.surface)
-            Allow(shared, limits, { shared = it }, { limits = it }, true)
+            Allow(shared, home, limits, { shared = it }, { home = it }, { limits = it }, true)
             error?.let { Hint(it, C.danger) }
             ActionButton("Add account", Ion.personAddOutline, primary = true, busy = busy, enabled = name.isNotBlank() && password.length >= 8, modifier = Modifier.fillMaxWidth()) {
                 busy = true
-                scope.launch { try { app.server.addUser(name, password, shared, limits); done() } catch (e: Exception) { error = e.message ?: "Couldn’t add them"; busy = false } }
+                scope.launch { try { app.server.addUser(name, password, shared, home, limits); done() } catch (e: Exception) { error = e.message ?: "Couldn’t add them"; busy = false } }
             }
             Hint("They can make their own profiles.")
         }
@@ -115,7 +119,7 @@ private fun EditUser(app: AppState, user: ServerUser, changed: (ServerUser) -> U
     fun change(go: suspend () -> ServerUser) { scope.launch { try { changed(go()); error = null } catch (e: Exception) { error = e.message ?: "Couldn’t save that" } } }
     Page(user.username, done) {
         Body {
-            Allow(user.shared, user.limits, { v -> change { app.server.changeUser(user.id, shared = v) } }, { v -> change { app.server.changeUser(user.id, limits = v) } }, true)
+            Allow(user.shared, user.home, user.limits, { v -> change { app.server.changeUser(user.id, shared = v) } }, { v -> change { app.server.changeUser(user.id, home = v) } }, { v -> change { app.server.changeUser(user.id, limits = v) } }, true)
             GroupLabel("ACCOUNT")
             CardBlock {
                 ListRow("Change password", "Signs them out on every device", icon = Ion.keyOutline, chevron = true, divider = false) { error = null; note = null; password = "" }

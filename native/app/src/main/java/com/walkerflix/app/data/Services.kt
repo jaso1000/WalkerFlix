@@ -77,7 +77,7 @@ val SERVICES = listOf(
 data class ServiceConfig(val isConfigured: Boolean = false, val baseUrl: String? = null, val hasApiKey: Boolean = false)
 
 @Serializable
-data class ServerUser(val id: String, val username: String, val role: String = "user", val createdAt: String? = null, val shared: Boolean = false, val limits: Limits = Limits())
+data class ServerUser(val id: String, val username: String, val role: String = "user", val createdAt: String? = null, val shared: Boolean = false, /** May use addresses on the home network. */ val home: Boolean = false, val limits: Limits = Limits())
 
 /** What the admin allows an account (server/src/limits.ts). 0 isn't limited. */
 @Serializable
@@ -328,12 +328,13 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
     suspend fun signOutOld() = signOutDevice("old")
     suspend fun signOutDevice(id: String): List<AdminDevice> = json.decodeFromJsonElement(api.raw("DELETE", "/api/admin/devices/$id"))
     suspend fun users(): List<ServerUser> = api.get("/api/auth/users")
-    suspend fun addUser(name: String, password: String, shared: Boolean, limits: Limits) {
-        api.raw("POST", "/api/auth/users", buildJsonObject { put("username", name.trim()); put("password", password); put("shared", shared); put("limits", json.encodeToJsonElement(limits)) })
+    suspend fun addUser(name: String, password: String, shared: Boolean, home: Boolean, limits: Limits) {
+        api.raw("POST", "/api/auth/users", buildJsonObject { put("username", name.trim()); put("password", password); put("shared", shared); put("home", home); put("limits", json.encodeToJsonElement(limits)) })
     }
-    suspend fun changeUser(id: String, shared: Boolean? = null, limits: Limits? = null, password: String? = null): ServerUser =
+    suspend fun changeUser(id: String, shared: Boolean? = null, home: Boolean? = null, limits: Limits? = null, password: String? = null): ServerUser =
         json.decodeFromJsonElement(api.raw("PATCH", "/api/auth/users/$id", buildJsonObject {
             shared?.let { put("shared", it) }
+            home?.let { put("home", it) }
             limits?.let { put("limits", json.encodeToJsonElement(it)) }
             password?.let { put("password", it) }
         }))

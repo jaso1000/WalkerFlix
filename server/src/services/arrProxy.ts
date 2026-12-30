@@ -1,5 +1,6 @@
 // InfiniDysk's own API for the web app's InfiniDysk page: its key goes in a header, JSON in and out,
 // and an empty answer is fine.
+import { fetchFor } from './homeGuard';
 import { noSlash, ProxyRequestBody, ServiceConfig } from '../types';
 
 export async function arrProxyRequest<T>(config: ServiceConfig, req: ProxyRequestBody): Promise<T> {
@@ -10,7 +11,7 @@ export async function arrProxyRequest<T>(config: ServiceConfig, req: ProxyReques
     Object.entries(req.params).forEach(([key, value]) => url.searchParams.set(key, value));
   }
 
-  const res = await fetch(url.toString(), {
+  const res = await fetchFor(config.home, url, {
     method: req.method ?? 'GET',
     headers: {
       'X-Api-Key': config.apiKey,

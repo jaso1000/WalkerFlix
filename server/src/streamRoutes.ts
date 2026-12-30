@@ -23,6 +23,7 @@ import { hold, used } from './hold';
 import { pickQuality, tallOf, typeOf, VideoInfo } from './webVideo';
 import { keptFile } from './keepStore';
 import { sending } from './nowPlaying';
+import { fetchFor, openArgs, openOutside, relayFor } from './services/homeGuard';
 import { openUrl } from './services/openUrl';
 import { noSlash, ServiceConfig } from './types';
 
@@ -62,6 +63,10 @@ const TEXT_SUBS = new Set(['subrip', 'ass', 'ssa', 'webvtt', 'mov_text', 'text']
 
 interface CacheEntry {
   url: string;
+  /** What ffmpeg is given: the same, or one that keeps it out of the house (homeGuard.ts). */
+  input: string;
+  /** The link may lead into the house. */
+  home: boolean;
   expires: number;
   probe?: Probe;
 }
@@ -76,17 +81,17 @@ function validPath(p: unknown): p is string {
 
 async function linkFor(idysk: ServiceConfig | null, key: string, path: string): Promise<CacheEntry> {
   const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return hit;
+  if (hit && hit.expires > Date.now() && (!idysk || hit.home === !!idysk.home)) return hit;
   if (!idysk) {
     // Kept on this server: ffmpeg reads the file itself. Looked up by setup() for this account.
     const file = keptFile(key.split(':')[0], path)?.file;
     if (!file) throw Object.assign(new Error('That’s no longer on the server.'), { status: 404 });
-    const entry = { url: file, expires: Date.now() + LINK_TTL_MS };
+    const entry = { url: file, input: file, home: true, expires: Date.now() + LINK_TTL_MS };
     cache.set(key, entry);
     return entry;
   }
   const base = noSlash(idysk.baseUrl);
-  const res = await fetch(`${base}/api/v1/links`, {
+  const res = await fetchFor(idysk.home, `${base}/api/v1/links`, {
     method: 'POST',
     headers: { 'X-Api-Key': idysk.apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
@@ -94,7 +99,9 @@ async function linkFor(idysk: ServiceConfig | null, key: string, path: string): 
   });
   const body = (await res.json().catch(() => null)) as { url?: string } | null;
   if (!res.ok || !body?.url) throw new Error(`InfiniDysk couldn’t make a playback link (${res.status})`);
-  const entry: CacheEntry = { url: body.url.startsWith('http') ? body.url : `${base}${body.url}`, expires: Date.now() + LINK_TTL_MS };
+  const url = body.url.startsWith('http') ? body.url : `${base}${body.url}`;
+  const expires = Date.now() + LINK_TTL_MS;
+  const entry: CacheEntry = { url, input: idysk.home ? url : await relayFor(url, expires), home: !!idysk.home, expires };
   if (cache.size > 200) cache.clear();
   cache.set(key, entry);
   return entry;
@@ -123,7 +130,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
 
 async function probe(entry: CacheEntry, timeoutMs = 60_000): Promise<Probe> {
   if (entry.probe) return entry.probe;
-  const json = JSON.parse(await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-show_chapters', entry.url], timeoutMs)) as {
+  const json = JSON.parse(await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-show_chapters', ...openArgs(entry.input)], timeoutMs)) as {
     format?: { duration?: string; bit_rate?: string };
     chapters?: { start_time?: string; end_time?: string; tags?: { title?: string } }[];
     streams?: { codec_type?: string; codec_name?: string; width?: number; height?: number; color_transfer?: string; profile?: string; level?: number; side_data_list?: { dv_profile?: number }[]; channels?: number; tags?: Record<string, string>; disposition?: { default?: number; forced?: number } }[];
@@ -240,7 +247,10 @@ streamRouter.get('/:profileId/file', async (req, res) => {
     }
     return;
   }
-  const ask = async () => openUrl((await linkFor(idysk!, key, path)).url, range ? { Range: range } : {}, stop.signal);
+  const ask = async () => {
+    const { url, home } = await linkFor(idysk!, key, path);
+    return (home ? openUrl : openOutside)(url, range ? { Range: range } : {}, stop.signal);
+  };
   try {
     let up = await ask();
     // The kept link ran out: make another.
@@ -285,7 +295,7 @@ async function sendHls(who: Asked, name: string, res: Response, how: string) {
     const entry = await linkFor(idysk, key, path);
     const info = await probe(entry);
     if (!info.duration || !info.video) throw new Error('This file can’t be read.');
-    const source = { ...info, url: entry.url };
+    const source = { ...info, url: entry.input };
     const own = limitsOf(userId, device);
     const limits = who.small ? { ...own, maxHeight: Math.min(own.maxHeight || 720, 720) } : own;
     const track = m[2];
@@ -391,7 +401,7 @@ streamRouter.get('/:profileId/thumb', async (req, res) => {
     const entry = await linkFor(idysk, key, path);
     if (res.closed) return;
     thumbBusy.get(req.device!)?.kill('SIGKILL');
-    const proc = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-probesize', '1000000', '-analyzeduration', '0', '-noaccurate_seek', '-skip_frame', 'nokey', '-ss', String(t), '-i', entry.url, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=320:-2', '-c:v', 'mjpeg', '-q:v', '6', '-f', 'image2', 'pipe:1'], {
+    const proc = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-probesize', '1000000', '-analyzeduration', '0', '-noaccurate_seek', '-skip_frame', 'nokey', '-ss', String(t), ...openArgs(entry.input), '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=320:-2', '-c:v', 'mjpeg', '-q:v', '6', '-f', 'image2', 'pipe:1'], {
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     thumbBusy.set(req.device!, proc);
@@ -460,7 +470,7 @@ const running = new Map<string, { proc: ChildProcess; want: string }>();
 // exactly here keeps them together.
 function keyframeBefore(url: string, t: number): Promise<number> {
   return new Promise((resolve) => {
-    const p = spawn('ffprobe', ['-v', 'error', '-probesize', '1000000', '-analyzeduration', '0', '-select_streams', 'v:0', '-read_intervals', `${t}%+#1`, '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', url]);
+    const p = spawn('ffprobe', ['-v', 'error', '-probesize', '1000000', '-analyzeduration', '0', '-select_streams', 'v:0', '-read_intervals', `${t}%+#1`, '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', ...openArgs(url)]);
     let out = '';
     p.stdout.on('data', (d) => (out += d));
     const timer = setTimeout(() => p.kill('SIGKILL'), 8000);
@@ -556,7 +566,7 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     // Copying: begin on the keyframe, with nothing trimmed (ffmpeg seeks a little before what it's
     // asked for when the video has B-frames, so ask for just after the keyframe to land on it).
     const copying = quality === 'original' && start > 0;
-    const begin = copying ? await keyframeBefore(entry.url, start) : start;
+    const begin = copying ? await keyframeBefore(entry.input, start) : start;
     const seekAt = copying && begin !== start ? begin + 0.2 : start;
     // Where the stream's time 0 is in the film: the start of the padded sound.
     const zeroAt = begin - 0.5 - Math.max(0, -delayS);
@@ -575,7 +585,7 @@ streamRouter.get('/:profileId/play', async (req, res) => {
       ...inputArgs,
       ...(copying ? ['-noaccurate_seek'] : []),
       '-ss', String(seekAt),
-      '-i', entry.url,
+      ...openArgs(entry.input),
       '-map', sub?.image && quality !== 'original' ? '[vout]' : '0:v:0', '-map', `0:a:${audio}?`,
       ...videoArgs,
       ...audioFilter,

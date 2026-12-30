@@ -3,6 +3,7 @@
 import { castDevice } from './castStore';
 import { Router } from 'express';
 import { validateIdParam } from './auth';
+import { mayReachHome } from './services/homeGuard';
 import { runImport, ImportSources } from './services/libraryImport';
 import { BLOCKED, nameOf } from './devices';
 import { isHomeAddress, noteOps, noteReport } from './history';
@@ -102,7 +103,7 @@ watchRouter.post('/:profileId/import', async (req, res) => {
     return;
   }
   try {
-    const result = await runImport(src, serviceFor(req.userId!, req.params.profileId, 'tmdb'));
+    const result = await runImport(src, serviceFor(req.userId!, req.params.profileId, 'tmdb'), mayReachHome(req.userId!));
     const merged = mergeImport(req.userId!, req.params.profileId, result.list, result.progress);
     console.log(`[watch] import: +${merged.added} list, ${merged.updated} progress, ${result.warnings.length} warnings`);
     res.json({ ...result.counts, addedToList: merged.added, progressUpdated: merged.updated, warnings: result.warnings });

@@ -9,6 +9,7 @@ import { releaseTags } from './shared/releaseParse';
 export const keepRouter = Router();
 const admin = (req: Request, res: Response, next: NextFunction) => (req.userRole === 'admin' ? next() : void res.status(403).json({ error: 'Only the admin can choose what’s kept on the server.' }));
 const KEY = /^(movie|tv):\d{1,9}$/;
+keepRouter.param('key', (_req, res, next, key: string) => (KEY.test(key) ? next() : void res.status(400).json({ error: 'Bad title.' })));
 
 const live = (i: KeptItem) => (progress.key === i.key ? { step: progress.step, percent: progress.size ? Math.min(100, Math.round((progress.done / progress.size) * 100)) : 0, bps: Math.round(progress.bps) } : undefined);
 /** One that's being swapped for another release counts as on its way. */
@@ -42,7 +43,6 @@ keepRouter.get('/', admin, (_req, res) => {
 });
 /** One title, for its page. Anyone may see what's here. */
 keepRouter.get('/:key', (req, res) => {
-  if (!KEY.test(req.params.key)) return void res.status(400).json({ error: 'Bad title.' });
   const t = kept().titles[req.params.key];
   const isAdmin = req.userRole === 'admin';
   const ready = isAdmin ? drive().ready[req.params.key.startsWith('tv') ? 'tv' : 'movie'] : undefined;
@@ -51,7 +51,7 @@ keepRouter.get('/:key', (req, res) => {
 keepRouter.put('/:key', admin, (req, res) => {
   const [type, id] = req.params.key.split(':');
   const b = (req.body ?? {}) as Record<string, unknown>;
-  if (!KEY.test(req.params.key) || typeof b.title !== 'string' || !b.title.trim()) return void res.status(400).json({ error: 'Bad title.' });
+  if (typeof b.title !== 'string' || !b.title.trim()) return void res.status(400).json({ error: 'Bad title.' });
   if (!drive().ready[type as 'movie' | 'tv']) return void res.status(409).json({ error: 'The server can’t write to your media folder yet. See "Keeping things on the server" in the README.' });
   const seasons = Array.isArray(b.seasons) ? [...new Set(b.seasons.filter((s): s is number => Number.isInteger(s) && s >= 0 && s < 1000))].sort((a, z) => a - z) : [];
   const all = b.all === true;
@@ -68,7 +68,6 @@ function which(req: Request): { type: 'movie' | 'tv'; id: number; season?: numbe
   const { season, episode } = (req.body ?? {}) as Record<string, unknown>;
   const num = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 10_000;
   const [type, id] = req.params.key.split(':');
-  if (!KEY.test(req.params.key)) return null;
   if (type === 'movie') return { type, id: Number(id) };
   if (!num(season) || (episode !== undefined && !num(episode))) return null;
   return { type: 'tv', id: Number(id), season: season as number, episode: episode as number | undefined };

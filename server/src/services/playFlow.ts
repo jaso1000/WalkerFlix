@@ -14,6 +14,7 @@ import { clearFailed, Failed, failedOf, failedReleases, markFailed } from '../fa
 import { keptFor } from '../keepStore';
 import { isLimited, isShared, limitsOf, limitText, mayOpen, onlyHere, overLimit, preferredOn, serviceFor } from '../limits';
 import { getPlayerPrefs } from '../store';
+import { fetchFor } from './homeGuard';
 import { audioIn } from '../streamRoutes';
 import { INDEXER_SERVICES, IndexerService, noSlash, ServiceConfig } from '../types';
 import { fetchNzb, hideKey, NzbGone, NzbRelease, revealLink, search, SearchTarget } from './newznab';
@@ -57,7 +58,7 @@ interface FileEntry { name: string; path: string; kind: string; item_id?: string
 async function idysk<T>(c: ServiceConfig, path: string, init: { method?: string; params?: Record<string, string>; body?: unknown } = {}): Promise<T> {
   const url = new URL(`${noSlash(c.baseUrl)}${path}`);
   Object.entries(init.params ?? {}).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url, {
+  const res = await fetchFor(c.home, url, {
     method: init.method ?? 'GET',
     headers: { 'X-Api-Key': c.apiKey, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
     body: init.body ? JSON.stringify(init.body) : undefined,
@@ -75,7 +76,7 @@ async function queueNzb(c: ServiceConfig, nzb: string, title: string): Promise<s
   const form = new FormData();
   const fileName = `${title.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim().slice(0, 180) || 'release'}.nzb`;
   form.append('nzb', new Blob([nzb], { type: 'application/x-nzb' }), fileName);
-  const res = await fetch(`${noSlash(c.baseUrl)}/api/v1/queue`, { method: 'POST', headers: { 'X-Api-Key': c.apiKey }, body: form, signal: AbortSignal.timeout(30_000) });
+  const res = await fetchFor(c.home, `${noSlash(c.baseUrl)}/api/v1/queue`, { method: 'POST', headers: { 'X-Api-Key': c.apiKey }, body: form, signal: AbortSignal.timeout(30_000) });
   const body = (await res.json().catch(() => null)) as { id?: string | number; error?: string; message?: string } | null;
   if (!res.ok || body?.id === undefined) {
     const why = body?.message ?? body?.error ?? `InfiniDysk refused the NZB (${res.status})`;
@@ -327,7 +328,7 @@ export async function importRelease(userId: string, profileId: string, release: 
     const indexer = serviceFor(userId, profileId, release.service);
     const url = indexer ? revealLink(release.link, indexer) : null;
     if (!url) throw new PlayError('That release isn’t from one of your indexers.', 'indexer');
-    const nzb = await fetchNzb(url).catch((e) => {
+    const nzb = await fetchNzb(url, indexer!.home).catch((e) => {
       throw e instanceof NzbGone ? new PlayError(e.message, 'bad') : new PlayError(hideKey(e instanceof Error ? e.message : 'The indexer didn’t answer', indexer!.apiKey), 'indexer');
     });
     jobId = await queueNzb(c, nzb, release.title);

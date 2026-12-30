@@ -9,6 +9,7 @@ import { ChildProcess, spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { openArgs } from './services/homeGuard';
 import type { Limits } from './types';
 
 const PART = 6;
@@ -177,7 +178,7 @@ function begin(s: Session, from: number) {
   const v = videoArgs(s.source, s.limits, s.gpu);
   // temp_file: a part has its name only once it's whole.
   const hls = (t: string) => ['-muxdelay', '0', '-muxpreload', '0', '-output_ts_offset', String(from * PART), '-f', 'hls', '-hls_time', String(PART), '-hls_list_size', '2', '-hls_segment_type', 'mpegts', '-hls_flags', 'temp_file', '-start_number', String(from), '-hls_segment_filename', path.join(dir, `${t}-%d.ts`), path.join(dir, `${t}.m3u8`)];
-  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...v.input, ...EASY, '-ss', String(from * PART), '-i', s.source.url, '-map', '0:v:0', ...v.output, '-an', '-sn', '-dn', '-map_chapters', '-1', ...hls('v')];
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...v.input, ...EASY, '-ss', String(from * PART), ...openArgs(s.source.url), '-map', '0:v:0', ...v.output, '-an', '-sn', '-dn', '-map_chapters', '-1', ...hls('v')];
   for (const a of soundOf(s.source)) args.push('-map', `0:a:${a.index}`, '-vn', '-sn', '-dn', '-map_chapters', '-1', '-af', 'aresample=async=1:first_pts=0', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k', ...hls(`a${a.index}`));
   for (const x of wordsOf(s.source)) args.push('-map', `0:s:${x.index}`, '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', path.join(dir, `s${x.index}.vtt`));
   const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });

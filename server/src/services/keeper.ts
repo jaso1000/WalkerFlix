@@ -459,6 +459,8 @@ export function chooseFor(t: KeptTitle, release: NzbRelease | null, season?: num
   saveKept();
   void work();
 }
+/** Only one that's really there: every object also answers to names like "constructor". */
+const keptAs = (key: string) => (Object.hasOwn(kept().titles, key) ? kept().titles[key] : undefined);
 /** Stops keeping it. `files`: also deletes the ones WalkerFlix saved - never anyone else's. */
 export function dropTitle(key: string, files: boolean, season?: number, episode?: number) {
   const { titles, items } = kept();
@@ -478,14 +480,13 @@ export function dropTitle(key: string, files: boolean, season?: number, episode?
     delete items[i.key];
   }
   if (season === undefined && !left) delete titles[key];
-  else if (titles[key] && season !== undefined) {
-    const t = titles[key];
+  const t = keptAs(key);
+  if (t && season !== undefined) {
     const going = (scope: string) => (episode === undefined ? scope.split(':')[0] === `${season}` : scope === `${season}:${episode}`);
     if (episode === undefined) t.seasons = t.seasons.filter((s) => s !== season);
     t.episodes = t.episodes?.filter((e) => !going(e));
     for (const s of Object.keys(t.picks ?? {})) if (going(s)) delete t.picks![s];
   }
-  const t = titles[key];
   if (t?.type === 'tv' && !t.seasons.length && !t.all && !t.from && !t.episodes?.length) delete titles[key];
   if (progress.key && !items[progress.key]) stopKey = progress.key;
   saveKept();
@@ -494,7 +495,8 @@ export function dropTitle(key: string, files: boolean, season?: number, episode?
 /** Looks again now for everything of a title that isn't here. */
 export function retryTitle(key: string) {
   for (const i of itemsOf(key)) if (i.state === 'waiting') Object.assign(i, { nextTry: 0, ...(i.pickFail ? { picked: undefined, pickFail: undefined } : {}) });
-  if (kept().titles[key]) kept().titles[key].checkedAt = undefined;
+  const t = keptAs(key);
+  if (t) t.checkedAt = undefined;
   saveKept();
   void work();
 }

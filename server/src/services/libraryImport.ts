@@ -7,6 +7,7 @@
 // and Plex usually do, with a TMDB lookup by TVDB id as the fallback.
 import { ListItem, Progress } from '../watchStore';
 import { noSlash, ServiceConfig } from '../types';
+import { fetchFor } from './homeGuard';
 import { tmdb as tmdbShared, TmdbError } from './tmdbClient';
 
 export interface ImportSources {
@@ -24,8 +25,8 @@ export interface ImportResult {
 const TIMEOUT = 60_000;
 const trim = noSlash;
 
-async function getJson<T>(url: string, headers: Record<string, string>): Promise<T> {
-  const res = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(TIMEOUT) });
+async function getJson<T>(home: boolean, url: string, headers: Record<string, string>): Promise<T> {
+  const res = await fetchFor(home, url, { headers: { Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(TIMEOUT) });
   if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
   return res.json() as Promise<T>;
 }
@@ -113,12 +114,12 @@ interface PlexContainer {
   MediaContainer: { Metadata?: PlexItem[]; Directory?: { key: string; type: string; title: string }[] };
 }
 // Plex can cut big library listings short, so read them a page at a time.
-async function plexAll(base: string, path: string, h: Record<string, string>): Promise<PlexItem[]> {
+async function plexAll(home: boolean, base: string, path: string, h: Record<string, string>): Promise<PlexItem[]> {
   const out: PlexItem[] = [];
   const PAGE = 1000;
   for (let start = 0; start < 200_000; start += PAGE) {
     const sep = path.includes('?') ? '&' : '?';
-    const page = (await getJson<PlexContainer>(`${base}${path}${sep}X-Plex-Container-Start=${start}&X-Plex-Container-Size=${PAGE}`, h)).MediaContainer.Metadata ?? [];
+    const page = (await getJson<PlexContainer>(home, `${base}${path}${sep}X-Plex-Container-Start=${start}&X-Plex-Container-Size=${PAGE}`, h)).MediaContainer.Metadata ?? [];
     out.push(...page);
     if (page.length < PAGE) break;
   }
@@ -131,7 +132,8 @@ const guidId = (guids: PlexGuid[] | undefined, scheme: string) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefined): Promise<ImportResult> {
+/** `home`: the addresses may be in the house. */
+export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefined, home: boolean): Promise<ImportResult> {
   const warnings: string[] = [];
   const list: ListItem[] = [];
   const progress: Progress[] = [];
@@ -143,6 +145,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
   if (src.radarr) {
     try {
       const movies = await getJson<{ tmdbId: number; title: string; year?: number; images?: ArrImage[]; added?: string }[]>(
+        home,
         `${trim(src.radarr.url)}/api/v3/movie`,
         { 'X-Api-Key': src.radarr.apiKey }
       );
@@ -161,6 +164,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
   if (src.sonarr) {
     try {
       const series = await getJson<{ tmdbId?: number; tvdbId?: number; title: string; year?: number; images?: ArrImage[]; added?: string }[]>(
+        home,
         `${trim(src.sonarr.url)}/api/v3/series`,
         { 'X-Api-Key': src.sonarr.apiKey }
       );
@@ -187,7 +191,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
     try {
       const base = trim(src.plex.url);
       const h = { 'X-Plex-Token': src.plex.token };
-      const sections = (await getJson<PlexContainer>(`${base}/library/sections`, h)).MediaContainer.Directory ?? [];
+      const sections = (await getJson<PlexContainer>(home, `${base}/library/sections`, h)).MediaContainer.Directory ?? [];
       const showIds = new Map<string, { tmdbId: number; tvdbId?: number; title: string }>();
       const needsPoster: Progress[] = [];
       const listed = new Set(list.map((i) => `${i.type}:${i.tmdbId}`));
@@ -205,7 +209,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
 
       for (const sec of sections) {
         if (sec.type === 'movie') {
-          const items = await plexAll(base, `/library/sections/${sec.key}/all?type=1&includeGuids=1`, h);
+          const items = await plexAll(home, base, `/library/sections/${sec.key}/all?type=1&includeGuids=1`, h);
           for (const m of items) {
             const tmdbId = guidId(m.Guid, 'tmdb');
             if (!tmdbId) continue;
@@ -223,7 +227,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
             else counts.inProgress++;
           }
         } else if (sec.type === 'show') {
-          const shows = await plexAll(base, `/library/sections/${sec.key}/all?type=2&includeGuids=1`, h);
+          const shows = await plexAll(home, base, `/library/sections/${sec.key}/all?type=2&includeGuids=1`, h);
           await pool(shows, 6, async (s) => {
             const tvdbId = guidId(s.Guid, 'tvdb');
             const tmdbId = guidId(s.Guid, 'tmdb') ?? (tvdbId ? await t.tvByTvdb(tvdbId) : undefined);
@@ -232,7 +236,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
               addToList('tv', tmdbId, s.title, s.year, s.addedAt);
             }
           });
-          const eps = await plexAll(base, `/library/sections/${sec.key}/all?type=4`, h);
+          const eps = await plexAll(home, base, `/library/sections/${sec.key}/all?type=4`, h);
           // Furthest finished episode and last watch time per show, so an old part-play of an
           // earlier episode (Plex keeps those forever) isn't taken as where you're up to.
           const furthest = new Map<number, { order: number; at: number }>();
@@ -275,7 +279,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
         const movieByTitle = new Map<string, ListItem>();
         for (const i of [...list, ...plexList]) if (i.type === 'movie') movieByTitle.set(`${norm(i.title)}|${i.year ?? ''}`, i);
         const have = new Set(progress.filter((p) => p.watched).map((p) => `${p.type}:${p.tmdbId}:${p.season ?? ''}:${p.episode ?? ''}`));
-        const history = await plexAll(base, '/status/sessions/history/all?sort=viewedAt:desc&accountID=1', h);
+        const history = await plexAll(home, base, '/status/sessions/history/all?sort=viewedAt:desc&accountID=1', h);
         for (const hItem of history) {
           if (hItem.accountID !== undefined && hItem.accountID !== 1) continue;
           const at = (hItem.viewedAt ?? 0) * 1000 || 1;
@@ -307,7 +311,7 @@ export async function runImport(src: ImportSources, tmdb: ServiceConfig | undefi
 
       // On Deck: the next episode of shows you're partway through. Added as "not started" so it
       // shows in Continue Watching (and Play starts it from the beginning).
-      const deck = (await getJson<PlexContainer>(`${base}/library/onDeck`, h)).MediaContainer.Metadata ?? [];
+      const deck = (await getJson<PlexContainer>(home, `${base}/library/onDeck`, h)).MediaContainer.Metadata ?? [];
       const latestWatch = new Map<number, number>();
       for (const p of progress) if (p.type === 'tv') latestWatch.set(p.tmdbId, Math.max(latestWatch.get(p.tmdbId) ?? 0, p.updatedAt));
       for (const ep of deck) {

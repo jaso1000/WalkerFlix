@@ -180,7 +180,7 @@ authRouter.post('/change-password', requireAuth, guessLimiter(), async (req, res
 // Creating, changing and removing the other accounts, each with its own
 // profiles. Never returns passwordHash.
 
-const userView = (u: UserRecord) => ({ id: u.id, username: u.username, role: u.role, createdAt: u.createdAt, shared: u.shared === true, limits: u.limits ?? {} });
+const userView = (u: UserRecord) => ({ id: u.id, username: u.username, role: u.role, createdAt: u.createdAt, shared: u.shared === true, home: u.home === true, limits: u.limits ?? {} });
 
 authRouter.get('/users', requireAuth, requireAdmin, (_req, res) => {
   res.json(getUsers().map(userView));
@@ -199,7 +199,7 @@ authRouter.post('/users', requireAuth, requireAdmin, async (req, res) => {
   }
   // Always 'user' - the only admin is whoever completed first-run setup;
   // this endpoint has no way to grant that role to anyone else.
-  const user = await createUserAccount(trimmed, password, 'user', { shared: req.body.shared === true, limits: cleanLimits(req.body.limits) });
+  const user = await createUserAccount(trimmed, password, 'user', { shared: req.body.shared === true, home: req.body.home === true, limits: cleanLimits(req.body.limits) });
   if (!user) {
     res.status(409).json({ error: 'That username is already taken.' });
     return;
@@ -212,9 +212,10 @@ authRouter.patch('/users/:id', requireAuth, requireAdmin, async (req, res) => {
   const target = getUserById(req.params.id);
   if (!target) return void res.status(404).json({ error: 'Account not found.' });
   if (target.role === 'admin') return void res.status(400).json({ error: 'The admin account has no limits. Change its password under Change Password.' });
-  const { password, shared, limits } = (req.body ?? {}) as Record<string, unknown>;
+  const { password, shared, home, limits } = (req.body ?? {}) as Record<string, unknown>;
   if (password !== undefined && (typeof password !== 'string' || password.length < 8)) return void res.status(400).json({ error: 'The password must be at least 8 characters.' });
   if (typeof shared === 'boolean') updateUser(target.id, { shared });
+  if (typeof home === 'boolean') updateUser(target.id, { home });
   if (limits !== undefined) updateUser(target.id, { limits: cleanLimits(limits) });
   if (typeof password === 'string') await resetPassword(target.id, password);
   res.json(userView(getUserById(target.id)!));

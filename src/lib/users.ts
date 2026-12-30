@@ -17,6 +17,8 @@ export interface AppUser {
   createdAt: string;
   /** Uses the admin's services. */
   shared: boolean;
+  /** May use addresses on the home network. */
+  home: boolean;
   limits: Limits;
 }
 
@@ -39,6 +41,6 @@ export const streamsLabel = (l: Limits) => labelOf(LIMIT_STREAMS, l.maxStreams, 
 export const limitsText = (l: Limits) => [l.maxHeight && heightLabel(l), l.maxMbps && mbpsLabel(l), l.maxStreams && streamsLabel(l)].filter(Boolean).join(' · ');
 
 export const listUsers = () => apiFetch<AppUser[]>('/api/auth/users');
-export const createUser = (body: { username: string; password: string; shared: boolean; limits: Limits }) => apiFetch<AppUser>('/api/auth/users', { method: 'POST', body });
-export const changeUser = (id: string, body: { password?: string; shared?: boolean; limits?: Limits }) => apiFetch<AppUser>(`/api/auth/users/${id}`, { method: 'PATCH', body });
+export const createUser = (body: { username: string; password: string; shared: boolean; home: boolean; limits: Limits }) => apiFetch<AppUser>('/api/auth/users', { method: 'POST', body });
+export const changeUser = (id: string, body: { password?: string; shared?: boolean; home?: boolean; limits?: Limits }) => apiFetch<AppUser>(`/api/auth/users/${id}`, { method: 'PATCH', body });
 export const deleteUser = (id: string) => apiFetch<void>(`/api/auth/users/${id}`, { method: 'DELETE' });

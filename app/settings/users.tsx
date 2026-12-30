@@ -9,7 +9,7 @@ import { AppUser, changeUser, createUser, deleteUser, heightLabel, LIMIT_HEIGHTS
 import { colors } from '../../src/theme/colors';
 
 const why = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
-type Allowed = { shared: boolean; limits: Limits };
+type Allowed = { shared: boolean; home: boolean; limits: Limits };
 
 /** What an account may use. */
 function Allow({ value, onChange }: { value: Allowed; onChange: (v: Partial<Allowed>) => void }) {
@@ -21,6 +21,7 @@ function Allow({ value, onChange }: { value: Allowed; onChange: (v: Partial<Allo
       <GroupLabel>SERVICES</GroupLabel>
       <CardBlock>
         <ListRow label="Use my services" detail="They won’t see your keys" toggle={value.shared} onPress={() => onChange({ shared: !value.shared })} />
+        <ListRow label="Can reach my home network" detail="For services they run there" toggle={value.home} onPress={() => onChange({ home: !value.home })} />
       </CardBlock>
       {value.shared ? null : <Hint>They’ll need their own InfiniDysk and indexers.</Hint>}
       <GroupLabel>LIMITS</GroupLabel>
@@ -45,7 +46,7 @@ function Allow({ value, onChange }: { value: Allowed; onChange: (v: Partial<Allo
 function AddUser({ onDone }: { onDone: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [allowed, setAllowed] = useState<Allowed>({ shared: true, limits: {} });
+  const [allowed, setAllowed] = useState<Allowed>({ shared: true, home: false, limits: {} });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const add = async () => {

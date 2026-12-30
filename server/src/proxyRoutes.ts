@@ -4,6 +4,7 @@
 // matching server/src/services/*.ts module, which adds the key.
 import { Router } from 'express';
 import { arrProxyRequest } from './services/arrProxy';
+import { mayReachHome } from './services/homeGuard';
 import { mergeServiceConfig } from './services/mergeServiceConfig';
 import { omdbProxyRequest, tmdbProxyRequest } from './services/queryKeyProxy';
 import { validateIdParam } from './auth';
@@ -42,6 +43,7 @@ proxyRouter.post('/:profileId/:service', async (req, res) => {
   const params = DEBUG_PROXY ? ` params=${JSON.stringify(body.params ?? {})}` : '';
   console.log(`[proxy] ${service} ${body.method ?? 'GET'} ${body.path}${params}`);
 
+  config.home = shared || mayReachHome(req.userId!);
   try {
     let result: unknown;
     switch (service) {

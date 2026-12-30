@@ -4,6 +4,7 @@
 // indexer's own host. Everything is scoped to the signed-in user (req.userId from requireAuth).
 import { Request, Router } from 'express';
 import { validateIdParam } from './auth';
+import { mayReachHome } from './services/homeGuard';
 import { mergeServiceConfig } from './services/mergeServiceConfig';
 import { hideKey, NzbRelease, parseTarget, testIndexer } from './services/newznab';
 import { failedOf, failedReleases, markFailed } from './failedReleases';
@@ -115,7 +116,7 @@ playRouter.post('/:profileId/test-indexer', async (req, res) => {
     return;
   }
   try {
-    await testIndexer(config);
+    await testIndexer({ ...config, home: mayReachHome(req.userId!) });
     res.json({ ok: true });
   } catch (e) {
     res.status(502).json({ error: hideKey(errMsg(e, 'Test failed.'), config.apiKey) });

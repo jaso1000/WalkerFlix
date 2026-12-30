@@ -4,6 +4,7 @@
 import fs from 'fs';
 import { Transform } from 'stream';
 import { keptHeight } from './keepStore';
+import { mayReachHome } from './services/homeGuard';
 import { parseRelease } from './shared/releaseParse';
 import { getProfiles, getServiceConfig, getUserById, getUsers, rulesOf } from './store';
 import { Limits, ServiceConfig, ServiceName } from './types';
@@ -56,6 +57,11 @@ export const onlyHere = (c: ServiceConfig) => /^https?:\/\/(127\.|localhost[:/]|
 
 /** The service this profile uses: its own, those of the profile it borrows from, or the admin's for an account that shares them. */
 export function serviceFor(userId: string, profileId: string, service: ServiceName): ServiceConfig | undefined {
+  const found = findService(userId, profileId, service);
+  // The admin's own services are the admin's choice, whoever is using them.
+  return found && { ...found, home: isShared(userId) || mayReachHome(userId) };
+}
+function findService(userId: string, profileId: string, service: ServiceName): ServiceConfig | undefined {
   if (!isShared(userId)) {
     const all = getProfiles(userId);
     const from = all.find((p) => p.id === profileId)?.servicesFrom;

@@ -19,6 +19,8 @@ export interface ServiceConfig {
   username?: string;
   password?: string;
   trustedCertFingerprint?: string;
+  /** May be an address in the house. Worked out from the account each time (serviceFor), never saved. */
+  home?: boolean;
 }
 
 export type SectionId = 'discover' | 'library' | 'shows' | 'movies' | 'spin' | 'stats' | 'franchises' | 'infinidysk' | 'settings';
@@ -156,6 +158,8 @@ export interface UserRecord {
   createdAt: string;
   /** Uses the admin's services instead of its own (limits.ts). */
   shared?: boolean;
+  /** May point the server at addresses in the house (services/homeGuard.ts). */
+  home?: boolean;
   limits?: Limits;
 }
 

@@ -163,7 +163,7 @@ export function clearSession(req: Request, res: Response) {
 }
 
 /** Undefined when the name is taken, or there's an admin already. */
-export async function createUserAccount(username: string, password: string, role: 'admin' | 'user', extra: Pick<UserRecord, 'shared' | 'limits'> = {}): Promise<UserRecord | undefined> {
+export async function createUserAccount(username: string, password: string, role: 'admin' | 'user', extra: Pick<UserRecord, 'shared' | 'home' | 'limits'> = {}): Promise<UserRecord | undefined> {
   const passwordHash = await hashPassword(password);
   // After the hash, which takes a moment: two asking at once mustn't both get one.
   if (getUserByUsername(username) || (role === 'admin' && hasAnyUsers())) return undefined;

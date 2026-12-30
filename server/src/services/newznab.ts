@@ -1,6 +1,7 @@
 // Newznab indexer calls for server mode - the server's copy of the client's src/api/newznab.ts
 // (search params and the regex XML parser mirror it; keep the two in step). The server is a
 // standalone project, so it's duplicated rather than imported.
+import { fetchFor } from './homeGuard';
 import { IndexerService, noSlash, ServiceConfig } from '../types';
 
 export interface NzbRelease {
@@ -115,8 +116,8 @@ export function parseTarget(raw: unknown): SearchTarget | null {
   return null;
 }
 
-async function get(url: string): Promise<Response> {
-  return fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'WalkerFlix' } });
+async function get(url: string, home: boolean | undefined): Promise<Response> {
+  return fetchFor(home, url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'User-Agent': 'WalkerFlix' } });
 }
 
 /** Releases for a film or episode. */
@@ -125,7 +126,7 @@ export async function search(service: IndexerService, config: ServiceConfig, tar
   // `words`: by name instead, for an episode that's numbered differently.
   Object.entries(words ? { t: 'search', cat: '5000', extended: '1', limit: '100', q: words } : searchParams(target)).forEach(([k, v]) => url.searchParams.set(k, v));
   url.searchParams.set('apikey', config.apiKey);
-  const res = await get(url.toString());
+  const res = await get(url.toString(), config.home);
   if (!res.ok) throw new Error(`${name}: search failed (${res.status})`);
   return parseNewznab(await res.text(), service, name);
 }
@@ -134,7 +135,7 @@ export async function testIndexer(config: ServiceConfig): Promise<void> {
   const url = new URL(apiBase(config.baseUrl));
   url.searchParams.set('t', 'caps');
   url.searchParams.set('apikey', config.apiKey);
-  const res = await get(url.toString());
+  const res = await get(url.toString(), config.home);
   const text = await res.text();
   if (!res.ok) throw new Error(`Indexer returned ${res.status}`);
   const err = indexerError(text);
@@ -144,7 +145,7 @@ export async function testIndexer(config: ServiceConfig): Promise<void> {
   url.searchParams.set('t', 'search');
   url.searchParams.set('q', 'test');
   url.searchParams.set('limit', '1');
-  const e2 = indexerError(await (await get(url.toString())).text());
+  const e2 = indexerError(await (await get(url.toString(), config.home)).text());
   if (e2) throw new Error(e2);
 }
 
@@ -191,8 +192,8 @@ export function revealLink(link: string, config: ServiceConfig): string | null {
 /** The indexer has dropped this one; its others are fine. */
 export class NzbGone extends Error {}
 
-export async function fetchNzb(url: string): Promise<string> {
-  const res = await get(url);
+export async function fetchNzb(url: string, home: boolean | undefined): Promise<string> {
+  const res = await get(url, home);
   if (res.status === 404 || res.status === 410) throw new NzbGone('No longer on the indexer');
   if (!res.ok) throw new Error(`Indexer refused the NZB (${res.status})`);
   const text = await res.text();

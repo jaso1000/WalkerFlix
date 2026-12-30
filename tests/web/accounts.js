@@ -47,13 +47,15 @@ require('./lib')({
     ok(
       'added',
       JSON.stringify(sent[0]) ===
-        '["POST",null,{"username":"pat","password":"password9","shared":true,"limits":{"maxHeight":1080,"maxMbps":8}}]',
+        '["POST",null,{"username":"pat","password":"password9","shared":true,"home":false,"limits":{"maxHeight":1080,"maxMbps":8}}]',
       sent,
     );
     await see('Uses your services · 1080p · 8 Mbps');
     await click('pat');
     await click('Playing at once');
     await click('1 device');
+    await click('Can reach my home network');
+    ok('allowed on the home network', JSON.stringify(sent.at(-1)[2]) === '{"home":true}', sent.at(-1));
     await click('Use my services');
     await see('need their own InfiniDysk');
     await click('Highest quality');

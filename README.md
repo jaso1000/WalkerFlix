@@ -182,6 +182,7 @@ Back up the whole `data` folder. It holds your settings, history and the key tha
 
 ### Sharing your server
 - **Accounts** give other people their own sign-in and profiles. They use your services without seeing the keys.
+  They can't point your server at addresses on your home network unless you allow it.
 - **Limits** per account: top quality, speed per stream, and streams at once.
 - **Admin page:** see who's watching and every signed-in device. See and change a device's quality
   at home and away, as a preference or a hard limit. Name it, turn off playing, lock it to one profile, or sign it out.
