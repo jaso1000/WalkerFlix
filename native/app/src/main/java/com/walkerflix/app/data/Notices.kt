@@ -121,7 +121,7 @@ class Notices(private val ctx: Context, private val app: AppState) {
             app.updates.look()
             app.updates.newer.value?.takeIf { it.version != prefs.getString("told", null) }?.let {
                 prefs.edit().putString("told", it.version).apply()
-                post("version", 1, "WalkerFlix ${it.version} is ready", "Press to see what’s new and install it", Intent(ctx, MainActivity::class.java).setAction(OPEN_UPDATES))
+                post("version", 1, "New update available", "WalkerFlix ${it.version} · Tap to see what’s new", Intent(ctx, MainActivity::class.java).setAction(OPEN_UPDATES))
             }
         }
         return ok

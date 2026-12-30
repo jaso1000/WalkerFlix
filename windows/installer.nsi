@@ -313,18 +313,8 @@ Section "Install"
   ${EndIf}
   File /r "${STAGE}\*"
 
-  ; The data folder is made before the service first runs and locked to it, SYSTEM and Administrators, so the
-  ; key and settings it saves are too (Windows ignores the mode 0600 the server asks for). SIDs rather than
-  ; names, to work in any language. On the folder only, without /T: Windows passes it down by itself, and /T
-  ; would put a folder's kind of entry on each file, which nobody could then read.
   CreateDirectory "$DataDir\logs"
   CreateDirectory "$DataDir\temp"
-  DetailPrint "Restricting $DataDir to the service and Administrators..."
-  nsExec::ExecToLog 'icacls "$DataDir" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *${SERVICE_SID}:(OI)(CI)M /Q'
-  Pop $0
-  ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "Couldn't restrict permissions on $DataDir (icacls exit code $0). Check that folder's permissions manually - it holds WalkerFlix's encryption key." /SD IDOK
-  ${EndIf}
 
   ; "&" is allowed in a folder's name but not in XML.
   ${WordReplace} "$INSTDIR" "&" "&amp;" "+" $R1
@@ -389,6 +379,19 @@ Section "Install"
   ${If} $0 != 0
     MessageBox MB_ICONSTOP "Couldn't set the account for the ${APPNAME} service (exit code $0)." /SD IDOK
     SetErrorLevel 3
+    Abort
+  ${EndIf}
+  ; The data folder is locked to the service, SYSTEM and Administrators before the service first runs, so the
+  ; key and settings it saves are too (Windows ignores the mode 0600 the server asks for). After it's
+  ; registered, as Windows won't take its SID before that. SIDs rather than names, to work in any language. On
+  ; the folder only, without /T: Windows passes it down by itself, and /T would put a folder's kind of entry on
+  ; each file, which nobody could then read.
+  DetailPrint "Restricting $DataDir to the service and Administrators..."
+  nsExec::ExecToLog 'icacls "$DataDir" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *${SERVICE_SID}:(OI)(CI)M /Q'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP "Couldn't restrict permissions on $DataDir (icacls exit code $0). It will hold WalkerFlix's encryption key, so nothing was started." /SD IDOK
+    SetErrorLevel 5
     Abort
   ${EndIf}
   ${If} $Movies != ""

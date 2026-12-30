@@ -12,6 +12,10 @@ Every version of WalkerFlix, newest first. Downloads are on the [releases page](
 
 - **Voice search on a TV** hears you inside the app, and shows the words as you say them. Google's page could stay open until you pressed Back. It asks to use the microphone the first time.
 
+### Changed
+
+- **Clearer update notification** on phones: "New update available".
+
 ### Security
 
 - Updated the web app's packages, clearing every open alert.

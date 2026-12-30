@@ -56,7 +56,9 @@ jobs:
           path: setups
           merge-multiple: true
 
+      # The rest carry on after one fails, to say everything that's wrong at once.
       - name: Install
+        id: install
         run: |
           New-Item -ItemType Directory 'C:\Films & more', 'C:\Shows' | Out-Null
           $p = Start-Process (Resolve-Path setups\WalkerFlix-Server-Setup.exe) -ArgumentList "/S /PORT=$env:PORT /MOVIES=`"C:\Films & more`" /TV=C:\Shows" -Wait -PassThru
@@ -75,7 +77,7 @@ jobs:
           if ($s.StartName -ne 'NT SERVICE\WalkerFlix') { throw "Runs as $($s.StartName)" }
           if ($s.StartMode -ne 'Auto') { throw 'Does not start with Windows' }
           $node = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -match 'WalkerFlix Server'
-          if ((Invoke-CimMethod $node GetOwner).User -ne 'WalkerFlix') { throw 'The server itself runs as someone else' }
+          if ((Invoke-CimMethod -InputObject $node -MethodName GetOwner).User -ne 'WalkerFlix') { throw 'The server itself runs as someone else' }
           function Sids($path) { (Get-Acl $path).Access | Where-Object AccessControlType -eq Allow | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique }
           $extra = Sids $env:DATA | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544', $env:SID }
           if ($extra) { throw "The data folder is open to: $extra" }
@@ -87,9 +89,11 @@ jobs:
           (Get-FileHash "$env:DATA\walkerlab.key").Hash | Out-File key-hash.txt
 
       - name: Plays and converts a film
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node windows/test.mjs play $env:PORT "$env:APP\ffmpeg"
 
       - name: Updates itself
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           Set-ItemProperty 'HKLM:\Software\WalkerFlix Server' UpdateSource 'http://127.0.0.1:9777/latest'
           node windows/test.mjs update $env:PORT setups\newer.exe 99.0.0
@@ -98,6 +102,7 @@ jobs:
           if (-not (Select-String -Path "$env:APP\WalkerFlixService.xml" -Pattern 'Films &amp; more' -Quiet)) { throw 'The folders were forgotten' }
 
       - name: Undoes one that does not start
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           node windows/test.mjs update $env:PORT setups\broken.exe kept
           if ($LASTEXITCODE) { exit 1 }
@@ -105,6 +110,7 @@ jobs:
           if (Test-Path "$env:APP\update\old") { throw 'The old copy was left behind' }
 
       - name: Uninstalls, and keeps the settings
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           # _?= runs it in place, so -Wait really waits.
           $p = Start-Process "$env:APP\uninstall.exe" -ArgumentList "/S _?=$env:APP" -Wait -PassThru

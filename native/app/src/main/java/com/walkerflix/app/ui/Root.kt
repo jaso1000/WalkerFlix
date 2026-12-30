@@ -143,7 +143,7 @@ fun Root(app: AppState) {
             if (nav.section == null) return@LaunchedEffect
             app.notices.plan()
             app.updates.look()
-            app.updates.sayOnce()?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { android.widget.Toast.makeText(ctx, "WalkerFlix $it is ready: Settings > App Updates", android.widget.Toast.LENGTH_LONG).show() } }
+            app.updates.sayOnce()?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { android.widget.Toast.makeText(ctx, "New update available: Settings > App Updates", android.widget.Toast.LENGTH_LONG).show() } }
         }
 
         // Android TV search and voice: open what was asked for once someone's watching.

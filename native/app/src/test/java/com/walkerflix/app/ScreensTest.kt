@@ -809,7 +809,7 @@ class WideScreensTest : Screens() {
             bytes = apk; tap("Try again"); see("WalkerFlix closes to update."); shot("updates-asking")
             check(pm.packageInstaller.mySessions.single().appPackageName == app.context.packageName); check(github.takeRequest().path == "/latest")
             app.updates.answered("Android couldn’t install the update."); see("Android couldn’t install the update.")
-            app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); scrollTo("9.1.0 is ready to install"); shot("updates-row")
+            app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); scrollTo("New update available: 9.1.0"); shot("updates-row")
             tag = "v" + BuildConfig.VERSION_NAME; kotlinx.coroutines.runBlocking { check(app.updates.check() == null) }
         } finally { github.shutdown() }
     }

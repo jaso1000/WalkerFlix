@@ -72,7 +72,7 @@ fun SettingsScreen(app: AppState, nav: Nav) {
             CardBlock {
                 ListRow("Connection", if (atHome) "Local address" else app.session.server, icon = Ion.serverOutline, chevron = true, divider = false) { nav.go(Screen.Settings("connection")) }
                 if (!BuildConfig.TV) ListRow("Downloads", "Saved on this device", icon = Ion.downloadOutline, tint = C.green, chevron = true) { nav.section("downloads") }
-                ListRow("App Updates", newer?.let { "${it.version} is ready to install" } ?: "You have ${BuildConfig.VERSION_NAME}", icon = Ion.arrowDownCircle, tint = if (newer != null) C.accent else C.textSecondary, chevron = true) { nav.go(Screen.Settings("updates")) }
+                ListRow("App Updates", newer?.let { "New update available: ${it.version}" } ?: "You have ${BuildConfig.VERSION_NAME}", icon = Ion.arrowDownCircle, tint = if (newer != null) C.accent else C.textSecondary, chevron = true) { nav.go(Screen.Settings("updates")) }
             }
             if (me?.role == "admin") {
                 GroupLabel("SERVER")
