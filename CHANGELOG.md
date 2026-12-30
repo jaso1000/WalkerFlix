@@ -2,6 +2,12 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.93 (2026-12-30)
+
+### Changed
+
+- **WalkerFlix blue throughout.** Details icons, rating stars, "Show All" and "See all" were still green in places.
+
 ## 0.3.92 (2026-12-30)
 
 ### Changed
