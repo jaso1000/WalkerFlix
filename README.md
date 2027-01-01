@@ -112,10 +112,27 @@ Open it, type your server's address, and sign in with the code it shows.
 
 - **Picture and sound:** films go to the TV's own player untouched, so the TV does HDR itself, and Dolby Digital and
   Dolby Digital Plus (with Atmos) go on to your soundbar or receiver. Dolby Vision is LG only.
-- **Converted instead:** TrueHD and DTS, which these TVs don't take, become Dolby Digital 5.1. For those, use the
-  Android TV app on a box connected to your receiver.
+- **Converted instead:** TrueHD and DTS. See below.
 - **Try it first:** open `/tv` on your server in any browser, for example `http://192.168.1.10:3001/tv`.
   The arrow keys, Enter and Esc are the remote.
+
+### Why not DTS or TrueHD?
+
+It's down to what these TVs let an app play, not WalkerFlix:
+
+| | Samsung | LG |
+|---|---|---|
+| Dolby Digital, Dolby Digital Plus (and its Atmos) | Untouched | Untouched |
+| DTS, DTS-HD, DTS:X | [Not supported](https://developer.samsung.com/smarttv/develop/specifications/media-specifications/2026-tv-video-specifications.html) | [Some models only](https://webostv.developer.lge.com/develop/specifications/video-audio-250) |
+| TrueHD (and its Atmos) | Not in its list of formats | Not in its list of formats |
+
+- **LG and DTS:** we've found no reliable way for an app to ask an LG whether it's one of the models with DTS. A wrong
+  guess means a film with no sound, so DTS is always converted.
+- **What you get instead:** if the film also has a surround Dolby track in the same language, that one plays, untouched.
+  If not, your server turns the sound into Dolby Digital 5.1. That loses the two extra channels of 7.1, and the height
+  sound of Atmos or DTS:X. In original quality the picture isn't touched.
+- **To get them as they are:** use the Android TV app on a TV or box connected to your soundbar or receiver. It sends DTS
+  and TrueHD straight through when they say they can take it. **Passthrough** in Stats for nerds shows whether it is.
 
 ## Windows without Docker (beta)
 
