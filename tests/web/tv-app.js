@@ -25,13 +25,13 @@ require('./lib')({
     await shot('tv-app-wrong');
     await press(38, 'ArrowUp');
     await ev(`document.getElementById('address').value=''`);
-    await type('localhost:9817/');
+    await type('127.0.0.1:9817/'); // as people type it: no http://, which a browser's own check of an address turns away
     await press(40, 'ArrowDown');
     await press(13, 'Enter', 500);
     await see('Connecting to');
     await shot('tv-app-connecting');
     for (let i = 0; i < 40 && !(await ev(`location.pathname === '/library'`)); i++) await zz(200);
-    ok('opens the TV version', (await ev('location.origin')) === 'http://localhost:9817' && !!(await ev('window.wfTv')), await ev('location.href'));
+    ok('opens the TV version', (await ev('location.origin')) === 'http://127.0.0.1:9817' && !!(await ev('window.wfTv')), await ev('location.href'));
     // Next time it knows; OK in the meantime changes it.
     await ev('sessionStorage.clear()');
     await S('Page.navigate', { url: 'about:blank' });
@@ -41,7 +41,7 @@ require('./lib')({
     await open();
     await see('Connecting to');
     await press(13, 'Enter');
-    ok('OK changes the server', await ev(`!document.getElementById('form').hidden && document.getElementById('address').value === 'http://localhost:9817'`));
+    ok('OK changes the server', await ev(`!document.getElementById('form').hidden && document.getElementById('address').value === 'http://127.0.0.1:9817'`));
     await zz(1800);
     ok('and it stays', (await ev('location.protocol')) === 'file:');
     await press(461, 'GoBack');

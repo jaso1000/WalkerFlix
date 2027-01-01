@@ -19,6 +19,7 @@ Every version of WalkerFlix, newest first. Downloads are on the [releases page](
 
 ### Fixed
 
+- **Samsung and LG: Connect works with a plain address.** It ignored an address typed without `http://`. Install the app from this release over the old one.
 - The server didn't start with your own encryption key and a data folder that wasn't there yet.
 
 Update the server too: backups need it.
