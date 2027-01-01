@@ -2,6 +2,7 @@
 // machine that's thrown away afterwards. Never point it at a server in use: it makes the first account.
 //
 //   node test.mjs play <port> <ffmpeg folder>      stands in for InfiniDysk with a film it makes, and plays it
+//   node test.mjs backup <port> <folder>           makes a backup, with a copy in that folder, and restores it
 //   node test.mjs update <port> <setup> <version>  stands in for GitHub offering that, and updates
 //                 (what version it should be on afterwards is the last one, "kept" for a broken one)
 import { execFileSync } from 'node:child_process';
@@ -143,6 +144,20 @@ async function update(setup) {
   hub.closeAllConnections();
 }
 
-await (what === 'play' ? play(arg) : update(arg));
+async function backup(folder) {
+  await signIn();
+  const first = await json('PUT', '/api/admin/backups/second', { password: 'only for this test' });
+  const made = first.body?.list?.find((b) => b.kind === 'manual');
+  ok('a backup, with a copy in the second folder', first.status === 200 && made?.here && made.there && !first.body.second.wrong && fs.existsSync(path.join(folder, made.id)), first);
+  await json('POST', '/api/auth/users', { username: 'later', password: 'not in the backup' });
+  const r = await json('POST', `/api/admin/backups/${made?.id}/restore`);
+  ok('restored', r.status === 200, r);
+  ok('signed out by it', (await call('GET', '/api/admin')).status === 401);
+  await signIn();
+  const now = (await json('GET', '/api/admin')).body;
+  ok('as it was then', now?.accounts === 1, now);
+}
+
+await (what === 'play' ? play(arg) : what === 'backup' ? backup(arg) : update(arg));
 console.log(bad ? `${bad} FAILED` : 'ALL OK');
 process.exit(bad ? 1 : 0);

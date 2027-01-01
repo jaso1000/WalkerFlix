@@ -19,7 +19,7 @@
 ; InfiniDysk is a second service with an account of its own (NT SERVICE\WalkerFlixInfiniDysk), which can only
 ; write to its own data folder. Only this computer can reach it: WalkerFlix passes films on to everyone else.
 ;
-; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/INFINIDYSK=yes|no] [/MOVIES="D:\My movies"] [/TV=D:\TV] [/D=C:\path]   (/D last)
+; Silent install:   WalkerFlix-Server-Setup.exe /S [/PORT=3001] [/INFINIDYSK=yes|no] [/MOVIES="D:\My movies"] [/TV=D:\TV] [/BACKUPS=E:\Backups] [/D=C:\path]   (/D last)
 ; Silent uninstall: uninstall.exe /S [/PURGE]   (/PURGE also deletes the data folders)
 
 Unicode true
@@ -86,6 +86,8 @@ Var DataDir
 Var Movies
 Var TV
 Var MoviesField
+Var Backups
+Var BackupsField
 Var TVField
 Var PrevInstallDir
 Var Idysk ; "1": InfiniDysk is installed here too
@@ -181,6 +183,12 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $TV $R1
   ${EndIf}
+  ReadRegStr $Backups HKLM "${REGKEY}" "Backups"
+  ClearErrors
+  ${GetOptions} $R0 "/BACKUPS=" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Backups $R1
+  ${EndIf}
 FunctionEnd
 
 ; Normalizes $Port to a plain integer; pushes "ok" or "bad".
@@ -272,13 +280,13 @@ Function CheckFolder
 FunctionEnd
 
 Function FoldersPage
-  !insertmacro MUI_HEADER_TEXT "Keep on server (optional)" "Folders for the movies and shows you choose to keep."
+  !insertmacro MUI_HEADER_TEXT "Folders (optional)" "Where to keep movies and shows, and a second copy of your backups."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 34u "Leave these empty to only stream. If you use Sonarr and Radarr, choose the folders they use. They have to be on this computer, and WalkerFlix is given permission to save in them."
+  ${NSD_CreateLabel} 0 0 100% 34u "Leave movies and TV empty to only stream. If you use Sonarr and Radarr, choose the folders they use. Folders have to be on this computer, and WalkerFlix is given permission to save in them."
   Pop $0
   ${NSD_CreateLabel} 0 44u 40u 12u "Movies:"
   Pop $0
@@ -294,6 +302,15 @@ Function FoldersPage
   ${NSD_CreateButton} 238u 63u 50u 15u "Browse..."
   Pop $0
   ${NSD_OnClick} $0 BrowseTV
+  ${NSD_CreateLabel} 0 88u 40u 12u "Backups:"
+  Pop $0
+  ${NSD_CreateText} 42u 86u 190u 13u "$Backups"
+  Pop $BackupsField
+  ${NSD_CreateButton} 238u 85u 50u 15u "Browse..."
+  Pop $0
+  ${NSD_OnClick} $0 BrowseBackups
+  ${NSD_CreateLabel} 42u 103u 246u 20u "Best on another drive. Then set a password in Settings > Admin > Backups."
+  Pop $0
   nsDialogs::Show
 FunctionEnd
 
@@ -315,16 +332,29 @@ Function BrowseTV
   ${EndIf}
 FunctionEnd
 
+Function BrowseBackups
+  Pop $0
+  nsDialogs::SelectFolderDialog "Where a second copy of the backups goes" "$Backups"
+  Pop $0
+  ${If} $0 != error
+    ${NSD_SetText} $BackupsField $0
+  ${EndIf}
+FunctionEnd
+
 Function FoldersPageLeave
   ${NSD_GetText} $MoviesField $Movies
   ${NSD_GetText} $TVField $TV
+  ${NSD_GetText} $BackupsField $Backups
   Push $Movies
   Call CheckFolder
   Pop $0
   Push $TV
   Call CheckFolder
   Pop $1
-  ${If} "$0$1" != "okok"
+  Push $Backups
+  Call CheckFolder
+  Pop $2
+  ${If} "$0$1$2" != "okokok"
     MessageBox MB_ICONEXCLAMATION "Choose folders that already exist, not a whole drive, or leave them empty."
     Abort
   ${EndIf}
@@ -403,6 +433,7 @@ Section "Install"
   ${WordReplace} "$DataDir" "&" "&amp;" "+" $R2
   ${WordReplace} "$Movies" "&" "&amp;" "+" $R3
   ${WordReplace} "$TV" "&" "&amp;" "+" $R4
+  ${WordReplace} "$Backups" "&" "&amp;" "+" $R5
 
   ; WinSW reads this next to WalkerFlixService.exe every time the service starts.
   FileOpen $0 "$INSTDIR\WalkerFlixService.xml" w
@@ -428,6 +459,7 @@ Section "Install"
   ; Without these it would look for C:\media, as in Docker.
   FileWriteUTF16LE $0 '  <env name="WALKERFLIX_MOVIES_DIR" value="$R3"/>$\r$\n'
   FileWriteUTF16LE $0 '  <env name="WALKERFLIX_TV_DIR" value="$R4"/>$\r$\n'
+  FileWriteUTF16LE $0 '  <env name="WALKERFLIX_BACKUP_DIR" value="$R5"/>$\r$\n'
   ${If} $Idysk == "1"
     FileWriteUTF16LE $0 '  <env name="WALKERFLIX_INFINIDYSK_URL" value="http://127.0.0.1:$IdyskPort"/>$\r$\n'
     FileWriteUTF16LE $0 '  <env name="WALKERFLIX_INFINIDYSK_KEY_FILE" value="$IdyskDir\walkerflix.key"/>$\r$\n'
@@ -488,6 +520,10 @@ Section "Install"
     nsExec::ExecToLog 'icacls "$TV" /grant *${SERVICE_SID}:(OI)(CI)M /Q'
     Pop $0
   ${EndIf}
+  ${If} $Backups != ""
+    nsExec::ExecToLog 'icacls "$Backups" /grant *${SERVICE_SID}:(OI)(CI)M /Q'
+    Pop $0
+  ${EndIf}
 
   ${If} $Idysk == "1"
     ; Made in a folder that's locked already. WalkerFlix may read it, and nothing else in there.
@@ -533,6 +569,7 @@ Section "Install"
   WriteRegStr HKLM "${REGKEY}" "Port" "$Port"
   WriteRegStr HKLM "${REGKEY}" "Version" "${VERSION}"
   WriteRegStr HKLM "${REGKEY}" "Movies" "$Movies"
+  WriteRegStr HKLM "${REGKEY}" "Backups" "$Backups"
   WriteRegStr HKLM "${REGKEY}" "TV" "$TV"
   WriteRegStr HKLM "${REGKEY}" "InfiniDysk" "$Idysk"
   WriteRegStr HKLM "${REGKEY}" "InfiniDyskPort" "$IdyskPort"
@@ -682,6 +719,11 @@ Section "Uninstall"
   Pop $0
   ReadRegStr $Movies HKLM "${REGKEY}" "Movies"
   ReadRegStr $TV HKLM "${REGKEY}" "TV"
+  ReadRegStr $Backups HKLM "${REGKEY}" "Backups"
+  ${If} $Backups != ""
+    nsExec::Exec 'icacls "$Backups" /remove:g *${SERVICE_SID} /Q'
+    Pop $0
+  ${EndIf}
   ${If} $Movies != ""
     nsExec::Exec 'icacls "$Movies" /remove:g *${SERVICE_SID} /Q'
     Pop $0
@@ -716,7 +758,7 @@ Section "Uninstall"
     RMDir /r "$DataDir"
     RMDir /r "$IdyskDir"
   ${Else}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the data in $DataDir and $IdyskDir?$\r$\n$\r$\nThis permanently deletes every account, list and setting, and your Usenet provider's details, and can't be undone. Choose No to keep it for a future reinstall." /SD IDNO IDNO keepData
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete the data in $DataDir and $IdyskDir?$\r$\n$\r$\nThis permanently deletes every account, list, setting and backup in there, and your Usenet provider's details, and can't be undone. Choose No to keep it for a future reinstall." /SD IDNO IDNO keepData
       RMDir /r "$DataDir"
       RMDir /r "$IdyskDir"
     keepData:

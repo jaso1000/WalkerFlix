@@ -34,6 +34,8 @@ function load() {
   }
   return all;
 }
+/** The file is another one now (backup.ts). */
+export const forgetFailed = () => void (all = null);
 const save = () => writeFileAtomic(FILE(), sealForDisk(JSON.stringify(load())));
 
 /** The same title and size is the same upload, whichever indexer lists it (src/lib/stream.ts has the same key). */

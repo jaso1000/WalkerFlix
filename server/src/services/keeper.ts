@@ -10,7 +10,7 @@ import path from 'path';
 import { pipeline } from 'stream/promises';
 import { failedOf, failedReleases, markFailed } from '../failedReleases';
 import { watchingNow } from '../history';
-import { itemsOf, kept, KeptItem, KeptTitle, saveKept } from '../keepStore';
+import { itemsOf, kept, KeptItem, KeptTitle, MOVIES, saveKept, TV } from '../keepStore';
 import { anyStreams, Pace, serviceFor } from '../limits';
 import type { DeviceCaps } from '../shared/deviceCaps';
 import type { NzbRelease, SearchTarget } from './newznab';
@@ -18,8 +18,6 @@ import { openUrl } from './openUrl';
 import { tmdb } from './tmdbClient';
 import { importRelease, linkTo, PlayError, searchRanked, Wanted } from './playFlow';
 
-const MOVIES = () => process.env.WALKERFLIX_MOVIES_DIR ?? '/media/movies';
-const TV = () => process.env.WALKERFLIX_TV_DIR ?? '/media/tv';
 const GB = 2 ** 30;
 /** Left free on the drive, always. */
 const RESERVE = (Number(process.env.WALKERFLIX_KEEP_FREE_GB) || 20) * GB;

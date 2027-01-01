@@ -116,6 +116,13 @@ setInterval(() => sweep(), 60_000).unref();
 /** Saves viewings still going (on shutdown). */
 export const flushHistory = () => sweep(Date.now(), true);
 
+/** The file is another one now (backup.ts). */
+export function forgetHistory() {
+  rows = null;
+  live.clear();
+  counted.clear();
+}
+
 /** Is anyone in the middle of something? */
 export const watchingNow = () => [...live.values()].some((l) => Date.now() - l.end < NOW_MS);
 

@@ -17,6 +17,9 @@ services:
       # part before the colon. Quotes are needed if the folder has a space in its name.
       # - "/path/to/Movies:/media/movies"
       # - "/path/to/TV shows:/media/tv"
+      # Optional, for a second copy of the backups: a folder on another drive. Then set its password in
+      # Settings > Admin > Backups.
+      # - "/path/to/backups:/backups"
     environment:
       - PORT=3000
       # Optional: seed the admin account on first boot instead of the setup wizard.

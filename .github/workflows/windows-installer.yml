@@ -129,8 +129,8 @@ jobs:
       - name: Install
         id: install
         run: |
-          New-Item -ItemType Directory 'C:\Films & more', 'C:\Shows' | Out-Null
-          $p = Start-Process (Resolve-Path setups\WalkerFlix-Server-Setup.exe) -ArgumentList "/S /PORT=$env:PORT /MOVIES=`"C:\Films & more`" /TV=C:\Shows" -Wait -PassThru
+          New-Item -ItemType Directory 'C:\Films & more', 'C:\Shows', 'C:\Copies' | Out-Null
+          $p = Start-Process (Resolve-Path setups\WalkerFlix-Server-Setup.exe) -ArgumentList "/S /PORT=$env:PORT /MOVIES=`"C:\Films & more`" /TV=C:\Shows /BACKUPS=C:\Copies" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
           $ok = $false
           for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
@@ -152,7 +152,7 @@ jobs:
           if ($extra) { throw "The data folder is open to: $extra" }
           if (-not (Test-Path "$env:DATA\walkerlab.key")) { throw 'No key in the data folder' }
           if ((Sids $env:APP) -contains $env:SID) { throw 'The server may change its own program' }
-          foreach ($d in 'C:\Films & more', 'C:\Shows') { if ((Sids $d) -notcontains $env:SID) { throw "Can't save in $d" } }
+          foreach ($d in 'C:\Films & more', 'C:\Shows', 'C:\Copies') { if ((Sids $d) -notcontains $env:SID) { throw "Can't save in $d" } }
           $port = (Get-NetFirewallRule -DisplayName 'WalkerFlix Server' | Get-NetFirewallPortFilter).LocalPort
           if ($port -ne $env:PORT) { throw "Firewall rule is for port $port" }
           (Get-FileHash "$env:DATA\walkerlab.key").Hash | Out-File key-hash.txt
@@ -186,6 +186,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node windows/test.mjs play $env:PORT "$env:APP\ffmpeg"
 
+      - name: Backs up and restores
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node windows/test.mjs backup $env:PORT C:\Copies
+
       - name: Updates itself
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
@@ -194,6 +198,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           if ((Get-ItemProperty 'HKLM:\Software\WalkerFlix Server').Port -ne $env:PORT) { throw 'The port changed' }
           if (-not (Select-String -Path "$env:APP\WalkerFlixService.xml" -Pattern 'Films &amp; more' -Quiet)) { throw 'The folders were forgotten' }
+          if (-not (Select-String -Path "$env:APP\WalkerFlixService.xml" -SimpleMatch 'C:\Copies' -Quiet)) { throw 'The backups folder was forgotten' }
+          foreach ($d in "$env:DATA\backups", 'C:\Copies') { if (-not (Get-ChildItem $d -Filter '*-update.wfbackup')) { throw "No backup from before the update in $d" } }
           node windows/dysk.mjs again $env:PORT
           if ($LASTEXITCODE) { exit 1 }
 

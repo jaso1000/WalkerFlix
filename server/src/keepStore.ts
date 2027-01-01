@@ -3,7 +3,7 @@
 // routes only look things up here.
 import fs from 'fs';
 import path from 'path';
-import { getUserById, openFromDisk, sealForDisk, setAside, STORE_DIR, writeFileAtomic } from './store';
+import { getUserById, getUsers, openFromDisk, sealForDisk, setAside, STORE_DIR, writeFileAtomic } from './store';
 import { parseRelease } from './shared/releaseParse';
 import type { NzbRelease, SearchTarget } from './services/newznab';
 
@@ -62,14 +62,17 @@ export interface KeptItem {
   mine?: boolean;
   at?: number;
 }
-interface Data { titles: Record<string, KeptTitle>; items: Record<string, KeptItem> }
+export interface Kept { titles: Record<string, KeptTitle>; items: Record<string, KeptItem> }
 
 const FILE = () => path.join(STORE_DIR, 'kept.enc.json');
-let data: Data | null = null;
-export function kept(): Data {
+/** Where they're saved. */
+export const MOVIES = () => process.env.WALKERFLIX_MOVIES_DIR ?? '/media/movies';
+export const TV = () => process.env.WALKERFLIX_TV_DIR ?? '/media/tv';
+let data: Kept | null = null;
+export function kept(): Kept {
   if (data) return data;
   try {
-    data = fs.existsSync(FILE()) ? (JSON.parse(openFromDisk(fs.readFileSync(FILE(), 'utf8'))) as Data) : { titles: {}, items: {} };
+    data = fs.existsSync(FILE()) ? (JSON.parse(openFromDisk(fs.readFileSync(FILE(), 'utf8'))) as Kept) : { titles: {}, items: {} };
   } catch {
     // Kept aside rather than written over: it says which files are ours.
     console.error('[keep] the list of kept titles is unreadable, starting afresh');
@@ -79,6 +82,34 @@ export function kept(): Data {
   return data;
 }
 export const saveKept = () => writeFileAtomic(FILE(), sealForDisk(JSON.stringify(kept())));
+
+/**
+ * After a restore (backup.ts). What's on the drive didn't change with it, so the list here stays, with anything
+ * the backup knows of that's on this drive too. A file has to be where such files go and the size it was: what's
+ * on the list as ours can be deleted from the app, and nothing else may be.
+ */
+export function adoptKept(from: Kept) {
+  const now = kept();
+  const isHere = (i: KeptItem) => {
+    const root = (i.key.startsWith('movie:') ? MOVIES : TV)();
+    if (i.state !== 'ready' || typeof i.file !== 'string' || !root) return false;
+    try {
+      const real = fs.realpathSync(i.file);
+      return real.startsWith(fs.realpathSync(root) + path.sep) && fs.statSync(real).isFile() && fs.statSync(real).size === i.size;
+    } catch {
+      return false;
+    }
+  };
+  for (const [key, i] of Object.entries(from.items ?? {})) {
+    const title = key.split(':').slice(0, 2).join(':');
+    if (i?.key !== key || !/^(movie|tv):\d+(:\d+:\d+)?$/.test(key) || now.items[key] || !from.titles?.[title] || !isHere(i)) continue;
+    now.titles[title] ??= from.titles[title];
+    now.items[key] = i;
+  }
+  const admin = getUsers().find((u) => u.role === 'admin');
+  for (const t of Object.values(now.titles)) if (admin && !getUserById(t.by)) t.by = admin.id;
+  if (Object.keys(now.titles).length) saveKept();
+}
 
 export const itemsOf = (titleKey: string) => Object.values(kept().items).filter((i) => i.key === titleKey || i.key.startsWith(`${titleKey}:`));
 

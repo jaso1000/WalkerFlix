@@ -8,6 +8,8 @@
 # this. Cheap to always run - this directory only ever holds two small files.
 set -e
 chown -R node:node /data
+# The second place for backups (optional): Docker makes a missing folder as root.
+if [ -d /backups ] && ! su-exec node test -w /backups; then chown node:node /backups || true; fi
 # Intel GPU (optional): give `node` the group that owns the render device, whatever its id is on
 # this host, so ffmpeg can use hardware encoding. su-exec takes the user's groups from /etc/group.
 if [ -e /dev/dri/renderD128 ]; then

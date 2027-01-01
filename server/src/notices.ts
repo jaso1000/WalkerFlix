@@ -70,6 +70,8 @@ function load() {
   }
   return all;
 }
+/** The file is another one now (backup.ts). */
+export const forgetNotices = () => void (all = null);
 const save = () => writeFileAtomic(FILE(), sealForDisk(JSON.stringify(load())));
 const keyOf = (userId: string, profileId: string) => `${userId}|${profileId}`;
 const fresh = (): Mine => ({ prefs: { episodes: true, seasons: true, home: true, cinema: true }, region: 'US', last: 0, told: {}, notices: [] });

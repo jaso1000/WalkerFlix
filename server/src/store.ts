@@ -57,7 +57,6 @@ function loadOrCreateMasterKey(): Buffer {
   if (fs.existsSync(KEY_PATH)) {
     return fs.readFileSync(KEY_PATH);
   }
-  fs.mkdirSync(DATA_DIR, { recursive: true });
   const key = crypto.randomBytes(32);
   fs.writeFileSync(KEY_PATH, key, { mode: 0o600 });
   return key;
@@ -151,9 +150,24 @@ function migrateToV2(decoded: unknown): StoreFile {
   return next;
 }
 
+/** For what has to read the files before the store is open (backup.ts). */
+export function openKey() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  masterKey ??= loadOrCreateMasterKey();
+}
+/** A key of its own for something else, made from this server's. */
+export const secretFor = (what: string) => Buffer.from(crypto.hkdfSync('sha256', masterKey, Buffer.alloc(0), what, 32));
+
+/** After a restore (backup.ts): the files are other ones now. */
+export function reloadStore() {
+  lastPersistedExpiry.clear();
+  sessionOfDevice.clear();
+  initStore();
+}
+
 // Call once at server startup, before any route handler runs.
 export function initStore() {
-  masterKey = loadOrCreateMasterKey();
+  openKey();
   if (!fs.existsSync(STORE_PATH)) {
     data = emptyStore();
     save();

@@ -1,6 +1,7 @@
 // /api/admin - Settings > Admin: what's going on, and the devices that are signed in (devices.ts).
 import { Router } from 'express';
 import { requireAdmin } from './auth';
+import { backupRouter } from './backupRoutes';
 import { changeDevice, deviceList, signOutDevice, signOutOld } from './devices';
 import { watchingList } from './history';
 import { keepSummary } from './keepRoutes';
@@ -12,6 +13,8 @@ adminRouter.use(requireAdmin, (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
+
+adminRouter.use('/backups', backupRouter);
 
 adminRouter.get('/', (req, res) => {
   const watching = watchingList(false).map(({ key, who, title, type, season, episode, device, state, percent, away }) => ({ key, who, title, type, season, episode, device, state, percent, away }));

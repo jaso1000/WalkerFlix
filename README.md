@@ -177,7 +177,22 @@ in a browser. Don't expose InfiniDysk to the internet.
 
 What's new in each version is in the [changelog](CHANGELOG.md).
 
-Back up the whole `data` folder. It holds your settings, history and the key that unlocks them.
+Your settings, lists and history are [backed up](#backups) each night.
+
+## Backups
+
+**Settings > Admin > Backups.** One is made every night, and one before each new version first runs. They hold
+every account, profile, list, setting and service key, your watch history and stats.
+
+- **Restore** puts everything back to how it was then. How it is now is saved first, so you can undo it. Everyone signs in again.
+- **Download** one, locked with a password you choose, to keep somewhere safe. Without the password it can't be opened.
+- **Moving to a new server**, or between Docker and Windows: download one, set up the new server with any account,
+  then Restore from a file. Sign in with your old account.
+- **If the drive fails**, the nightly ones go with it. For a second copy on another drive, mount a folder there as
+  `/backups` ([docker-compose.yml](docker-compose.yml) has the line), or on Windows pick one in the installer. Then
+  set its password on the Backups page.
+- **Not included:** videos kept on the server, and InfiniDysk's own settings with your Usenet login. Back up
+  InfiniDysk's folder yourself.
 
 ## Problems
 

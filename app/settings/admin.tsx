@@ -279,6 +279,7 @@ export default function AdminScreen() {
           tint={kept?.stuck ? colors.danger : colors.brand}
           onPress={() => router.push('/settings/kept')}
         />
+        <ListRow label="Backups" detail="Accounts, lists, history and settings" icon="archive-outline" tint={colors.brand} onPress={() => router.push('/settings/backups')} />
       </CardBlock>
 
       {state?.server ? <Server s={state.server} watching={state.watching.length} onChanged={(server) => setState((x) => x && { ...x, server })} /> : null}

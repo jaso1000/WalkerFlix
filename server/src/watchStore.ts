@@ -337,6 +337,13 @@ export function deleteWatchProfile(userId: string, profileId: string) {
 }
 
 /** Writes any pending changes now (on shutdown). */
+/** The files are other ones now (backup.ts). What hadn't been saved yet belongs to the old ones. */
+export function forgetWatch() {
+  timers.forEach(clearTimeout);
+  timers.clear();
+  cache.clear();
+}
+
 export function flushWatchState() {
   for (const [userId, timer] of timers) {
     clearTimeout(timer);

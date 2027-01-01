@@ -19,6 +19,7 @@ const JOBS = Math.min(8, Math.max(4, availableParallelism() >> 1));
 const WAYS = {
   'web/admin': ['phone', 'wide'],
   'web/airplay': ['', 'none'],
+  'web/backups': ['phone', 'wide'],
   'web/episodes': ['choose', 'epi', 'lock', 'kid', 'wide'],
   'web/hevc': ['plays', 'broken'],
   'web/kept': ['phone', 'wide'],

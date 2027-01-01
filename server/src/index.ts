@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import path from 'path';
 import { requireAuth, seedAdminFromEnvIfAbsent } from './auth';
 import { adminRouter } from './adminRoutes';
+import { backupBeforeUpgrade, startBackups } from './backup';
 import { authRouter } from './authRoutes';
 import { configRouter } from './configRoutes';
 import { noteOwn, requirePlay } from './devices';
@@ -56,6 +57,7 @@ function trustProxySetting(): boolean | number | string {
 }
 
 async function main() {
+  backupBeforeUpgrade();
   initStore();
   await seedAdminFromEnvIfAbsent();
 
@@ -148,6 +150,7 @@ async function main() {
   startKeeper();
   startNotices();
   startUpdates();
+  startBackups();
   app.listen(PORT, () => {
     console.log(`WalkerFlix server listening on port ${PORT}`);
   });
