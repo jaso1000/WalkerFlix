@@ -9,6 +9,7 @@ import { DiscoverFilterSheet } from '../../../src/components/DiscoverFilterSheet
 import { useServers } from '../../../src/context/ServersContext';
 import { dedupeById, interleave } from '../../../src/lib/discoverCategories';
 import { buildDiscoverParams, countActiveFilters, DiscoverFilters, EMPTY_FILTERS, SORT_OPTIONS } from '../../../src/lib/discoverFilters';
+import { knownFor } from '../../../src/lib/knownFor';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
 import { colors } from '../../../src/theme/colors';
 import { isTv } from '../../../src/tv/tv';
@@ -32,11 +33,6 @@ import { TvStory } from '../../../src/tv/TvTitle';
 // Studio/Provider deep-links, chosen here for the same reason: don't
 // discard accurate, already-available data for a `/discover` approximation
 // until the user asks for one.
-
-// Whichever release-date field applies to this credit's media type.
-function creditDate(item: TmdbPersonCredit): string {
-  return item.release_date ?? item.first_air_date ?? '';
-}
 
 // Filmography grid card - memoized since this can grow to a long list for a
 // prolific actor/director, and is fully self-contained (only reads its own
@@ -184,28 +180,7 @@ export default function PersonScreen() {
       Promise.all([tmdbApi.personDetail(config, personId), tmdbApi.personCombinedCredits(config, personId)])
         .then(([p, c]) => {
           setPerson(p);
-          // De-dupes by media_type+id (a person can appear in both cast and
-          // crew lists for the same title, e.g. an actor-director), then
-          // sorts the merged list by rating, then popularity, then recency.
-          const seen = new Set<string>();
-          // Crew credits (directing/writing/etc.) first so a title someone
-          // both directed and acted in surfaces their crew role - that's
-          // usually the more relevant contribution when you tapped through
-          // from a Director/Writer credit rather than a cast member.
-          const deduped = [...c.crew, ...c.cast].filter((item) => {
-            const key = `${item.media_type}:${item.id}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
-          deduped.sort((a, b) => {
-            const ratingDiff = (b.vote_average ?? 0) - (a.vote_average ?? 0);
-            if (ratingDiff !== 0) return ratingDiff;
-            const popularityDiff = (b.popularity ?? 0) - (a.popularity ?? 0);
-            if (popularityDiff !== 0) return popularityDiff;
-            return creditDate(b).localeCompare(creditDate(a));
-          });
-          setCredits(deduped);
+          setCredits(knownFor(c.cast, c.crew, p.known_for_department));
         })
         .catch(() => {
           setPerson(null);

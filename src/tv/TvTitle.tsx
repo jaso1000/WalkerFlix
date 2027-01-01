@@ -124,9 +124,13 @@ export function TvEpisodes({ episodes, at }: { episodes: TvEpisodeCard[] | null;
   );
 }
 
+/** The cast, then who directed and wrote it. Someone who did more than one is there once, with each. */
 export function TvPeople({ title = 'Cast & Crew', cast, directors, writers }: { title?: string; cast: TmdbCastMember[]; directors: TmdbCrewCredit[]; writers: TmdbCrewCredit[] }) {
-  const all = [...directors.map((p) => ({ ...p, role: 'Director' })), ...writers.map((p) => ({ ...p, role: 'Writer' })), ...cast.map((p) => ({ ...p, role: p.character }))];
-  const people = all.filter((p, i) => all.findIndex((x) => x.id === p.id) === i).slice(0, 26);
+  const all = [...cast.slice(0, 20).map((p) => ({ ...p, role: p.character })), ...directors.slice(0, 5).map((p) => ({ ...p, role: 'Director' })), ...writers.slice(0, 5).map((p) => ({ ...p, role: 'Writer' }))];
+  const people = [...new Set(all.map((p) => p.id))].map((id) => {
+    const same = all.filter((p) => p.id === id);
+    return { ...same[0], role: [...new Set(same.map((p) => p.role).filter(Boolean))].join(' · ') };
+  });
   if (!people.length) return null;
   return (
     <TvRow title={title}>

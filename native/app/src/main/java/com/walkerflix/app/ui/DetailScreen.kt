@@ -461,7 +461,7 @@ private fun TvDetail(t: Title) {
                         }
                     }
                 } }
-                val people = (t.directors.map { it to "Director" } + t.writers.map { it to "Writer" } + t.cast.map { it to (it.part ?: "") }).distinctBy { it.first.id }.take(26)
+                val people = tvPeople(t.cast, t.directors, t.writers)
                 if (people.isNotEmpty()) item(key = "people") {
                     MediaRow("Cast & Crew", people, { "${it.first.id}" }) { _, (p, role) -> PosterCard(p.name, Img.poster(p.profilePath), role.ifEmpty { null }, memoryKey = "person-${p.id}") { t.nav.go(Screen.Person(p.id)) } }
                 }
@@ -846,7 +846,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
                     }
                 }
             }
-            val people = (directors.map { it to "Director" } + writers.map { it to "Writer" } + guests.map { it to (it.part ?: "") }).distinctBy { it.first.id }.take(30)
+            val people = tvPeople(guests, directors, writers)
             if (people.isNotEmpty()) item(key = "people") {
                 MediaRow(if (guests.isEmpty()) "Crew" else "Guest Stars & Crew", people, { "${it.first.id}" }) { _, (x, role) -> PosterCard(x.name, Img.poster(x.profilePath), role.ifEmpty { null }, memoryKey = "person-${x.id}") { nav.go(Screen.Person(x.id)) } }
             }
@@ -900,3 +900,8 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
         }
     }
 }
+
+/** The TV's row of people: the cast, then who directed and wrote it. Someone who did more than one is there once, with each. */
+internal fun tvPeople(cast: List<Credit>, directors: List<Credit>, writers: List<Credit>): List<Pair<Credit, String>> =
+    (cast.take(20).map { it to (it.part ?: "") } + directors.take(5).map { it to "Director" } + writers.take(5).map { it to "Writer" })
+        .groupBy { it.first.id }.values.map { same -> same.first().first to same.map { it.second }.filter { it.isNotEmpty() }.distinct().joinToString(" · ") }

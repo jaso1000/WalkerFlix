@@ -352,10 +352,18 @@ export interface TmdbPersonCredit {
   name?: string;
   character?: string;
   job?: string;
+  /** For a job: "Directing", "Production"... */
+  department?: string;
+  /** Place in a film's cast list. */
+  order?: number;
+  /** How much of a show they're in. */
+  episode_count?: number;
+  genre_ids?: number[];
   poster_path?: string;
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
+  vote_count?: number;
   popularity?: number;
 }
 

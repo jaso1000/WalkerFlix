@@ -73,11 +73,11 @@ require('./lib')({
     }
     if (/proxy.*tmdb$/.test(u)) {
       const p = JSON.parse(b).path;
-      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
+      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
       if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
       if (/^\/tv\/\d+\/season\/\d+$/.test(p)) return (j({ episodes: names.slice(0, 8).map((name, i) => ({ id: 7000 + i, name, season_number: +p.split('/')[4], episode_number: i + 1, air_date: '2020-01-0' + (i + 1), runtime: 48, vote_average: 8, overview: 'The story of ' + name + '.', crew: [], guest_stars: names.slice(3, 8).map((n, id) => ({ id, name: n, character: 'A guest' })) })) }), true);
       if (/^\/person\/\d+$/.test(p)) return (j({ id: 3, name: 'Robin Vale', known_for_department: 'Acting', biography: 'Grew up by the sea. '.repeat(30) }), true);
-      if (/combined_credits/.test(p)) return (j({ cast: row(100, 'movie').map((x) => ({ ...x, character: 'Skipper' })), crew: [] }), true);
+      if (/combined_credits/.test(p)) return (j({ cast: row(100, 'movie').map((x, i) => ({ ...x, character: 'Skipper', vote_average: 9 - i / 10, vote_count: i === 4 ? 9000 : 10 - i / 2 })), crew: [] }), true);
       if (/certification/.test(p)) return (j({ certifications: { US: [{ certification: 'PG-13', meaning: 'Some things may not suit children under 13.', order: 3 }] } }), true);
       if (/reviews|videos|images|providers|external|credits/.test(p)) return (j({ results: [], logos: [], genres: [] }), true);
       if (/genre/.test(p)) return (j({ genres: [{ id: 18, name: 'Drama' }] }), true);
@@ -230,7 +230,14 @@ require('./lib')({
       await shot('tv-category');
       await go('/discover/person/3', 3500);
       ok('a person', (await text()).includes('Robin Vale') && (await text()).includes('Skipper') && (await on()) !== 'nothing', await on());
+      const order = async (list) => { const t = await text(); return list.map((x) => t.indexOf(x)); };
+      const known = await order([names[4], names[0], names[1]]);
+      ok('what they’re best known for first, not best rated', known[0] > 0 && known[0] < known[1] && known[1] < known[2], known);
       await shot('tv-person');
+      await go('/discover/movie/402', 3500);
+      const row = await order(['Cast & Crew', 'Driftwood', 'Dana Lens', 'Ada Reel']);
+      ok('the cast, then the director, then the writer', row[0] > 0 && row.every((x, i) => !i || x > row[i - 1]), row);
+      ok('someone who did both is there once', (await text()).includes('Someone · Director'), (await text()).slice(-900));
       await go('/franchises', 3000);
       ok('franchises', /^The Sea Stories/.test(await on()), await on());
       await press('ok', 1, 2000);

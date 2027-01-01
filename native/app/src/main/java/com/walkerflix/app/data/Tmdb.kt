@@ -194,11 +194,10 @@ class Tmdb(private val api: Api, private val servicesProfile: () -> String, priv
     // ---- People ----
     suspend fun person(id: Int): Person = cached("person|$id") { json.decodeFromJsonElement(raw("/person/$id")) }
 
-    /** Everything they've worked on: crew jobs first (so a director's films say so), best rated first. */
+    /** Everything they've worked on: what they're best known for first. */
     suspend fun filmography(id: Int): List<PersonCredit> = cached("${kids.rule}|credits|$id") {
         val c = json.decodeFromJsonElement<PersonCredits>(raw("/person/$id/combined_credits"))
-        val all = (c.crew + c.cast).distinctBy { "${it.mediaType}:${it.id}" }
-            .sortedWith(compareByDescending<PersonCredit> { it.voteAverage ?: 0.0 }.thenByDescending { it.popularity ?: 0.0 }.thenByDescending { it.releaseDate ?: it.firstAirDate ?: "" })
+        val all = knownFor(c.cast, c.crew, person(id).department)
         if (kids.maxAge == null) all
         else kids.filter(all.map { TmdbItem(it.id, mediaType = it.mediaType, genreIds = it.genreIds) }, this).map { "${it.mediaType}:${it.id}" }.toSet()
             .let { ok -> all.filter { "${it.mediaType}:${it.id}" in ok } }

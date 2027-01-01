@@ -280,6 +280,13 @@ data class PersonCredit(
     val name: String? = null,
     val character: String? = null,
     val job: String? = null,
+    /** For a job: "Directing", "Production"... */
+    val department: String? = null,
+    /** Place in a film's cast list. */
+    val order: Int? = null,
+    /** How much of a show they're in. */
+    @SerialName("episode_count") val episodeCount: Int? = null,
+    @SerialName("vote_count") val voteCount: Int? = null,
     @SerialName("poster_path") val posterPath: String? = null,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
