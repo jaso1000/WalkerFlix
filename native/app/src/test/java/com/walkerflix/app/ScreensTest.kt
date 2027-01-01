@@ -1304,7 +1304,7 @@ class TvScreensTest : Screens() {
         key(Key.DirectionRight); focusedOn("Second Orbit"); key(Key.DirectionCenter); settle(3000)
         see("Season 2"); see("1. Episode name 1"); shot("continue-show"); focusedOn("Episode name 1")
         fun whole(text: String) = ui.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().any { it.positionInRoot.y >= 0 && it.positionInRoot.y + it.size.height <= 1080 }
-        check(whole("TV Show") && whole("Choose release") && whole("1. Episode name 1")) { "not all on one screen" }
+        check(whole("Some Network") && whole("Choose release") && whole("1. Episode name 1")) { "not all on one screen" }
         // Up to the buttons and down again: the page doesn't move.
         val y = ui.onAllNodesWithText("Choose release", useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
         key(Key.DirectionUp, 2); settle(); check(ui.onAllNodesWithText("Choose release", useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y == y)
@@ -1330,7 +1330,7 @@ class TvScreensTest : Screens() {
             ui.onAllNodes(isRoot())[1].performKeyInput { pressKey(Key.DirectionCenter) }; settle(); check(!found("Close")); on("Heroes from three towns")
             key(Key.DirectionDown); settle(); on("Play")
         }
-        app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 4); settle(2500); shot("title-short"); key(Key.DirectionUp); settle(); on("Play")
+        app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 4); settle(2500); shot("title-short"); key(Key.DirectionUp); settle(); on("PG-13"); key(Key.DirectionDown); settle(); on("Play")
     }
 
     /** Continue Watching's wide cards have wide pictures: the one with the title on it if there is one. */
