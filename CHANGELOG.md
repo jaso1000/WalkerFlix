@@ -2,6 +2,23 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.97 (2027-01-01)
+
+### Added
+
+- **Samsung and LG TV apps (beta).** Install files for both are with this release. They need a 2023 or newer TV and your own server, and haven't been tried on many TVs yet, so please say how yours goes. See [Samsung and LG TVs](https://github.com/jaso1000/WalkerFlix#samsung-and-lg-tvs-beta) for how to install them.
+- **The TV layout in a browser.** Open `/tv` on your server's address to see it on a computer, using the arrow keys and Enter.
+- **Films as they are on Samsung and LG.** Where the TV can play a file itself, it gets the original, with HDR and Dolby Digital untouched. Anything else is converted by the server.
+- **Ratings on episode pages.** The same icons as films and shows, where there's a score for that episode.
+
+### Changed
+
+- **Stats for nerds is easier to read.** It's now under headings: File, Playing, Device and Connection. The same goes for the playback details in Stats.
+- **More in it.** Whether the sound is passed through to your TV or soundbar, the file's tracks, when it ends, how long it took to start and, on Android, colour, heat and memory.
+- **Notifications show WalkerFlix's own icon**, the walker, in place of a plain play button.
+
+Update the server too: `/tv` and the Samsung and LG apps need it.
+
 ## 0.3.96 (2027-01-01)
 
 ### Added
