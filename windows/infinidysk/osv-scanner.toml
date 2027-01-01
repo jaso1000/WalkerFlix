@@ -8,6 +8,3 @@ reason = "chrono: no longer looked after, not a hole."
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0542"
 reason = "humantime: no longer looked after, not a hole."
-[[IgnoredVulns]]
-id = "GHSA-p9q2-3w37-w9wr"
-reason = "minimatch: only its authors' code checks use it. It isn't in what's built."
