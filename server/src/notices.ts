@@ -4,11 +4,15 @@
 //
 // Dates are TMDB's. A title is noted quietly the first time it's seen, so adding one never tells you about
 // what was already out, and only what changes after that is told.
+//
+// A date has no time and no country, so for an episode that's due the indexers are asked too: it's told
+// once there's a copy to play. With no indexers, it goes by when the date has safely passed.
 import fs from 'fs';
 import path from 'path';
 import webpush from 'web-push';
 import { serviceFor } from './limits';
 import { tmdb } from './services/tmdbClient';
+import { copyExists, indexersOf } from './services/playFlow';
 import { getOrCreateVapidKeys, getProfiles, getPushDevices, getUsers, liveDevices, openFromDisk, registerPushDevice, removePushDevice, sealForDisk, STORE_DIR, writeFileAtomic } from './store';
 import { getWatchState, hiddenKeys, ListItem } from './watchStore';
 
@@ -103,7 +107,8 @@ export const stopPolling = (userId: string, profileId: string) => change(userId,
 
 type Ep = { air_date?: string | null; season_number: number; episode_number: number; name?: string } | null | undefined;
 interface Tv {
-  networks?: { id: number }[];
+  networks?: { id: number; origin_country?: string }[];
+  external_ids?: { imdb_id?: string | null; tvdb_id?: number | null };
   last_episode_to_air?: Ep;
   next_episode_to_air?: Ep;
 }
@@ -118,32 +123,73 @@ const STREAMERS = new Set([213, 1024, 2739, 2552, 453, 4330, 3353]);
 /** When an episode can really be watched: its date is the American one, and most channels show it that evening. */
 export const readyAt = (date: string, streamed: boolean) => Date.parse(`${date}T00:00:00Z`) + (streamed ? 8 : 27) * HOUR;
 
+/** The earliest it could be out: midnight in Australia for one that's from anywhere but America. */
+export const opensAt = (date: string, d: Pick<Tv, 'networks'>, streamed: boolean) => {
+  const american = !!d.networks?.length && d.networks.every((n) => n.origin_country === 'US');
+  return Date.parse(`${date}T00:00:00Z`) + (streamed ? 0 : american ? 12 : -13) * HOUR;
+};
+/** With no copy found this long after it was surely out, it's told anyway: it may be listed under another number. */
+const GIVE_UP = 2 * DAY;
+
+/** Which episodes have a copy, and when the others were last looked for. Shared by everyone with the same indexers. */
+const copies = new Map<string, { at: number; there: boolean }>();
+/** Whether an episode can be watched now. */
+async function isOut(userId: string, profileId: string, i: ListItem, d: Tv, e: NonNullable<Ep>, streamed: boolean): Promise<boolean> {
+  const now = Date.now();
+  const ready = readyAt(e.air_date!, streamed);
+  const opens = opensAt(e.air_date!, d, streamed);
+  if (now < opens) return false;
+  if (now > ready + GIVE_UP) return true;
+  const where = indexersOf(userId, profileId);
+  if (!where) return now >= ready;
+  const k = `${where}|${i.tmdbId}:${e.season_number}:${e.episode_number}`;
+  const had = copies.get(k);
+  if (had && (had.there || now - had.at < EVERY / 2)) return had.there;
+  try {
+    const target = { type: 'tv' as const, title: i.title, imdbId: d.external_ids?.imdb_id || undefined, tvdbId: d.external_ids?.tvdb_id || undefined, season: e.season_number, episode: e.episode_number };
+    const there = await copyExists(userId, profileId, target, opens);
+    copies.set(k, { at: now, there });
+    return there;
+  } catch {
+    return now >= ready;
+  }
+}
+
 const looked = new Map<string, { at: number; data: Tv | Movie }>();
 async function look<T extends Tv | Movie>(key: string, i: ListItem): Promise<T> {
   const k = `${i.type}:${i.tmdbId}`;
   const had = looked.get(k);
   if (had && Date.now() - had.at < FRESH) return had.data as T;
-  const d = await tmdb.get<Tv & Movie>(key, `/${i.type}/${i.tmdbId}`, i.type === 'movie' ? { append_to_response: 'release_dates,watch/providers' } : {});
+  const d = await tmdb.get<Tv & Movie>(key, `/${i.type}/${i.tmdbId}`, { append_to_response: i.type === 'movie' ? 'release_dates,watch/providers' : 'external_ids' });
   // Only what's needed: there can be thousands.
-  const data: Tv | Movie = i.type === 'tv' ? { networks: d.networks, last_episode_to_air: d.last_episode_to_air, next_episode_to_air: d.next_episode_to_air } : { release_date: d.release_date, release_dates: d.release_dates, 'watch/providers': d['watch/providers'] };
+  const data: Tv | Movie = i.type === 'tv' ? { networks: d.networks, external_ids: d.external_ids, last_episode_to_air: d.last_episode_to_air, next_episode_to_air: d.next_episode_to_air } : { release_date: d.release_date, release_dates: d.release_dates, 'watch/providers': d['watch/providers'] };
   looked.set(k, { at: Date.now(), data });
   return data as T;
 }
 
 type Found = Pick<Notice, 'kind' | 'body'>;
 
-async function tvNews(key: string, i: ListItem, told: Told | undefined, seen: (s: number, e: number) => boolean): Promise<{ told: Told; found?: Found }> {
+async function tvNews(key: string, userId: string, profileId: string, i: ListItem, told: Told | undefined, prefs: NoticePrefs, seen: (s: number, e: number) => boolean): Promise<{ told: Told; found?: Found }> {
   const d = await look<Tv>(key, i);
   const streamed = !!d.networks?.some((n) => STREAMERS.has(n.id));
-  const out = [d.next_episode_to_air, d.last_episode_to_air].find((e) => e && e.season_number > 0 && e.air_date && readyAt(e.air_date, streamed) <= Date.now());
-  if (!out) return { told: told ?? {} };
   const [s, e] = [told?.s ?? 0, told?.e ?? 0];
+  let out: Ep;
+  for (const x of [d.next_episode_to_air, d.last_episode_to_air]) {
+    if (!x?.air_date || x.season_number <= 0) continue;
+    if (told && (x.season_number < s || (x.season_number === s && x.episode_number <= e))) continue;
+    // Only worth asking the indexers when it would be told.
+    const tell = told && prefs[x.season_number > s ? 'seasons' : 'episodes'] && !seen(x.season_number, x.episode_number);
+    if (tell ? await isOut(userId, profileId, i, d, x, streamed) : readyAt(x.air_date, streamed) <= Date.now()) {
+      out = x;
+      break;
+    }
+  }
+  if (!out) return { told: told ?? {} };
   const now = { s: out.season_number, e: out.episode_number };
   if (!told) return { told: now };
-  if (now.s < s || (now.s === s && now.e <= e)) return { told };
   // A whole season can come out at once, and TMDB names only one of them.
   const page = await tmdb.get<{ episodes?: NonNullable<Ep>[] }>(key, `/tv/${i.tmdbId}/season/${now.s}`);
-  const eps = (page.episodes ?? []).filter((x) => x.air_date && readyAt(x.air_date, streamed) <= Date.now());
+  const eps = (page.episodes ?? []).filter((x) => x.air_date && x.air_date <= out.air_date!);
   now.e = Math.max(now.e, ...eps.map((x) => x.episode_number));
   if (Date.now() - readyAt(out.air_date!, streamed) > NEWS) return { told: now };
   const started = now.s > s;
@@ -211,7 +257,7 @@ async function checkProfile(userId: string, profileId: string) {
         const i = list[next++];
         const k = `${i.type}:${i.tmdbId}`;
         try {
-          const r = i.type === 'tv' ? await tvNews(key, i, m.told[k], (s, e) => !!w.progress[`tv:${i.tmdbId}:${s}:${e}`]?.watched) : await movieNews(key, i, m.told[k], m.region, !!w.progress[k]?.watched);
+          const r = i.type === 'tv' ? await tvNews(key, userId, profileId, i, m.told[k], m.prefs, (s, e) => !!w.progress[`tv:${i.tmdbId}:${s}:${e}`]?.watched) : await movieNews(key, i, m.told[k], m.region, !!w.progress[k]?.watched);
           told[k] = r.told;
           if (r.found && m.prefs[r.found.kind]) found.push({ ...r.found, title: i.title, type: i.type, tmdbId: i.tmdbId, ...(i.poster ? { poster: i.poster } : {}) });
         } catch {
@@ -242,6 +288,7 @@ export async function checkNotices() {
   try {
     for (const u of getUsers()) for (const p of getProfiles(u.id)) await checkProfile(u.id, p.id);
     for (const [k, v] of looked) if (Date.now() - v.at > 2 * DAY) looked.delete(k);
+    for (const [k, v] of copies) if (Date.now() - v.at > 5 * DAY) copies.delete(k);
   } catch (e) {
     console.error('[notices]', e instanceof Error ? e.message : e);
   } finally {

@@ -192,7 +192,12 @@ export interface RankOptions {
   maxMbps?: number | null;
   /** The app can play a film the server converts, so what's above the account's limits is still of use. */
   converts?: boolean;
+  /** Asked often: only by number, never again by name, to go easy on the indexers' daily limits. */
+  brief?: boolean;
 }
+
+/** None of the indexers answered, which says nothing about what there is. */
+export class IndexersDown extends Error {}
 
 /** What makes a good thing to convert from: the server reads anything, and there's no use fetching far more than is shown. */
 const CONVERT_FROM: DeviceCaps = { maxHeight: 1080, hevc: true, av1: true, dolbyVision: false, hdr10: false, hdr10Plus: false, audio: { trueHd: true, dts: true, eac3: true, ac3: true }, isTV: true, source: 'device' };
@@ -222,7 +227,7 @@ export async function searchRanked(userId: string, device: string | undefined, p
     }
   });
   await ask();
-  if (!releases.length && errors.length === list.length) throw new Error(errors.join('\n'));
+  if (!releases.length && errors.length === list.length) throw new IndexersDown(errors.join('\n'));
   const names = await naming;
   const episode = target.type === 'tv' && target.episode !== undefined ? { season: target.season, episode: target.episode } : undefined;
   const right = new Set<NzbRelease>();
@@ -255,7 +260,7 @@ export async function searchRanked(userId: string, device: string | undefined, p
   };
   let forTarget = await sort(releases, false);
   // Nothing names it, and there isn't much: the good ones may be under another number.
-  const words = names && (shuffled || (!right.size && forTarget.length < 10)) ? nameQuery(names) : undefined;
+  const words = names && !opts.brief && (shuffled || (!right.size && forTarget.length < 10)) ? nameQuery(names) : undefined;
   if (words) {
     const had = releases.length;
     await ask(words);
@@ -271,6 +276,22 @@ export async function searchRanked(userId: string, device: string | undefined, p
   // When the numbers can't be trusted, the ones that say they're the right episode go first.
   const place = (r: (typeof ranked)[number]) => (r.converted ? 3 : 0) + (r.problems.length ? 2 : right.has(r.release) ? 0 : 1);
   return { ranked: shuffled ? [...ranked].sort((a, b) => place(a) - place(b)) : ranked, errors, names };
+}
+
+/** Which indexers a profile searches, as one text. Empty with none set up. */
+export const indexersOf = (userId: string, profileId: string) => indexers(userId, profileId).map((i) => `${i.config.baseUrl}|${i.config.apiKey}`).join(' ');
+
+/** Whether Play would find something for this episode. A season pack counts only if it was posted `since` then: an older one can't have it. */
+export async function copyExists(userId: string, profileId: string, target: SearchTarget & { type: 'tv' }, since: number): Promise<boolean> {
+  try {
+    const { ranked } = await searchRanked(userId, undefined, profileId, target, CONVERT_FROM, { converts: true, brief: true });
+    const failed = failedReleases(userId);
+    const episode = { season: target.season, episode: target.episode! };
+    return ranked.some((r) => (!r.problems.length || r.lastResort) && !failedOf(failed, r.release, episode) && (r.parsed.episode !== undefined || (r.release.pubDate ?? 0) >= since));
+  } catch (e) {
+    if (e instanceof IndexersDown) throw e;
+    return false;
+  }
 }
 
 /** The show's episode names, for telling releases apart. TMDB's answers are kept a while, so asking again costs nothing. */

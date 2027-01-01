@@ -84,8 +84,8 @@ class Notices(private val ctx: Context, private val app: AppState) {
         if (BuildConfig.TV) return
         val jobs = ctx.getSystemService(JobScheduler::class.java)
         if (mine.isEmpty()) return jobs.cancel(JOB)
-        if (jobs.allPendingJobs.any { it.id == JOB }) return
-        runCatching { jobs.schedule(JobInfo.Builder(JOB, ComponentName(ctx, NoticeJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(HOUR).setPersisted(true).build()) }
+        if (jobs.allPendingJobs.any { it.id == JOB && it.intervalMillis == EVERY }) return
+        runCatching { jobs.schedule(JobInfo.Builder(JOB, ComponentName(ctx, NoticeJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(EVERY).setPersisted(true).build()) }
     }
 
     /** Asks for every profile that has it on here, and shows what's new. False: try again soon. */
@@ -149,7 +149,8 @@ class Notices(private val ctx: Context, private val app: AppState) {
     companion object {
         const val OPEN_UPDATES = "com.walkerflix.app.UPDATES"
         const val JOB = 9
-        private const val HOUR = 3_600_000L
+        /** As often as Android allows. */
+        private const val EVERY = 15 * 60_000L
         /** After a long time off, only the newest. */
         private const val MOST = 5
     }
