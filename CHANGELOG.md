@@ -2,6 +2,13 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.94 (2027-01-01)
+
+### Changed
+
+- **Episode alerts come as soon as there's something to watch.** The server looks for a copy from the moment an episode could be out, wherever the show is from. Before, it waited out the evening in America, so an Australian show was told a day late. With no indexers set up it still goes by the date.
+- **The Android app checks for alerts every 15 minutes** instead of every hour.
+
 ## 0.3.93 (2026-12-30)
 
 ### Changed
