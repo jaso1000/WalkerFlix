@@ -2,6 +2,12 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.95 (2027-01-01)
+
+### Changed
+
+- **Alerts take you to the right season.** Tapping "Season 3 is out", or an alert about a new episode, opens the show with that season picked and its episodes on screen. Before, it opened at the top of the show's page, on whichever season you were up to.
+
 ## 0.3.94 (2027-01-01)
 
 ### Changed
