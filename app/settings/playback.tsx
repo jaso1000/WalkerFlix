@@ -6,6 +6,7 @@ import { describeCaps, getDeviceCaps } from '../../src/lib/deviceCaps';
 import { mobileBy } from '../../src/lib/mobileData';
 import { forMobile, HEIGHT_OPTIONS, MBPS_OPTIONS, useAdminSet, usePlaybackPrefs } from '../../src/lib/playbackPrefs';
 import { AUDIO_LANGS, getTrackPrefs, language, NEXT_AFTER, PREF_LABEL, saveTrackPrefs, STILL_AFTER, SUB_OPTIONS, TrackPrefs, usePlayerPrefs } from '../../src/lib/subtitlePrefs';
+import { isTv } from '../../src/tv/tv';
 
 export default function PlaybackSettingsScreen() {
   const { prefs, setPrefs, cell, setCell, here, setHere } = usePlaybackPrefs();
@@ -45,12 +46,16 @@ export default function PlaybackSettingsScreen() {
       </CardBlock>
       <Hint>Set a bitrate limit if video buffers.</Hint>
 
-      <GroupLabel>ON MOBILE DATA</GroupLabel>
-      <CardBlock>
-        <ListRow label="Resolution on mobile data" detail={admin.onMobile.height ? byAdmin : undefined} chevron={!admin.onMobile.height} value={admin.onMobile.height ? admin.height : forMobile(HEIGHT_OPTIONS).find((o) => o.value === cell.height)?.label} onPress={() => (admin.onMobile.height ? undefined : setSheet('cellHeight'))} />
-        <ListRow label="Bitrate on mobile data" detail={admin.onMobile.mbps ? byAdmin : undefined} chevron={!admin.onMobile.mbps} value={admin.onMobile.mbps ? admin.mbps : forMobile(MBPS_OPTIONS).find((o) => o.value === cell.mbps)?.label.replace(/ \(.*\)$/, '')} onPress={() => (admin.onMobile.mbps ? undefined : setSheet('cellMbps'))} />
-      </CardBlock>
-      {mobileBy() === 'network' ? null : <Hint>{mobileBy() === 'away' ? 'Used whenever you’re away from home. This browser can’t tell mobile data from Wi-Fi.' : 'For your phones and tablets.'}</Hint>}
+      {isTv ? null : (
+        <>
+          <GroupLabel>ON MOBILE DATA</GroupLabel>
+          <CardBlock>
+            <ListRow label="Resolution on mobile data" detail={admin.onMobile.height ? byAdmin : undefined} chevron={!admin.onMobile.height} value={admin.onMobile.height ? admin.height : forMobile(HEIGHT_OPTIONS).find((o) => o.value === cell.height)?.label} onPress={() => (admin.onMobile.height ? undefined : setSheet('cellHeight'))} />
+            <ListRow label="Bitrate on mobile data" detail={admin.onMobile.mbps ? byAdmin : undefined} chevron={!admin.onMobile.mbps} value={admin.onMobile.mbps ? admin.mbps : forMobile(MBPS_OPTIONS).find((o) => o.value === cell.mbps)?.label.replace(/ \(.*\)$/, '')} onPress={() => (admin.onMobile.mbps ? undefined : setSheet('cellMbps'))} />
+          </CardBlock>
+          {mobileBy() === 'network' ? null : <Hint>{mobileBy() === 'away' ? 'Used whenever you’re away from home. This browser can’t tell mobile data from Wi-Fi.' : 'For your phones and tablets.'}</Hint>}
+        </>
+      )}
 
       <GroupLabel>AUDIO</GroupLabel>
       <CardBlock>
@@ -74,11 +79,15 @@ export default function PlaybackSettingsScreen() {
         <ListRow label="Position" value={PREF_LABEL[subs.subPos]} onPress={() => setSheet('subPos')} />
       </CardBlock>
 
-      <GroupLabel>TV</GroupLabel>
-      <CardBlock>
-        <ListRow label="Match frame rate" detail="Smoother motion" toggle={subs.fitFps} onPress={() => updateSubs({ fitFps: !subs.fitFps })} />
-      </CardBlock>
-      <Hint>For the Android TV app. The TV may go black for a moment.</Hint>
+      {isTv ? null : (
+        <>
+          <GroupLabel>TV</GroupLabel>
+          <CardBlock>
+            <ListRow label="Match frame rate" detail="Smoother motion" toggle={subs.fitFps} onPress={() => updateSubs({ fitFps: !subs.fitFps })} />
+          </CardBlock>
+          <Hint>For the Android TV app. The TV may go black for a moment.</Hint>
+        </>
+      )}
 
       <ActionSheet
         visible={sheet === 'audio'}

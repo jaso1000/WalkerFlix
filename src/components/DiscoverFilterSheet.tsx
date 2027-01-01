@@ -7,7 +7,7 @@
 // state and only reach the parent on "Apply" - avoids a refetch on every
 // keystroke/slider drag/chip tap while the sheet is open.
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { ComponentProps, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 // The sheet's own content is vertical, but RangeSlider's thumbs use
 // react-native-gesture-handler's Gesture.Pan() - a plain react-native
@@ -42,6 +42,11 @@ import { colors } from '../theme/colors';
 import { ActionSheet, ActionSheetOption } from './ActionSheet';
 import { DateField } from './DateField';
 import { RangeSlider } from './RangeSlider';
+import { isTv, tvFirst } from '../tv/tv';
+import { TvRange, TvYear } from '../tv/TvFilters';
+
+const Range = isTv ? TvRange : RangeSlider;
+const ReleaseDate = ({ end, ...p }: ComponentProps<typeof TvYear>) => (isTv ? <TvYear {...p} end={end} /> : <DateField {...p} />);
 
 type NestedSheet = 'sort' | 'language' | 'watchRegion' | 'certFrom' | 'certTo' | null;
 
@@ -192,14 +197,14 @@ export function DiscoverFilterSheet({
       <GestureHandlerRootView style={{ flex: 1 }}>
       <View style={styles.screen}>
         <SafeAreaView edges={['top']} style={styles.header}>
-          <TouchableOpacity style={styles.closeButton} onPress={onClose} hitSlop={8}>
+          <TouchableOpacity style={styles.closeButton} onPress={onClose} hitSlop={8} accessibilityLabel="Close">
             <Ionicons name="close" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Filters</Text>
           <View style={{ width: 32 }} />
         </SafeAreaView>
 
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} {...tvFirst}>
           <Section title="Sort By">
             <TouchableOpacity style={styles.pickerField} onPress={() => setNestedSheet('sort')}>
               <Text style={styles.pickerFieldText}>{draft.sort.label}</Text>
@@ -209,8 +214,8 @@ export function DiscoverFilterSheet({
 
           <Section title={mediaType === 'tv' ? 'First Air Date' : mediaType === 'all' ? 'Release / Air Date' : 'Release Date'}>
             <View style={styles.row}>
-              <DateField label="From" value={draft.releaseDateGte} onChange={(v) => setDraft((d) => ({ ...d, releaseDateGte: v }))} />
-              <DateField label="To" value={draft.releaseDateLte} onChange={(v) => setDraft((d) => ({ ...d, releaseDateLte: v }))} />
+              <ReleaseDate label="From" end={false} value={draft.releaseDateGte} onChange={(v) => setDraft((d) => ({ ...d, releaseDateGte: v }))} />
+              <ReleaseDate label="To" end={true} value={draft.releaseDateLte} onChange={(v) => setDraft((d) => ({ ...d, releaseDateLte: v }))} />
             </View>
           </Section>
 
@@ -268,7 +273,7 @@ export function DiscoverFilterSheet({
           </Section>
 
           <Section title="Runtime">
-            <RangeSlider
+            <Range
               min={RUNTIME_RANGE[0]}
               max={RUNTIME_RANGE[1]}
               step={5}
@@ -285,7 +290,7 @@ export function DiscoverFilterSheet({
           </Section>
 
           <Section title="TMDB User Score">
-            <RangeSlider
+            <Range
               min={RATING_RANGE[0]}
               max={RATING_RANGE[1]}
               step={0.5}
@@ -302,7 +307,7 @@ export function DiscoverFilterSheet({
           </Section>
 
           <Section title="TMDB Vote Count">
-            <RangeSlider
+            <Range
               min={VOTE_COUNT_RANGE[0]}
               max={VOTE_COUNT_RANGE[1]}
               step={250}

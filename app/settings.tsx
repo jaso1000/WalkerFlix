@@ -14,6 +14,7 @@ import { alert } from '../src/lib/alert';
 import { SERVICE_META } from '../src/lib/serviceMeta';
 import { limitsText } from '../src/lib/users';
 import { colors } from '../src/theme/colors';
+import { isTv } from '../src/tv/tv';
 
 export default function SettingsScreen() {
   const { names } = useSectionNames();
@@ -40,7 +41,7 @@ export default function SettingsScreen() {
         <GroupLabel>YOUR PROFILE</GroupLabel>
         <CardBlock>
           <ListRow label="Playback & Quality" detail={limits && limitsText(limits) ? `Resolution, next episode and subtitles. Limited to ${limitsText(limits)}` : 'Resolution, next episode and subtitles'} icon="play-circle-outline" tint={colors.success} onPress={() => router.push('/settings/playback')} />
-          <ListRow label="Notifications" detail="New releases on your list" icon="notifications-outline" tint={colors.accent} onPress={() => router.push('/settings/notifications')} />
+          {isTv ? null : <ListRow label="Notifications" detail="New releases on your list" icon="notifications-outline" tint={colors.accent} onPress={() => router.push('/settings/notifications')} />}
           <ListRow label="Section Order" detail="What the nav bar shows first" icon="reorder-four-outline" tint={colors.info} onPress={() => router.push('/settings/navigation')} />
           <ListRow label="Import My List & History" detail="From Radarr, Sonarr and Plex" icon="cloud-download-outline" tint={colors.accent} onPress={() => router.push('/settings/import')} />
         </CardBlock>

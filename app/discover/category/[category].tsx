@@ -128,7 +128,7 @@ export default function DiscoverCategoryScreen() {
   const [items, setItems] = useState<(TmdbMovie | TmdbTv)[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!config);
   const [loadingMore, setLoadingMore] = useState(false);
   const library = watchBadges(watch.list, watch.progress);
   const [releaseFilters, setReleaseFilters] = useState<Set<ReleaseTypeFilterKey>>(new Set(ALL_RELEASE_FILTER_KEYS));

@@ -5,7 +5,7 @@
 //   the sidebar   one region and the page another: up and down stay in theirs, left and right cross over
 //   a row         keeps its place: coming back to a page, or out of a pop-up, goes back to what had the focus
 //   text boxes    only open the keyboard when pressed, not when passed over
-//   Back          closes what's open, then the page, then goes to the sidebar, then asks about leaving
+//   Back          closes what's open, then the page, then goes Home, then to the sidebar, then asks about leaving
 import { router } from 'expo-router';
 import { Action, askToLeave, handle, isTv, wantMediaKeys } from './tv';
 
@@ -211,11 +211,16 @@ function start(now = false): HTMLElement | null {
   // Something to watch, before something to type in or the way out. They're there first, so give it a moment.
   const quiet = (e: HTMLElement) => root === document.body && ((isField(e) && !document.querySelector('input[type="password"]')) || !!regionOf(e) || /^(Back|Close|Go back)$|, back$/i.test(e.getAttribute('aria-label') ?? ''));
   const good = mine.find((e) => !quiet(e) && onScreen(e.getBoundingClientRect()));
-  if (good) return (since = 0), good;
+  // The part to start in is there, but what goes in it is still on its way.
+  const coming = [...root.querySelectorAll<HTMLElement>('[data-tv-first]')].some((e) => {
+    const b = e.getBoundingClientRect();
+    return b.height > 1 && e.contains(document.elementFromPoint((b.left + b.right) / 2, (b.top + Math.min(b.bottom, window.innerHeight)) / 2));
+  });
+  if (good && !coming) return (since = 0), good;
   since ||= Date.now();
   if (!now && Date.now() - since < 2500) return null;
   since = 0;
-  return mine[0] ?? null;
+  return good ?? mine[0] ?? null;
 }
 /** What had the focus is gone, or covered: a new page, a pop-up opened or closed. */
 function settle(pressed = false) {
@@ -277,6 +282,8 @@ function back() {
     return;
   }
   if (router.canGoBack()) return router.back();
+  // Another section, or a page the TV opened straight onto. Who's watching has to be answered.
+  if (!/^\/(library|who)?$/.test(window.location.pathname)) return router.replace('/library');
   const e = now();
   const nav = everything(root).filter((x) => regionOf(x) && shows(x));
   if (e && !regionOf(e) && nav.length) return focus(nav.find((x) => x.dataset.tvOn === '1') ?? nav[0]);

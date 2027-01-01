@@ -69,6 +69,9 @@ const RESUME_BACK_S = 5;
 const UP_NEXT_FALLBACK_S = 40;
 let autoPlaysInARow = 0;
 
+/** Back to where it was opened from, if there is one. */
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
 export function VideoPlayer({ stream, request, showClose = true }: { stream: StreamReady; request: PlayRequest; showClose?: boolean }) {
   // Browser quality (server-side): auto shrinks heavy files; see server/src/streamRoutes.ts.
   const [quality, setQuality] = useState<Quality>('auto');
@@ -776,7 +779,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     if (a === 'toggle') toggle();
     else if (a === 'play') player.play();
     else if (a === 'pause') player.pause();
-    else if (a === 'stop') router.back();
+    else if (a === 'stop') leave();
     else if (a === 'forward') jump(30);
     else if (a === 'rewind') jump(-10);
     else if (a === 'next') isEpisode && next && !repeat ? playNext(false) : jump(30);
@@ -784,7 +787,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     else if (a === 'back') {
       if (repeat) return true;
       if (controls && playing) setControls(false);
-      else router.back();
+      else leave();
     } else if (!controls) {
       if (a === 'left' || a === 'right') {
         if (showUpNext) return false; // between its buttons
@@ -898,8 +901,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     const sound = probe?.audio[audioIndex];
     const words = probe?.subs.find((s) => s.index === subIndex);
     void castFilm(servers, stream, request, at, probe ? { audio: sound?.index, audioLang: sound?.language, sub: words && !words.image ? words.index : undefined, subLang: words ? (words.language ?? 'und') : null } : undefined);
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
+    leave();
   };
   // Previous: start of this chapter (or the one before if you're just into it), else the start.
   const previous = () => {

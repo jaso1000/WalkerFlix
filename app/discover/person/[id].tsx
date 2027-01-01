@@ -87,7 +87,7 @@ export default function PersonScreen() {
 
   const [person, setPerson] = useState<TmdbPerson | null>(null);
   const [credits, setCredits] = useState<TmdbPersonCredit[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Filters button/sheet - seeded with this person once their real name is
   // known, so the sheet shows them pre-selected as soon as it's opened

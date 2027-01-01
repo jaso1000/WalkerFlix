@@ -148,6 +148,11 @@ export default function SpinWheelScreen() {
     return Array.from({ length: lapsFor(n) * n + SPARE * 2 }, (_, i) => items[(((i - SPARE) % n) + n) % n]);
   }, [items]);
 
+  // It's landed: a TV's remote goes to it.
+  const open = useRef<View>(null);
+  useEffect(() => {
+    if (isTv && result) open.current?.focus();
+  }, [result]);
   const edit = () => router.push(`/spin/builder?wheelId=${wheelId}` as never);
   return (
     <View style={styles.screen} onLayout={(e) => setBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
@@ -201,11 +206,11 @@ export default function SpinWheelScreen() {
             </Text>
             <View style={styles.buttons} {...tvFirst}>
               {result ? (
-                <TouchableOpacity style={[styles.button, styles.main]} onPress={() => router.push(wheelItemHref(result) as never)}>
+                <TouchableOpacity ref={open} style={[styles.button, styles.main]} onPress={() => router.push(wheelItemHref(result) as never)}>
                   <Text style={styles.buttonText}>Open</Text>
                 </TouchableOpacity>
               ) : null}
-              <TouchableOpacity style={[styles.button, result || spinning ? styles.quiet : styles.main]} onPress={spin} disabled={spinning}>
+              <TouchableOpacity style={[styles.button, result || spinning ? styles.quiet : styles.main]} onPress={spin} disabled={spinning && !isTv}>
                 <Text style={styles.buttonText}>{spinning ? 'Spinning…' : result ? 'Spin again' : 'Spin'}</Text>
               </TouchableOpacity>
               {isTv ? (

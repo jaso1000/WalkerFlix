@@ -3,6 +3,7 @@ const fs = require('fs'),
   clip = fs.readFileSync(__dirname + '/clip.mp4'),
   plays = [],
   way = process.argv[2] ?? 'around';
+const found = []; // what was asked for with filters
 const names = ['Harbour Lights', 'The Long Tide', 'Paper Boats', 'Night Ferry', 'Salt & Stone', 'Low Water', 'The Keeper', 'Driftwood', 'Slack Tide', 'North Pier', 'Undertow', 'Gull Rock', 'The Crossing', 'Sea Wall', 'Blue Hour', 'Landfall'];
 const row = (from, type) => names.map((n, i) => ({ id: from + i, [type === 'tv' ? 'name' : 'title']: n, media_type: type, release_date: '2020-01-01', first_air_date: '2020-01-01', vote_average: 7.4, overview: 'x', genre_ids: [18], popularity: 50 }));
 const KEY = { left: [37, 'ArrowLeft'], up: [38, 'ArrowUp'], right: [39, 'ArrowRight'], down: [40, 'ArrowDown'], ok: [13, 'Enter'], back: [461, 'GoBack'], samsungBack: [10009, 'XF86Back'], toggle: [10252, 'MediaPlayPause'], forward: [417, 'MediaFastForward'], esc: [27, 'Escape'] };
@@ -73,6 +74,7 @@ require('./lib')({
     }
     if (/proxy.*tmdb$/.test(u)) {
       const p = JSON.parse(b).path;
+      if (/^\/discover/.test(p)) found.push(JSON.parse(b));
       if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
       if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
       if (/^\/tv\/\d+\/season\/\d+$/.test(p)) return (j({ episodes: names.slice(0, 8).map((name, i) => ({ id: 7000 + i, name, season_number: +p.split('/')[4], episode_number: i + 1, air_date: '2020-01-0' + (i + 1), runtime: 48, vote_average: 8, overview: 'The story of ' + name + '.', crew: [], guest_stars: names.slice(3, 8).map((n, id) => ({ id, name: n, character: 'A guest' })) })) }), true);
@@ -80,9 +82,13 @@ require('./lib')({
       if (/combined_credits/.test(p)) return (j({ cast: row(100, 'movie').map((x, i) => ({ ...x, character: 'Skipper', vote_average: 9 - i / 10, vote_count: i === 4 ? 9000 : 10 - i / 2 })), crew: [] }), true);
       if (/certification/.test(p)) return (j({ certifications: { US: [{ certification: 'PG-13', meaning: 'Some things may not suit children under 13.', order: 3 }] } }), true);
       if (/reviews|videos|images|providers|external|credits/.test(p)) return (j({ results: [], logos: [], genres: [] }), true);
+      if (p === '/configuration/languages') return (j([{ iso_639_1: 'en', english_name: 'English', name: 'English' }]), true);
       if (/genre/.test(p)) return (j({ genres: [{ id: 18, name: 'Drama' }] }), true);
       if (/tv/.test(p)) return (j({ results: row(200, 'tv'), total_pages: 1 }), true);
-      return (j({ results: row(100, 'movie'), genres: [], total_pages: 1 }), true);
+      const films = { results: row(100, 'movie'), genres: [], total_pages: 1 };
+      // After the buttons above them, as on a slow TV.
+      if (way === 'pages' && p === '/movie/popular') return (setTimeout(() => j(films), 900), true);
+      return (j(films), true);
     }
   },
   run: async ({ S, ev, go, ok, zz, see, shot, text }) => {
@@ -207,6 +213,12 @@ require('./lib')({
       await zz(600);
       ok('held: its menu, still open', (await text()).includes('Choose release') && (await ev(`!!document.querySelector('[aria-modal=true]')`)) && (await path()) === '/discover/movie/400');
       await press('esc', 1, 600);
+      // Opened straight onto, as after the TV loads it again: Home, and not straight out.
+      for (const p of ['/discover/movie/400', '/movies']) {
+        await go(p, 3000);
+        await press('back', 1, 1200);
+        ok('Back from ' + p + ': Home', (await path()) === '/library' && !(await text()).includes('Leave the TV version?'), await path());
+      }
       // Out.
       await go('/library', 2500);
       await press('back', 1, 400);
@@ -228,6 +240,33 @@ require('./lib')({
       await press('up', 1);
       ok('its filters above', /^Filters/.test(await on()), await on());
       await shot('tv-category');
+      await press('ok', 1, 1000);
+      ok('opened, not on the way out', /^Popularity/.test(await on()), await on());
+      await shot('tv-filters');
+      await press('back', 1, 900);
+      ok('closed again', !(await ev(`!!document.querySelector('[aria-modal=true]')`)) && /^Filters/.test(await on()), await on());
+      await press('ok', 1, 900);
+      await press('down', 1);
+      ok('a year', /^From: Any/.test(await on()), await on());
+      await press('ok', 1, 700);
+      await press('down', 3);
+      const year = await on();
+      await press('ok', 1, 700);
+      ok('chosen', /^\d{4}$/.test(year) && (await on()) === 'From: ' + year, [year, await on()]);
+      // Runtime's buttons, then the score's.
+      for (let rows = 0, i = 0; i < 20; i++) {
+        await press('down', 1, 220);
+        if (/^From\b(?!:)/.test(await on()) && ++rows === 2) break;
+      }
+      await press('right', 1);
+      await press('ok', 4, 200);
+      await shot('tv-filters-score');
+      ok('a lowest score', (await text()).includes('2.0 – 10.0'), await on());
+      for (let i = 0; i < 14 && !/^(Clear Filters|Apply)$/.test(await on()); i++) await press('down', 1, 200);
+      await press('right', 1);
+      await press('ok', 1, 1800);
+      const q = JSON.stringify(found);
+      ok('and looked for', q.includes(year + '-01-01') && /vote_average\.gte\D*2/.test(q), q.slice(-400));
       await go('/discover/person/3', 3500);
       ok('a person', (await text()).includes('Robin Vale') && (await text()).includes('Skipper') && (await on()) !== 'nothing', await on());
       const order = async (list) => { const t = await text(); return list.map((x) => t.indexOf(x)); };
@@ -251,6 +290,18 @@ require('./lib')({
       await press('right', 1);
       ok('and Edit beside it', (await on()) === 'Edit', await on());
       await shot('tv-wheel');
+      await press('left', 1);
+      await press('ok', 1, 1500);
+      ok('spinning: still on it', /^Spinning/.test(await on()), await on());
+      for (let i = 0; i < 40 && !(await text()).includes('Spin again'); i++) await zz(300);
+      await zz(300);
+      ok('landed: on Open', (await on()) === 'Open', await on());
+      await press('ok', 1, 2500);
+      ok('which opens it', /^\/discover\/movie\/4\d\d$/.test(await path()), await path());
+      await go('/settings', 2000);
+      ok('settings, without a phone’s', (await text()).includes('Section Order') && !(await text()).includes('Notifications'), await text());
+      await go('/settings/playback', 2000);
+      ok('and its playback', (await text()).includes('Highest resolution') && !/mobile data|Match frame rate/i.test(await text()), await text());
       return;
     }
     if (way === 'show') {
