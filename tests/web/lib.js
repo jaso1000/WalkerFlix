@@ -100,6 +100,8 @@ module.exports = async ({ port, h, size = [390, 844], run, args = [], file }) =>
     ]);
   await S('Runtime.enable');
   await S('Page.enable');
+  // SLOW=6 makes the browser six times slower, like a busy machine.
+  if (process.env.SLOW) await S('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
   const view = (width, height) =>
     S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
   await view(...size);
@@ -116,6 +118,13 @@ module.exports = async ({ port, h, size = [390, 844], run, args = [], file }) =>
   const click = async (s, wait = 500) => {
     let b;
     for (let i = 0; i < 12 && !(b = await at(s)); i++) await zz(200);
+    // An answer that's just come in may still be moving it: press once it stays put.
+    for (let i = 0; i < 10 && b; i++) {
+      await zz(50);
+      const now = await at(s);
+      if (now && now.x === b.x && now.y === b.y) break;
+      b = now ?? b;
+    }
     if (!b) {
       bad++;
       console.log('NOT FOUND', s, '|', ((await text()) ?? '').replace(/\s+/g, ' ').slice(0, 300));

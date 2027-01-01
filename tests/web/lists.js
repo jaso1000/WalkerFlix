@@ -152,6 +152,7 @@ require('./lib')({
       await click('Cancel', 700);
     }
     await open('/settings/admin', 2000);
+    await see('WATCHING NOW');
     await click('Add to Others’ Lists', 1200);
     await see('Kit');
     await click('Kit', 900);

@@ -29,6 +29,8 @@ require('./lib')({
   },
   run: async ({ click, see, type, shot, go, ok, text }) => {
     await go('/settings/admin');
+    // Accounts moves down when the list above it comes in.
+    await see('WATCHING NOW');
     await click('Accounts');
     await see('Uses your services · 1080p · 15 Mbps · 2 devices');
     await shot('users');

@@ -227,6 +227,7 @@ const srv = http
   global.pp = null;
   await S('Emulation.setDeviceMetricsOverride', { width: 420, height: 2900, deviceScaleFactor: 1, mobile: false });
   await go('/settings/admin');
+  for (let i = 0; i < 20 && !(await text()).includes('WATCHING NOW'); i++) await zz(200);
   await click('Who Can See Stats', 1200);
   await click('Kit', 700);
   console.log('turned on', JSON.stringify(global.vw));
