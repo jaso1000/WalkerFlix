@@ -11,6 +11,11 @@ import { dedupeById, interleave } from '../../../src/lib/discoverCategories';
 import { buildDiscoverParams, countActiveFilters, DiscoverFilters, EMPTY_FILTERS, SORT_OPTIONS } from '../../../src/lib/discoverFilters';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
 import { colors } from '../../../src/theme/colors';
+import { isTv } from '../../../src/tv/tv';
+import { TvGrid } from '../../../src/tv/TvGrid';
+import { TvChip } from '../../../src/tv/TvLibrary';
+import { TvPoster } from '../../../src/tv/TvParts';
+import { TvStory } from '../../../src/tv/TvTitle';
 
 // Cast & Crew's "tap through to filmography" page - shows a person's bio,
 // photo (tappable through to a full-screen gallery of their TMDB photos,
@@ -223,6 +228,49 @@ export default function PersonScreen() {
   const items = filtersApplied ? filteredItems : credits;
   const showInitialSpinner = filtersApplied ? filteredLoading && filteredItems.length === 0 : loading && !person;
 
+  const sheet = person ? (
+        <DiscoverFilterSheet
+          visible={sheetOpen}
+          mediaType="all"
+          config={config}
+          filters={filters}
+          onApply={(next) => {
+            setFilters(next);
+            setFiltersApplied(true);
+          }}
+          onClose={() => setSheetOpen(false)}
+        />
+      ) : null;
+
+  if (isTv)
+    return (
+      <>
+        <TvGrid
+          title={person?.name ?? ''}
+          chips={person ? <TvChip icon="options-outline" label={activeFilterCount ? `Filters · ${activeFilterCount}` : 'Filters'} on={!!activeFilterCount} onPress={() => setSheetOpen(true)} /> : undefined}
+          head={
+            person ? (
+              <View style={{ flexDirection: 'row', gap: 20, paddingBottom: 18 }}>
+                {photo ? <Image source={{ uri: photo }} style={styles.photo} cachePolicy="memory-disk" /> : null}
+                <View style={{ flex: 1, maxWidth: 620 }}>
+                  {person.known_for_department ? <Text style={styles.department}>{person.known_for_department}</Text> : null}
+                  {person.biography ? <TvStory title={person.name} text={person.biography} lines={4} /> : null}
+                </View>
+              </View>
+            ) : null
+          }
+          items={items}
+          loading={showInitialSpinner}
+          more={filteredLoadingMore}
+          onMore={filtersApplied ? loadMore : undefined}
+          empty="No credits found."
+          keyOf={(x) => `${x.media_type}:${x.id}`}
+          card={(x) => <TvPoster title={x.title ?? x.name ?? 'Untitled'} poster={tmdbImageUrl(x.poster_path)} sub={x.character || x.job} onPress={() => router.push(`/discover/${x.media_type}/${x.id}`)} />}
+        />
+        {sheet}
+      </>
+    );
+
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.topBar}>
@@ -291,19 +339,7 @@ export default function PersonScreen() {
         />
       )}
 
-      {person ? (
-        <DiscoverFilterSheet
-          visible={sheetOpen}
-          mediaType="all"
-          config={config}
-          filters={filters}
-          onApply={(next) => {
-            setFilters(next);
-            setFiltersApplied(true);
-          }}
-          onClose={() => setSheetOpen(false)}
-        />
-      ) : null}
+      {sheet}
     </SafeAreaView>
   );
 }

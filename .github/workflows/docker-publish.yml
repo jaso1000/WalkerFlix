@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - 'native/**'
       - 'windows/**'
+      - 'tv/**'
       - 'docs/**'
       - '**.md'
       - 'tests/**'

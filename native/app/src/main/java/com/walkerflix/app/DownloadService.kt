@@ -76,7 +76,7 @@ class DownloadService : Service() {
         val words = downloads.hold.value ?: when (d?.state) { Dl.GOING -> "${d.percent}%" + if (left > 1) " · ${left - 1} more to go" else ""; Dl.FINDING -> "Finding a release…"; else -> "Starting…" }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(OPEN_DOWNLOADS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val pause = PendingIntent.getService(this, 1, Intent(this, DownloadService::class.java).setAction(PAUSE), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, "downloads").setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(name ?: "Downloads").setContentText(words)
+        return NotificationCompat.Builder(this, "downloads").setSmallIcon(R.drawable.ic_notice).setColor(0xFF5B8CFF.toInt()).setContentTitle(name ?: "Downloads").setContentText(words)
             .setProgress(100, d?.percent ?: 0, d?.state != Dl.GOING).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).addAction(0, "Pause", pause).build()
     }
 

@@ -59,5 +59,12 @@ ok(
     t(a).includes('avc1.640028') &&
     t(undefined).includes('avc1'),
 );
+ok(
+  'a TV that shows 4K and HDR gets them as they are',
+  p('auto', h({ width: 3840, height: 2160, hdr: true }), 6e7, true, true, { tall: true, hdr: true }) === 'original' &&
+    p('auto', h({ width: 3840, height: 2160, hdr: true }), 6e7, true, true, { tall: true }) === '1080' &&
+    p('auto', h({ width: 3840, height: 2160 }), 6e7, true, true, { hdr: true }) === '1080',
+);
+ok('the kind of sound', t(h(), 'eac3').includes('ec-3') && t(a, 'ac3').includes('ac-3') && t(a, 'aac').includes('mp4a'));
 console.log(bad + ' failed');
 process.exit(bad ? 1 : 0);

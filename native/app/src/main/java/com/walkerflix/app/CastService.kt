@@ -63,7 +63,7 @@ class CastService : Service() {
         val c = casting.state.value
         fun does(code: Int, what: String) = PendingIntent.getService(this, code, Intent(this, CastService::class.java).setAction(what), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, "cast").setSmallIcon(android.R.drawable.ic_media_play)
+        return NotificationCompat.Builder(this, "cast").setSmallIcon(R.drawable.ic_notice).setColor(0xFF5B8CFF.toInt())
             .setContentTitle(listOfNotNull(c.request?.title ?: "Casting", c.episode).joinToString(" · ")).setContentText(c.doing).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
             .apply { if (!c.busy) addAction(0, if (c.state == "playing") "Pause" else "Play", does(3, TOGGLE)) }.addAction(0, "Stop casting", does(4, STOP)).build()
     }

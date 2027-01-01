@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { alert } from '../../lib/alert';
 import { colors } from '../../theme/colors';
 import { deviceUnit } from '../../lib/unit';
+import { isTv } from '../../tv/tv';
+import { TvLogin } from '../../tv/TvLogin';
 
 export function LoginScreen({ onComplete }: { onComplete: () => void }) {
   const [username, setUsername] = useState('');
@@ -38,35 +40,45 @@ export function LoginScreen({ onComplete }: { onComplete: () => void }) {
     }
   };
 
+  const form = (
+    <View style={styles.card}>
+      <TextInput
+        style={styles.input}
+        value={username}
+        onChangeText={setUsername}
+        placeholder="Username"
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      <TextInput
+        style={styles.input}
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Password"
+        placeholderTextColor={colors.textMuted}
+        secureTextEntry
+        autoCapitalize="none"
+        onSubmitEditing={submit}
+      />
+      <TouchableOpacity style={[styles.button, submitting && styles.buttonDisabled]} onPress={submit} disabled={submitting}>
+        {submitting ? <ActivityIndicator color={colors.background} /> : <Text style={styles.buttonText}>Log In</Text>}
+      </TouchableOpacity>
+    </View>
+  );
+  if (isTv)
+    return (
+      <TvLogin onComplete={onComplete}>
+        <Text style={[styles.title, { fontSize: 20 }]}>Or with your password</Text>
+        <View style={{ width: '100%' }}>{form}</View>
+      </TvLogin>
+    );
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.container}>
         <Text style={styles.title}>WalkerFlix</Text>
         <Text style={styles.subtitle}>Log in to continue.</Text>
-        <View style={styles.card}>
-          <TextInput
-            style={styles.input}
-            value={username}
-            onChangeText={setUsername}
-            placeholder="Username"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-            placeholderTextColor={colors.textMuted}
-            secureTextEntry
-            autoCapitalize="none"
-            onSubmitEditing={submit}
-          />
-          <TouchableOpacity style={[styles.button, submitting && styles.buttonDisabled]} onPress={submit} disabled={submitting}>
-            {submitting ? <ActivityIndicator color={colors.background} /> : <Text style={styles.buttonText}>Log In</Text>}
-          </TouchableOpacity>
-        </View>
+        {form}
       </View>
     </SafeAreaView>
   );

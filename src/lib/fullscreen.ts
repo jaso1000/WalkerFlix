@@ -7,6 +7,8 @@
 // iPhone Safari has no full screen for pages, and on an iPad's Home Screen app asking does nothing: the
 // status bar stays. Only a video can go full screen there, in Apple's own player (see videoFullscreen).
 
+import { isTv } from '../tv/tv';
+
 type Doc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
 type El = HTMLElement & { webkitRequestFullscreen?: () => void };
 
@@ -79,7 +81,7 @@ export function videoWords(words: Words[] | null) {
 }
 
 export function enterFullscreen() {
-  if (isFullscreen() || videoOnly()) return;
+  if (isTv || isFullscreen() || videoOnly()) return;
   const el = document.documentElement as El;
   // Refused (no click behind it, or blocked): playing in the window is fine.
   if (el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});

@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { colors } from '../../theme/colors';
+import { onTop } from '../../tv/tv';
 import { styles } from './styles';
 
 export function ErrorPanel({ error, fileName, onAnother }: { error: string; fileName: string; onAnother?: () => void }) {
   return (
-    <View style={styles.errorPanel}>
+    <View style={styles.errorPanel} {...onTop}>
       <Ionicons name="alert-circle-outline" size={40} color={colors.danger} />
       <Text style={styles.errorTitle}>Playback stopped</Text>
       <Text style={styles.errorText}>{error}</Text>

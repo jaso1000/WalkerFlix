@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WalkerFlix</title>
+    <meta name="viewport" content="width=1920" />
+    <link rel="stylesheet" href="launcher.css" />
+  </head>
+  <body>
+    <img id="logo" src="logo.png" alt="" />
+    <div id="connecting" hidden>
+      <p id="to"></p>
+      <p class="quiet">Press OK to change server</p>
+    </div>
+    <form id="form" hidden>
+      <label for="address">Your WalkerFlix server</label>
+      <input id="address" type="url" autocomplete="off" spellcheck="false" placeholder="192.168.1.10:3001" />
+      <button id="go" type="submit">Connect</button>
+      <p id="message" role="alert"></p>
+    </form>
+    <script src="launcher.js"></script>
+  </body>
+</html>

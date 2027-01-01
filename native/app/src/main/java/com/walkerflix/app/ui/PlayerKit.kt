@@ -110,6 +110,15 @@ fun soundOut(file: Format?, encoding: Int?, out: Int): String? {
     }
 }
 
+/** Whether the sound goes out undecoded, for the TV, soundbar or receiver to do. Null before it's playing. */
+@OptIn(UnstableApi::class)
+fun passthrough(file: Format?, encoding: Int?): String? = when {
+    file == null || encoding == null -> null
+    Util.isEncodingLinearPcm(encoding) -> "No, this device decodes the sound"
+    encoding == MC.ENCODING_DTS && file.sampleMimeType != MimeTypes.AUDIO_DTS -> "Yes, as plain DTS"
+    else -> "Yes" + (audioCodec(file.sampleMimeType)?.let { ", $it" } ?: "")
+}
+
 class Track(val group: Tracks.Group, val index: Int) {
     val format: Format get() = group.getTrackFormat(index)
     val selected get() = group.isTrackSelected(index)

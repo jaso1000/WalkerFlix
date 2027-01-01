@@ -7,7 +7,7 @@
 Stream movies and TV straight from Usenet. Press **Play** and it finds the best
 release for your screen and streams it. No downloads, no Radarr, Sonarr or Plex.
 
-Web, Android and Android TV. Powered by
+Web, Android and Android TV, with Samsung and LG TVs in beta. Powered by
 **[InfiniDysk](https://github.com/infinidysk/infinidysk)**, which does the actual
 streaming. If you like this, give them a star too.
 
@@ -85,9 +85,37 @@ docker compose up -d
 
 - **Android:** `WalkerFlix-Phone.apk`
 - **Android TV:** `WalkerFlix-TV.apk`
+- **Samsung and LG TVs (beta):** [see below](#samsung-and-lg-tvs-beta)
 - **iPhone and iPad:** open the web app, then Share > Add to Home Screen
 
 Sign in with `http://192.168.1.10:3001` and your username and password.
+
+## Samsung and LG TVs (beta)
+
+The same look as the Android TV app, worked with the TV's own remote. **These haven't been tried on many TVs yet**, so
+please [report problems](../../issues). They're for 2023 and newer sets (Samsung Tizen 7, LG webOS 23); 2022 ones may work.
+
+Neither is in the TV's app store, so they go on from a computer on the same network:
+
+**Samsung:** `WalkerFlix-Samsung-beta.wgt`
+
+1. On the TV, open Apps and type `12345` on the remote. Turn on Developer Mode, enter your computer's address, and restart the TV.
+2. Install the file with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), which signs it for your TV.
+
+**LG:** `WalkerFlix-LG-beta.ipk`
+
+1. Install LG's **Developer Mode** app on the TV, sign in with a free LG developer account and turn it on.
+2. Install the file with [Dev Manager](https://github.com/webosbrew/dev-manager-desktop).
+3. LG removes the app when Developer Mode runs out. Open the Developer Mode app now and then and press Extend.
+
+Open it, type your server's address, and sign in with the code it shows.
+
+- **Picture and sound:** films go to the TV's own player untouched, so the TV does HDR itself, and Dolby Digital and
+  Dolby Digital Plus (with Atmos) go on to your soundbar or receiver. Dolby Vision is LG only.
+- **Converted instead:** TrueHD and DTS, which these TVs don't take, become Dolby Digital 5.1. For those, use the
+  Android TV app on a box connected to your receiver.
+- **Try it first:** open `/tv` on your server in any browser, for example `http://192.168.1.10:3001/tv`.
+  The arrow keys, Enter and Esc are the remote.
 
 ## Windows without Docker (beta)
 
@@ -128,6 +156,7 @@ in a browser. Don't expose InfiniDysk to the internet.
 - **Server:** `docker compose pull && docker compose up -d`
 - **Windows server:** Settings > Admin
 - **Android:** Settings > App Updates
+- **Samsung and LG TVs:** nothing to do. They update with the server
 
 What's new in each version is in the [changelog](CHANGELOG.md).
 

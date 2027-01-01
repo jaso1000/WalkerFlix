@@ -20,7 +20,7 @@ async function show(m) {
       body = `${who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0]} · ${m.text}`;
     }
   }
-  await self.registration.showNotification(m.title || 'WalkerFlix', { body, icon: m.icon || '/icon-192.png', tag: m.tag, data: { url: m.url || '/', who, text: m.text } });
+  await self.registration.showNotification(m.title || 'WalkerFlix', { body, icon: m.icon || '/icon-192.png', badge: '/badge.png', tag: m.tag, data: { url: m.url || '/', who, text: m.text } });
 }
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

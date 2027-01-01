@@ -8,6 +8,7 @@ import { capsWithLimit, getDeviceCaps } from './deviceCaps';
 import { PlayRequest, targetFor } from './playSession';
 import { getPlayerPrefs, getTrackPrefs } from './subtitlePrefs';
 import { refreshWatchState } from './watchState';
+import { isTv } from '../tv/tv';
 
 export interface Film {
   id: string;
@@ -39,7 +40,7 @@ interface Lib {
 export const DOWNLOADS_PAGE = '/offline.html';
 /** 'ok', or why not: 'http' (not a secure address) or 'old' (the browser can't). */
 export const downloadSupport = (): 'ok' | 'http' | 'old' => {
-  if (typeof window === 'undefined') return 'old';
+  if (typeof window === 'undefined' || isTv) return 'old';
   if (!window.isSecureContext) return 'http';
   return !!navigator.storage?.getDirectory && 'serviceWorker' in navigator && typeof Worker !== 'undefined' && (typeof MediaSource !== 'undefined' || 'ManagedMediaSource' in window) ? 'ok' : 'old';
 };

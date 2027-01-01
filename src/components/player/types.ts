@@ -19,7 +19,7 @@ export interface ServerSub {
 export interface Probe {
   duration: number;
   bitrate: number;
-  video?: { codec: string; width?: number; height?: number; hdr?: boolean };
+  video?: { codec: string; width?: number; height?: number; hdr?: boolean; profile?: number; dolbyOnly?: boolean };
   audio: ServerAudio[];
   subs: ServerSub[];
   chapters?: { start: number; end: number; title: string }[];
@@ -47,3 +47,5 @@ export interface Segments {
 export type MenuName = 'audio' | 'subtitles' | 'quality' | 'settings' | 'chapters';
 /** 'original', or converted by the server to this height. Auto shrinks heavy files (server/src/streamRoutes.ts). */
 export type Quality = 'auto' | 'original' | '1080' | '720';
+/** How the sound goes: converted to stereo or Dolby Digital, or as it is in the file. */
+export type SoundSent = 'aac' | 'ac3' | 'same';

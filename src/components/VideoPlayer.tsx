@@ -32,6 +32,8 @@ import { getTrackPrefs, sameLang, saveTrackPrefs, TrackPrefs, usePlayerPrefs } f
 import { reportFailed, StreamReady } from '../lib/stream';
 import { recordProgress } from '../lib/watchState';
 import { colors } from '../theme/colors';
+import { isTv, onTimeline, tvShows4k, tvShowsHdr, tvTakesDolby, useRemote } from '../tv/tv';
+import { betterTrack, directAddress, directWords, endDirect, pickTrack, playsDirect } from '../tv/direct';
 import { BottomBar } from './player/BottomBar';
 import { CentreButtons } from './player/CentreButtons';
 import { ErrorPanel } from './player/ErrorPanel';
@@ -43,7 +45,7 @@ import { StillWatching } from './player/StillWatching';
 import { styles } from './player/styles';
 import { SubtitleText } from './player/SubtitleText';
 import { TopBar } from './player/TopBar';
-import type { Cue, MenuName, Probe, Quality, Segment } from './player/types';
+import type { Cue, MenuName, Probe, Quality, Segment, SoundSent } from './player/types';
 import { UpNextCard } from './player/UpNextCard';
 import { useStats } from './player/useStats';
 import { useSubtitleWords } from './player/useSubtitleWords';
@@ -52,7 +54,9 @@ import { useTitleInfo } from './player/useTitleInfo';
 import { clock, onFastNetwork, QUALITY_LONG, serverAudioLabel, subLabel } from './player/words';
 
 const SAVE_EVERY_MS = 10_000;
-const HIDE_AFTER_MS = 3500;
+const HIDE_AFTER_MS = isTv ? 5000 : 3500;
+/** What a TV can take that a browser elsewhere can't be trusted to. */
+const TV_TAKES = isTv ? `${tvShows4k() ? '&tall=1' : ''}${tvShowsHdr() ? '&hdr=1' : ''}${tvTakesDolby() ? `&sound=${tvTakesDolby()}` : ''}` : '';
 
 // Your audio/subtitle language choices, remembered for next time (like Wholphin / Plex).
 const savePrefs = (p: TrackPrefs) => void saveTrackPrefs(p);
@@ -70,6 +74,10 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const [quality, setQuality] = useState<Quality>('auto');
   // What the server says it's sending: 'original', or converted to this height.
   const [sent, setSent] = useState<Quality | null>(null);
+  const [sound, setSound] = useState<SoundSent>('aac');
+  // The TV's own player has the file as it is (src/tv/direct.ts). `off`: it was given this one, and couldn't.
+  const direct = useRef<{ on: boolean; off: boolean; not: Set<number>; v?: HTMLVideoElement; token?: string; url?: string; timer?: ReturnType<typeof setTimeout> }>({ on: false, off: false, not: new Set() });
+  const [own, setOwn] = useState(false);
   const qualityRef = useRef<Quality>('auto');
   // Web subtitles: the server track index (-1 off) and a fresh session id per stream request.
   const subRef = useRef(-1);
@@ -81,7 +89,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       // Only Auto: a quality picked in the player is meant.
       const cell = qualityRef.current === 'auto' ? mobileLimits() : null;
       const fit = cell ? `${cell.maxHeight ? `&maxh=${cell.maxHeight}` : ''}${cell.maxMbps ? `&mbps=${cell.maxMbps}` : ''}` : '';
-      return `/api/stream/${stream.profileId}/play?path=${encodeURIComponent(stream.path)}&start=${Math.floor(start)}&audio=${audio}&q=${qualityRef.current}${qualityRef.current === 'auto' && onFastNetwork() ? '&net=fast' : ''}${playsHevc() ? '&hevc=1' : ''}${fit}&sub=${subRef.current}&sid=${sidRef.current}&adelay=${Math.round(audioDelayRef.current * 1000)}`;
+      return `/api/stream/${stream.profileId}/play?path=${encodeURIComponent(stream.path)}&start=${Math.floor(start)}&audio=${audio}&q=${qualityRef.current}${qualityRef.current === 'auto' && onFastNetwork() ? '&net=fast' : ''}${playsHevc() ? '&hevc=1' : ''}${TV_TAKES}${fit}&sub=${subRef.current}&sid=${sidRef.current}&adelay=${Math.round(audioDelayRef.current * 1000)}`;
     },
     [stream.profileId, stream.path, stream.url]
   );
@@ -99,6 +107,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const [time, setTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [probe, setProbe] = useState<Probe | null>(null);
+  const probeRef = useRef<Probe | null>(null);
   const [audioIndex, setAudioIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   // Phone browsers refuse to start video with sound unless you've just tapped something - and the
@@ -135,8 +144,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
         const prefs = await getTrackPrefs();
         if (cancelled) return;
         setProbe(p);
+        probeRef.current = p;
         const byLang = prefs.audioLang ? (p?.audio.findIndex((a) => sameLang(a.language, prefs.audioLang)) ?? -1) : -1;
-        const def = byLang >= 0 ? byLang : Math.max(0, p?.audio.findIndex((a) => a.default) ?? 0);
+        const def = betterTrack(p?.audio ?? [], byLang >= 0 ? byLang : Math.max(0, p?.audio.findIndex((a) => a.default) ?? 0));
         setAudioIndex(def);
         // Subtitles: your last choice of language (text tracks first), else a forced track in the
         // audio's language (the foreign-dialogue-only kind), else off.
@@ -196,6 +206,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     [request, stream.release]
   );
   const leaving = useRef(false);
+  const gone = useRef(false);
   // Web: start the server stream at `at` (through MSE where the browser has it).
   const feedRef = useRef<Feed | null>(null);
   // Set further down (it needs restart()): carries on after the stream breaks.
@@ -252,10 +263,72 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     airTimer.current = setTimeout(() => !onTv(document.querySelector('video')) && endAirRef.current(), wait);
   };
   const endAirRef = useRef<() => void>(() => undefined);
+  /** The TV's own player shows no subtitles: fetched from `at`, and drawn here. */
+  const wordsFrom = (at: number) => {
+    const sid = (sidRef.current = Math.random().toString(36).slice(2, 12) + Date.now().toString(36));
+    setCues([]);
+    if (subRef.current < 0) return;
+    void directWords(stream.profileId, stream.path, subRef.current, sid, Math.max(0, at - 10))
+      .then((r) => sid === sidRef.current && direct.current.on && setSubZero(r.from))
+      .catch(() => undefined);
+  };
+  const loadDirect = async (at: number, audio: number) => {
+    const d = direct.current;
+    const v = document.querySelector('video');
+    if (!v) return;
+    d.on = true;
+    d.v = v;
+    /** `all`: nothing in this file will, not only this track. */
+    const usual = (all = true) => {
+      if (!d.on || leaving.current) return;
+      d.on = false;
+      if (all) d.off = true;
+      else d.not.add(audio);
+      loadConverted(Math.max(at, posRef.current.position), audio);
+    };
+    try {
+      if (!d.url) {
+        const a = await directAddress(stream.profileId, stream.path);
+        if (gone.current) return endDirect(stream.profileId, a.token);
+        Object.assign(d, a);
+      }
+    } catch {
+      return usual(); // not one this account gets untouched
+    }
+    if (!d.on || gone.current) return;
+    setError(null);
+    setSent('original');
+    setSound('same');
+    setOwn(true);
+    const src = d.url!;
+    v.addEventListener(
+      'loadedmetadata',
+      () => {
+        if (!d.on || !v.src.endsWith(src)) return;
+        if (!pickTrack(v, audio, probeRef.current?.audio ?? [])) return usual(false);
+        if (at > 0) v.currentTime = at;
+        // From here on the video's own time is the film's.
+        setOffset(0);
+        setTime(at);
+      },
+      { once: true }
+    );
+    v.src = src;
+    v.load();
+    void v.play().catch(() => undefined);
+    wordsFrom(at);
+    d.timer = setTimeout(() => v.readyState < 3 && v.currentTime <= at + 0.5 && usual(), 30_000);
+  };
   const loadConverted = (at: number, audio: number) => {
     if (airing.current) return loadAir(at, audio);
     feedRef.current?.stop();
     feedRef.current = null;
+    const d = direct.current;
+    clearTimeout(d.timer);
+    const asItIs = qualityRef.current === 'auto' || qualityRef.current === 'original';
+    if (!d.off && !d.not.has(audio) && asItIs && !audioDelayRef.current && playsDirect(stream.fileName, probeRef.current, audio)) return void loadDirect(at, audio);
+    d.on = false;
+    setOwn(false);
     const url = sourceFor(at, audio);
     const v = typeof document !== 'undefined' ? document.querySelector('video') : null;
     if (v && mseSupported()) {
@@ -264,8 +337,9 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       // second time - which reloads it, and a MediaSource can only be attached once ("Format error").
       const sid = sidRef.current;
       const used = (bytes: number) => apiFetch(`/api/stream/${stream.profileId}/used`, { method: 'POST', body: { sid, bytes } });
-      const feed = startFeed(`${url}&hold=1`, at, used, (m, cantShow) => recoverRef.current(m, cantShow), () => stuckRef.current(), (began, subsAt, sent) => {
+      const feed = startFeed(`${url}&hold=1`, at, used, (m, cantShow) => recoverRef.current(m, cantShow), () => stuckRef.current(), (began, subsAt, sent, sound) => {
         setSent(sent as Quality | null);
+        setSound((sound as SoundSent | null) ?? 'aac');
         setOffset(began);
         setSubZero(subsAt);
       });
@@ -287,6 +361,12 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       // A jump still to come would otherwise start this film again in the next one's player.
       for (const t of [recovering, airTimer, skipTimer, adTimer, hideTimer, flashTimer]) if (t.current) clearTimeout(t.current);
       if (airRef.current) endAir(stream.profileId, airRef.current);
+      gone.current = true;
+      clearTimeout(direct.current.timer);
+      // A TV has one decoder, and keeps it busy until the film's taken away.
+      if (direct.current.on) direct.current.v?.removeAttribute('src');
+      if (direct.current.on) direct.current.v?.load();
+      if (direct.current.token) endDirect(stream.profileId, direct.current.token);
     },
     []
   );
@@ -483,6 +563,13 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       setTimeout(() => setNote(null), 9000);
       return endAirRef.current();
     }
+    // Its own player wouldn't have it: the usual way, from the same spot.
+    if (direct.current.on) {
+      direct.current.on = false;
+      direct.current.off = true;
+      setLoading(true);
+      return restart(posRef.current.position, audioIndex);
+    }
     if (recovering.current) return;
     const now = Date.now();
     breaks.current = [...breaks.current.filter((t) => now - t < 60_000), now];
@@ -546,7 +633,12 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     (t: number) => {
       const d = posRef.current.duration;
       const target = Math.max(0, d ? Math.min(t, d - 2) : t);
-      if (!airing.current) {
+      if (direct.current.on) {
+        const v = document.querySelector('video');
+        if (v) v.currentTime = target;
+        setTime(target);
+        if (subRef.current >= 0) wordsFrom(target);
+      } else if (!airing.current) {
         restart(target, audioIndex);
       } else {
         player.currentTime = target;
@@ -597,6 +689,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     setAudioIndex(i);
     setMenu(null);
     savePrefs({ audioLang: probe?.audio[i]?.language });
+    if (direct.current.on && direct.current.v && playsDirect(stream.fileName, probe, i) && pickTrack(direct.current.v, i, probe?.audio ?? [])) return;
     restart(posRef.current.position, i);
   };
 
@@ -606,6 +699,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     setMenu(null);
     const t = probe?.subs.find((x) => x.index === i);
     if (!t?.forced) savePrefs({ subLang: t ? (t.language ?? '') : null });
+    if (direct.current.on) return wordsFrom(posRef.current.position);
     restart(posRef.current.position, audioIndex);
   };
 
@@ -632,6 +726,13 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
+      if (isTv) {
+        // The remote is below. Back in a menu comes here as Escape.
+        if (e.key !== 'Escape') return;
+        if (menu) setMenu(null);
+        else if (askingRef.current || error) router.back();
+        return;
+      }
       if (askingRef.current) return; // its buttons take the keys
       userActed();
       if (e.key === ' ' || e.key === 'k') toggle();
@@ -648,7 +749,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, skip, menu, player]);
+  }, [toggle, skip, menu, player, error]);
 
   // --- The slim bar shown while skipping with the controls hidden ---
   const [peek, setPeek] = useState(false);
@@ -664,6 +765,43 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const [width, setWidth] = useState(0);
   const [shortScreen, setShortScreen] = useState(false);
   const { tapLayer, onSurfacePress } = useTaps({ width, controls, hideControls: () => setControls(false), poke, toggle, skip, showPeek, userActed });
+
+  // A TV's remote. With the controls down, left and right skip with just the slim bar, like the Android TV app.
+  useRemote((a, repeat) => {
+    userActed();
+    const jump = (by: number) => {
+      if (!controls) showPeek();
+      skip(by, !controls);
+    };
+    if (a === 'toggle') toggle();
+    else if (a === 'play') player.play();
+    else if (a === 'pause') player.pause();
+    else if (a === 'stop') router.back();
+    else if (a === 'forward') jump(30);
+    else if (a === 'rewind') jump(-10);
+    else if (a === 'next') isEpisode && next && !repeat ? playNext(false) : jump(30);
+    else if (a === 'previous') previous();
+    else if (a === 'back') {
+      if (repeat) return true;
+      if (controls && playing) setControls(false);
+      else router.back();
+    } else if (!controls) {
+      if (a === 'left' || a === 'right') {
+        if (showUpNext) return false; // between its buttons
+        jump(a === 'left' ? -10 : 30);
+      } else if (a === 'ok') {
+        if (showUpNext || skipTarget) return false;
+        if (!repeat) toggle();
+      } else poke();
+    } else {
+      poke();
+      if (!onTimeline()) return false;
+      if (a === 'left' || a === 'right') jump(a === 'left' ? -10 : 30);
+      else if (a === 'ok') !repeat && toggle();
+      else return false;
+    }
+    return true;
+  });
 
   // --- Chapters and previews ---
   const chapters = probe?.chapters ?? [];
@@ -717,7 +855,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       : probe && ((!onFastNetwork() && probe.bitrate > 20_000_000) || (probe.video?.codec ?? 'h264') !== 'h264')
         ? '1080'
         : 'original';
-  const statRows = useStats({ showing: stats, stream, request, position, duration, offset, probe, audio: probe?.audio[audioIndex], sub: activeSub, sending: effectiveQuality, air, tvOn, segs });
+  const statRows = useStats({ showing: stats, stream, request, position, duration, offset, probe, audio: probe?.audio[audioIndex], sub: activeSub, sending: effectiveQuality, sound, own, air, tvOn, segs });
 
   const touch = width < 700;
   // Keep controls clear of Android's system navigation - the gesture area or the 3-button bar, at the
@@ -794,7 +932,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       {/* A <video> ignores left/right/top/bottom and draws at its own size, so it needs an explicit
           100% x 100% on web or it spills out of the player (the controls then sit in a corner). */}
       <VideoView style={styles.video} player={player} nativeControls={false} contentFit="contain" allowsPictureInPicture playsInline />
-      <Pressable style={StyleSheet.absoluteFill} onPress={onSurfacePress}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onSurfacePress} tabIndex={isTv ? -1 : 0}>
         <View ref={tapLayer} style={StyleSheet.absoluteFill} />
       </Pressable>
 
@@ -836,6 +974,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
             probe={probe}
             audio={probe?.audio[audioIndex]}
             sending={effectiveQuality}
+            sound={sound}
             minutes={info.runtime ?? request.runtimeMinutes ?? (duration ? Math.round(duration / 60) : 0)}
             width={width}
             art={!playing || scrub !== null}
@@ -846,15 +985,17 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
             onClose={showClose ? () => router.back() : undefined}
           />
 
-          <CentreButtons
-            playing={playing}
-            small={width < 500}
-            onToggle={toggle}
-            onPrevious={isEpisode ? previous : undefined}
-            onNext={!isEpisode ? undefined : next ? () => playNext(false) : chapters.length ? nextChapter : null}
-            previousLabel={chapters.length ? 'Previous chapter' : 'Back to the start'}
-            nextLabel={next ? 'Next episode' : 'Next chapter'}
-          />
+          {isTv ? null : (
+            <CentreButtons
+              playing={playing}
+              small={width < 500}
+              onToggle={toggle}
+              onPrevious={isEpisode ? previous : undefined}
+              onNext={!isEpisode ? undefined : next ? () => playNext(false) : chapters.length ? nextChapter : null}
+              previousLabel={chapters.length ? 'Previous chapter' : 'Back to the start'}
+              nextLabel={next ? 'Next episode' : 'Next chapter'}
+            />
+          )}
 
           <BottomBar
             position={position}
@@ -872,7 +1013,8 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
             onMute={toggleMute}
             quality={quality}
             width={width}
-            onFullscreen={touch ? undefined : fullscreen}
+            onFullscreen={touch || isTv ? undefined : fullscreen}
+            tv={isTv ? { playing, oneTrack: (probe?.audio.length ?? 0) < 2, onToggle: toggle, onSkip: skip, onNext: isEpisode && next ? () => playNext(false) : undefined } : undefined}
             bottomGap={bottomGap}
             insets={insets}
           />

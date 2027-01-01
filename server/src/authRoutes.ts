@@ -136,6 +136,11 @@ authRouter.post('/device/collect', (req, res) => {
     res.status(410).json({ error: 'That code has run out.' });
     return;
   }
+  // A TV running the web app has a cookie, like any browser.
+  if (req.body.cookie === true) {
+    issueSession(req, res, user.id, cleanUnit(req.body.device));
+    return void res.json({ state: 'ready', username: user.username });
+  }
   res.json({ state: 'ready', username: user.username, sessionId: newSession(user.id, cleanUnit(req.body.device)) });
 });
 authRouter.get('/device/waiting', requireAuth, linkLimiter, (req, res) => {

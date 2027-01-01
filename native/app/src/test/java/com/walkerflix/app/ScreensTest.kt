@@ -313,13 +313,15 @@ class PhoneScreensTest : Screens() {
         app.watch.flushNow(); settle(2000); val before = sent(); app.watch.markAllWatched((1..1200).map { com.walkerflix.app.data.Progress(99, "tv", "Long", season = 1, episode = it) }); app.watch.flushNow(); settle(4000); check(sent() - before == 3) { "${sent() - before} lots" }
     }
 
+    private fun seeMark(s: String) = check(ui.onAllNodesWithContentDescription(s).fetchSemanticsNodes().isNotEmpty()) { "no $s" }
+
     @Test fun episodePage() {
         assumeFalse(BuildConfig.TV)
         open("w360dp-h780dp-port-xhdpi")
         ApplicationProvider.getApplicationContext<WalkerFlixApp>().state.external.value = com.walkerflix.app.ui.Screen.Detail("tv", 2); settle(2000)
-        scrollTo("2. Episode name 2"); tap("2. Episode name 2"); see("Season 1"); see("Episode 2"); see("★ 7.2"); see("TV-MA"); see("IMDb 9.2"); see("Dana Director"); shot("episode")
+        scrollTo("2. Episode name 2"); tap("2. Episode name 2"); see("Season 1"); see("Episode 2"); seeMark("TMDB 7.2"); seeMark("Rated TV-MA"); seeMark("IMDb 9.2"); see("Dana Director"); shot("episode")
         tap("Mark watched"); see("Watched")
-        scrollTo("Next episode"); shot("episode-lower"); tap("Next episode"); see("Episode 3"); see("TV-14"); check(!found("IMDb")) // none of its own: the show's
+        scrollTo("Next episode"); shot("episode-lower"); tap("Next episode"); see("Episode 3"); seeMark("Rated TV-14"); check(ui.onAllNodesWithContentDescription("IMDb", substring = true).fetchSemanticsNodes().isEmpty()) // none of its own: the show's
         back(); see("Season 2"); tap("Play episode 1"); check(ui.onAllNodesWithText("Season 2").fetchSemanticsNodes().isEmpty()) // the picture plays
     }
 
@@ -450,7 +452,7 @@ class PhoneMoreTest : Screens() {
         ui.onAllNodesWithContentDescription("Settings").onLast().performClick(); settle(400)
         see("Player settings"); see("Subtitle size: Normal"); shot("player-settings")
         tap("Subtitle size: Normal"); see("Subtitle size: Large")
-        tap("Stats for nerds: Off"); see("Buffered ahead"); shot("player-stats")
+        tap("Stats for nerds: Off"); see("Buffered ahead"); see("CONNECTION"); shot("player-stats")
     }
 
     /** Double-tapping a side with the controls hidden shows the TV's slim line, not all the controls. */
@@ -1393,6 +1395,7 @@ class TvScreensTest : Screens() {
         key(Key.DirectionRight, 3); shot("player-scrub")
         key(Key.DirectionUp); key(Key.DirectionRight, 9); key(Key.DirectionCenter); settle(400); see("Player settings"); shot("player-settings")
         key(Key.DirectionDown); key(Key.DirectionCenter); see("Subtitle size: Large")
+        key(Key.DirectionUp); key(Key.DirectionCenter); settle(1200); listOf("FILE", "PLAYING", "DEVICE", "CONNECTION", "Heat", "Memory").forEach { see(it) }; shot("player-stats")
         back(); check(ui.onAllNodesWithText("Player settings").fetchSemanticsNodes().isEmpty())
     }
 

@@ -794,7 +794,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
     val guests = e.guests.distinctBy { it.id }
     val picture = e.stillPath ?: d.backdropPath
     var allGuests by rememberSaveable { mutableStateOf(false) }
-    val facts = listOfNotNull(airs(e, aired), own?.let { it.rated ?: contentRating(d, region) }, minutes(e.runtime), e.voteAverage?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, own?.imdb?.let { "IMDb %.1f".format(it) }, if (watched) "Watched" else if (begun) timeLeft(p!!).ifEmpty { null } else null).joinToString("  ·  ")
+    val marks = if (own == null) emptyList() else episodeScores(own?.imdb, e.voteAverage, s.show, e.season, e.episode, d.imdbId ?: d.externalIds?.imdbId)
     val request = t.request(e.season, e.episode, e)
     val playLabel = if (begun) "Resume" else "Play"
     val again = if (begun) request.copy(startAt = 0.0) else null
@@ -810,7 +810,16 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
         Text(d.label, color = C.textSecondary, fontSize = if (tv) 15.sp else 14.sp, fontWeight = FontWeight.SemiBold)
         Text(e.name, color = C.text, fontSize = if (tv) 30.sp else 22.sp, lineHeight = if (tv) 34.sp else 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
         Text("$seasonName  ·  Episode ${e.episode}", color = C.brand, fontSize = if (tv) 14.sp else 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-        if (facts.isNotEmpty()) Text(facts, color = C.text, fontSize = if (tv) 14.sp else 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+        // The same line as the show's page.
+        FlowRow(Modifier.padding(top = 9.dp), Arrangement.spacedBy(if (tv) 13.dp else 11.dp), Arrangement.spacedBy(7.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            @Composable fun fact(s: String?) { if (s != null) Text(s, color = C.text, fontSize = if (tv) 14.sp else 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            val open = LocalUriHandler.current
+            fact(airs(e, aired))
+            own?.let { it.rated ?: contentRating(d, region) }?.let { AgeBadge(app, "tv", it, d.label, region) }
+            fact(minutes(e.runtime))
+            marks.forEach { m -> if (tv) ScoreMark(m) else Focusable(zoom = 1f, shape = RoundedCornerShape(4.dp), enabled = t.grown, onClick = { SteppedOut.open { open.openUri(m.url) } }) { ScoreMark(m) } }
+            fact(if (watched) "Watched" else if (begun) timeLeft(p!!).ifEmpty { null } else null)
+        }
     }
     val story = e.overview?.takeIf { it.isNotBlank() } ?: "No description yet."
 
@@ -819,7 +828,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "top") {
                 Column(Modifier.padding(start = SIDE_TV, end = SIDE_TV, top = 48.dp, bottom = 22.dp)) {
-                    Column(Modifier.widthIn(max = 500.dp)) {
+                    Column(Modifier.widthIn(max = 560.dp)) {
                         words()
                         Text(story, color = C.textSecondary, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp))
                     }

@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.walkerflix.app.ui.NoDtsSink
 import com.walkerflix.app.ui.StreamWatch
 import com.walkerflix.app.ui.renderers
+import com.walkerflix.app.ui.passthrough
 import com.walkerflix.app.ui.soundOut
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -53,6 +54,11 @@ class DtsTest {
         assertEquals("AAC Stereo, converted on this device", line(MimeTypes.AUDIO_AAC, 2, C.ENCODING_PCM_16BIT))
         assertNull("not started", line(MimeTypes.AUDIO_DTS, 6, null))
         assertNull("no sound", soundOut(null, C.ENCODING_PCM_16BIT, 2))
+        fun through(mime: String, encoding: Int?) = passthrough(Format.Builder().setSampleMimeType(mime).build(), encoding)
+        assertEquals("Yes, Dolby Digital+", through(MimeTypes.AUDIO_E_AC3, C.ENCODING_E_AC3))
+        assertEquals("Yes, as plain DTS", through(MimeTypes.AUDIO_DTS_HD, C.ENCODING_DTS))
+        assertEquals("No, this device decodes the sound", through(MimeTypes.AUDIO_E_AC3, C.ENCODING_PCM_16BIT))
+        assertNull("not started", through(MimeTypes.AUDIO_E_AC3, null))
     }
 
     /** It comes from the audio output the player opened: plays two seconds of a made-up WAV file. */

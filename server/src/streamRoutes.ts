@@ -13,7 +13,7 @@
 import { ChildProcess, spawn } from 'child_process';
 import { createReadStream, existsSync, statSync } from 'fs';
 import { pipeline } from 'stream/promises';
-import { Response, Router } from 'express';
+import { Request, Response, Router } from 'express';
 import { requestSessionId, validateIdParam } from './auth';
 import { castFor, deviceFrom, endCast, isSmartDisplay, startCast } from './castStore';
 import { handOver, limitsOf, mayOpen, paceFor, startStream, tighter, tooMany, serviceFor } from './limits';
@@ -204,27 +204,26 @@ const fail = (res: import('express').Response, e: unknown) => {
 
 // The file exactly as it is, for the apps when they're away from home and can't reach InfiniDysk
 // themselves (native data/Routes.kt). Ranges are passed on, so seeking works.
-streamRouter.get('/:profileId/file', async (req, res) => {
-  const path = req.query.path;
-  const local = validPath(path) && path.startsWith('disk:') ? keptFile(req.userId!, path) : null;
+streamRouter.get('/:profileId/file', (req, res) => void sendFile({ userId: req.userId!, device: req.device!, profileId: req.params.profileId, path: req.query.path, saving: req.query.save === '1' }, req, res));
+async function sendFile({ userId, device, profileId, path, saving }: { userId: string; device: string; profileId: string; path: unknown; saving?: boolean }, req: Request, res: Response) {
+  const local = validPath(path) && path.startsWith('disk:') ? keptFile(userId, path) : null;
   if (validPath(path) && path.startsWith('disk:') && !local) return void res.status(404).json({ error: 'That’s no longer on the server.' });
-  const idysk = serviceFor(req.userId!, req.params.profileId, 'infinidysk');
+  const idysk = serviceFor(userId, profileId, 'infinidysk');
   if (!validPath(path) || (!local && (!idysk?.baseUrl || !idysk.apiKey))) {
     res.status(400).json({ error: 'path is required.' });
     return;
   }
-  if (!mayOpen(req.userId!, req.device!, path)) return void res.status(403).json({ error: 'This account can’t play that one.' });
+  if (!mayOpen(userId, device, path)) return void res.status(403).json({ error: 'This account can’t play that one.' });
   // Saving to a phone isn't watching, but keeps to the same speed.
-  const saving = req.query.save === '1';
-  const done = saving ? () => undefined : startStream(req.userId!, req.device!);
-  if (!done) return void res.status(429).json({ error: tooMany(req.userId!) });
+  const done = saving ? () => undefined : startStream(userId, device);
+  if (!done) return void res.status(429).json({ error: tooMany(userId) });
   res.on('close', done);
-  if (!saving) sending(res, req.device!, path, local ? 'Sending the copy kept on the server, as it is' : 'Sending the file as it is');
+  if (!saving) sending(res, device, path, local ? 'Sending the copy kept on the server, as it is' : 'Sending the file as it is');
   const stop = new AbortController();
   res.on('close', () => stop.abort());
-  const key = `${req.userId}|${req.params.profileId}|${path}`;
+  const key = `${userId}|${profileId}|${path}`;
   const range = req.get('range');
-  const paces = () => paceFor(req.userId!, saving ? `${req.device}|save` : req.device!);
+  const paces = () => paceFor(userId, saving ? `${device}|save` : device);
   if (local) {
     try {
       const size = statSync(local.file).size;
@@ -272,7 +271,7 @@ streamRouter.get('/:profileId/file', async (req, res) => {
     if (!res.headersSent) res.status(502).json({ error: 'InfiniDysk couldn’t be reached.' });
     else res.destroy();
   }
-});
+}
 
 streamRouter.get('/:profileId/probe', async (req, res) => {
   try {
@@ -340,9 +339,24 @@ streamRouter.post('/:profileId/cast', (req, res) => {
     fail(res, e);
   }
 });
+/** A Samsung or LG TV's own player, for the picture and sound just as they are (src/tv/direct.ts). */
+streamRouter.post('/:profileId/direct', (req, res) => {
+  try {
+    const path = req.body?.path as unknown;
+    if (!validPath(path)) throw Object.assign(new Error('A file path is required.'), { status: 400 });
+    if (!mayOpen(req.userId!, req.device!, path)) throw Object.assign(new Error('This account can’t play that one.'), { status: 403 });
+    // Nothing shrinks it on the way, so with a limit on speed it goes the other way (/play), which fits it in.
+    if (limitsOf(req.userId!, req.device).maxMbps) throw Object.assign(new Error('This account has a speed limit.'), { status: 403 });
+    const token = startCast({ userId: req.userId!, profileId: req.params.profileId, path, direct: true }, requestSessionId(req)!);
+    res.json({ token, url: `/api/cast/${token}/file` });
+  } catch (e) {
+    fail(res, e);
+  }
+});
 streamRouter.delete('/:profileId/cast/:token', (req, res) => {
   const c = endCast(req.params.token, req.device!);
-  if (c) {
+  if (c?.direct) stopReading(c.device);
+  else if (c) {
     stopConverting(c.device, `${c.userId}:${c.profileId}:${c.path}`);
     if (c.air) handOver(c.userId, c.device); // it carries on where it was sent from
   }
@@ -360,6 +374,7 @@ castRouter.get('/:token/:name', (req, res) => {
   const c = castFor(req.params.token);
   if (!c) return void res.status(404).json({ error: 'That’s no longer being cast.' });
   if (!mayPlay(c.device, res)) return;
+  if (c.direct) return void (req.params.name === 'file' ? sendFile(c, req, res) : res.status(404).json({ error: 'No such part.' }));
   if (req.params.name === 'master.m3u8') {
     // The web app can't tell what it's casting to, but the device itself says.
     if (isSmartDisplay(req.get('user-agent'), req.get('cast-device-capabilities'))) c.small = true;
@@ -446,6 +461,21 @@ streamRouter.post('/:profileId/used', (req, res) => {
   res.json({ ok: used(req.userId!, sid, bytes) });
 });
 
+function keepWords(userId: string, sid: string, out: NodeJS.ReadableStream): SubSession {
+  if (subSessions.size > 100) {
+    const cutoff = Date.now() - 6 * 3600_000;
+    for (const [k, v] of subSessions) if (v.at < cutoff) subSessions.delete(k);
+  }
+  const session: SubSession = { userId, text: '', done: false, at: Date.now() };
+  subSessions.set(sid, session);
+  out.setEncoding('utf8');
+  out.on('data', (d: string) => {
+    if (session.text.length < 3_000_000) session.text += d;
+  });
+  out.on('end', () => (session.done = true));
+  out.on('error', () => (session.done = true));
+  return session;
+}
 streamRouter.get('/:profileId/subs', (req, res) => {
   const sid = req.query.sid;
   const from = Math.max(0, Number(req.query.from) || 0);
@@ -454,7 +484,43 @@ streamRouter.get('/:profileId/subs', (req, res) => {
     res.json({ text: '', next: from, done: false });
     return;
   }
+  s.at = Date.now();
   res.json({ text: s.text.slice(from), next: s.text.length, done: s.done });
+});
+
+/**
+ * Subtitles by themselves, for a film the TV's own player has (/direct): read out of the file a little faster than
+ * it's watched, and fetched from /subs like any others. One at a time for each device.
+ */
+const reading = new Map<string, { proc: ChildProcess; session: SubSession }>();
+const stopReading = (device: string) => {
+  reading.get(device)?.proc.kill('SIGKILL');
+  reading.delete(device);
+};
+setInterval(() => {
+  // Nobody has asked for more in a while: they've gone.
+  for (const [device, r] of reading) if (Date.now() - r.session.at > 30_000) stopReading(device);
+}, 10_000).unref();
+streamRouter.post('/:profileId/words', async (req, res) => {
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const { path, idysk, key } = setup({ userId: req.userId, device: req.device, params: { profileId: req.params.profileId }, query: b });
+    const from = Math.max(0, Number(b.start) || 0);
+    const sid = b.sid;
+    const entry = await linkFor(idysk, key, path);
+    const sub = (await probe(entry)).subs.find((x) => x.index === b.sub && !x.image);
+    if (!validSid(sid) || !sub) return void res.status(400).json({ error: 'Which subtitles?' });
+    const device = req.device!;
+    stopReading(device);
+    const proc = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-readrate', '1.5', '-readrate_initial_burst', '90', '-ss', String(from), ...openArgs(entry.input), '-map', `0:s:${sub.index}`, '-c:s', 'webvtt', '-flush_packets', '1', '-f', 'webvtt', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const session = keepWords(req.userId!, sid, proc.stdout!);
+    reading.set(device, { proc, session });
+    proc.on('error', () => (session.done = true));
+    proc.on('close', () => reading.get(device)?.proc === proc && reading.delete(device));
+    res.json({ from });
+  } catch (e) {
+    fail(res, e);
+  }
 });
 
 // One live conversion per device: jumping in the timeline (or switching audio) starts a new one,
@@ -516,7 +582,9 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     const own = (v: unknown, most: number) => (Number(v) > 0 && Number(v) <= most ? Math.round(Number(v)) : undefined);
     const mine = asked === 'auto' ? { maxHeight: own(req.query.maxh, 4320), maxMbps: own(req.query.mbps, 1000) } : {};
     const limits = tighter(limitsOf(req.userId!, req.device), mine);
-    let quality = pickQuality(asked, info?.video, info?.bitrate ?? 0, fast, req.query.hevc === '1');
+    let quality = pickQuality(asked, info?.video, info?.bitrate ?? 0, fast, req.query.hevc === '1', { tall: req.query.tall === '1', hdr: req.query.hdr === '1' });
+    // TVs take Dolby Digital, so surround stays surround. Anything else gets stereo.
+    const dolby = (req.query.sound === 'ac3' || req.query.sound === 'eac3') && (info?.audio[audio]?.channels ?? 2) > 2;
     // Picture subtitles have to be drawn into the video, so that means re-encoding.
     if (sub?.image && quality === 'original') quality = '1080';
     // What this account is allowed: a file above it is converted down to fit.
@@ -568,9 +636,14 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     const copying = quality === 'original' && start > 0;
     const begin = copying ? await keyframeBefore(entry.input, start) : start;
     const seekAt = copying && begin !== start ? begin + 0.2 : start;
+    // Dolby the TV takes as it is goes untouched, Atmos and all. Nothing can be padded then, so everything keeps
+    // the film's own times instead.
+    const codec = info?.audio[audio]?.codec;
+    const keepSound = quality === 'original' && !adelay && ((codec === 'eac3' && req.query.sound === 'eac3') || (codec === 'ac3' && dolby));
+    const soundNow = keepSound ? codec! : dolby ? 'ac3' : 'aac';
     // Where the stream's time 0 is in the film: the start of the padded sound.
-    const zeroAt = begin - 0.5 - Math.max(0, -delayS);
-    const want = `${key}|${start}|${audio}|${quality}|${subIndex}|${adelay}`;
+    const zeroAt = keepSound ? 0 : begin - 0.5 - Math.max(0, -delayS);
+    const want = `${key}|${start}|${audio}|${quality}|${subIndex}|${adelay}|${soundNow}`;
     const textSub = sub && !sub.image && sid ? sub : undefined;
     // Closed, or jumped again, while this was getting ready. Going on would stop the newer one, and leave
     // ffmpeg and this device's place in the count behind for good.
@@ -588,11 +661,11 @@ streamRouter.get('/:profileId/play', async (req, res) => {
       ...openArgs(entry.input),
       '-map', sub?.image && quality !== 'original' ? '[vout]' : '0:v:0', '-map', `0:a:${audio}?`,
       ...videoArgs,
-      ...audioFilter,
-      '-c:a', 'aac', '-ac', '2', '-b:a', '192k',
+      ...(keepSound ? ['-c:a', 'copy', '-copyts'] : audioFilter),
+      ...(keepSound ? [] : dolby ? ['-c:a', 'ac3', '-ac', '6', '-ar', '48000', '-b:a', '640k'] : ['-c:a', 'aac', '-ac', '2', '-b:a', '192k']),
       '-sn', '-dn', '-map_chapters', '-1',
-      '-avoid_negative_ts', 'make_zero',
-      '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+      '-avoid_negative_ts', keepSound ? 'disabled' : 'make_zero',
+      '-f', 'mp4', '-movflags', keepSound ? 'frag_keyframe+delay_moov+default_base_moof+frag_discont' : 'frag_keyframe+empty_moov+default_base_moof',
       'pipe:1',
       ...(textSub ? ['-map', `0:s:${textSub.index}`, '-c:s', 'webvtt', '-f', 'webvtt', 'pipe:3'] : []),
     ];
@@ -600,22 +673,8 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     if (!done) throw Object.assign(new Error(tooMany(req.userId!)), { status: 429 });
     res.on('close', done);
     const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe', 'pipe'] });
-    if (textSub && sid) {
-      if (subSessions.size > 100) {
-        const cutoff = Date.now() - 6 * 3600_000;
-        for (const [k, v] of subSessions) if (v.at < cutoff) subSessions.delete(k);
-      }
-      const session: SubSession = { userId: req.userId!, text: '', done: false, at: Date.now() };
-      subSessions.set(sid, session);
-      const subOut = proc.stdio[3] as NodeJS.ReadableStream;
-      subOut.setEncoding('utf8');
-      subOut.on('data', (d: string) => {
-        if (session.text.length < 3_000_000) session.text += d;
-      });
-      subOut.on('end', () => (session.done = true));
-      subOut.on('error', () => (session.done = true));
-    }
-    if (!saving) sending(res, req.device!, path, quality === 'original' ? 'Copying the video, sound converted to AAC stereo' : `Converting to ${height}p at up to ${(kbps / 1000).toFixed(1)} Mbit/s on the ${gpu ? 'Intel GPU' : 'CPU'}${info?.video?.hdr && gpuDecode ? ', HDR to SDR' : ''}${sub?.image ? ', subtitles drawn in' : ''}`);
+    if (textSub && sid) keepWords(req.userId!, sid, proc.stdio[3] as NodeJS.ReadableStream);
+    if (!saving) sending(res, req.device!, path, quality === 'original' ? `Copying the video${keepSound ? ' and the sound' : `, sound converted to ${dolby ? 'Dolby Digital 5.1' : 'AAC stereo'}`}` : `Converting to ${height}p at up to ${(kbps / 1000).toFixed(1)} Mbit/s on the ${gpu ? 'Intel GPU' : 'CPU'}${info?.video?.hdr && gpuDecode ? ', HDR to SDR' : ''}${sub?.image ? ', subtitles drawn in' : ''}`);
     running.set(device, { proc, want });
     // A player that reports what it has used is never sent much more than that.
     const held = !saving && sid && req.query.hold === '1' ? hold(req.userId!, sid) : null;
@@ -635,10 +694,11 @@ streamRouter.get('/:profileId/play', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Accept-Ranges', 'none');
     res.setHeader('X-Stream-Quality', quality);
-    res.setHeader('X-Stream-Type', typeOf(quality === 'original' ? info?.video : undefined));
+    res.setHeader('X-Stream-Type', typeOf(quality === 'original' ? info?.video : undefined, soundNow));
+    res.setHeader('X-Stream-Sound', keepSound ? 'same' : soundNow);
     res.setHeader('X-Stream-Start', String(zeroAt));
     // Subtitle times count from the seek point.
-    res.setHeader('X-Subs-Start', String(seekAt));
+    res.setHeader('X-Subs-Start', String(keepSound ? 0 : seekAt));
     const began = Date.now();
     let sent = 0;
     proc.stdout!.on('data', (d: Buffer) => (sent += d.length));

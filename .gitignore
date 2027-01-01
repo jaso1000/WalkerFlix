@@ -54,5 +54,8 @@ yarn-error.*
 # Windows installer build output (scripts/build-windows-installer.sh)
 /dist-windows
 
+# The Samsung and LG apps (tv/build.mjs)
+/dist-tv
+
 # pictures the tests take
 tests/shots/

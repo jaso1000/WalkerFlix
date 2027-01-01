@@ -249,15 +249,20 @@ private fun Line(value: Float) = Box(Modifier.padding(top = 4.dp).fillMaxWidth()
 /** Everything the player and the server know about one stream. */
 @Composable
 private fun Details(v: Viewing, two: Boolean, onOpen: () -> Unit) = Column(Modifier.offset(y = (-10).dp).fillMaxWidth().clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)).background(C.surface).padding(14.dp), Arrangement.spacedBy(12.dp)) {
-    val rows = v.details.orEmpty().filter { it.size == 2 }
+    val rows = v.details.orEmpty().filter { it.size == 2 }.map { (k, x) -> k to x }
     if (v.details == null) Small("No details from this player yet. They come within a few seconds of it starting, and need version 0.3.64 or newer of the app.")
     else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        (if (two) rows.chunked((rows.size + 1) / 2) else listOf(rows)).forEach { half ->
-            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                half.forEach { (k, x) ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(k, color = C.textMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.width(104.dp))
-                        Text(x, color = C.text, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+        statColumns(rows, two).forEach { groups ->
+            Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) {
+                groups.forEach { g ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(g.name.uppercase(), color = C.brand, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+                        g.rows.forEach { (k, x) ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(k, color = C.textMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.width(104.dp))
+                                Text(x, color = C.text, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }

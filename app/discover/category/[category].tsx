@@ -25,6 +25,10 @@ import { pickKey, picksInput, picksPage } from '../../../src/lib/homeDiscover';
 import { currentWatchState, loadWatchState, useWatchState } from '../../../src/lib/watchState';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
 import { colors } from '../../../src/theme/colors';
+import { isTv } from '../../../src/tv/tv';
+import { TvGrid } from '../../../src/tv/TvGrid';
+import { TvChip } from '../../../src/tv/TvLibrary';
+import { TvPoster } from '../../../src/tv/TvParts';
 
 // Full-screen infinite-scroll grid for one Discover category (Trending/
 // Popular/Upcoming/Recently Released), opened by tapping a category row's
@@ -291,6 +295,54 @@ export default function DiscoverCategoryScreen() {
 
   const activeFilterCount = countActiveFilters(filters);
 
+  const sheet = showFilters && config ? (
+        <DiscoverFilterSheet
+          visible={sheetOpen}
+          mediaType={mediaType}
+          config={config}
+          filters={filters}
+          onApply={(next) => {
+            setFilters(next);
+            setFiltersApplied(true);
+          }}
+          onClose={() => setSheetOpen(false)}
+        />
+      ) : null;
+  const empty = isPicks ? `Watch something or add ${mediaType === 'movie' ? 'a movie' : mediaType === 'tv' ? 'a show' : 'a title'} to My List and picks will show up here.` : 'Nothing found.';
+  const nextMedia = () => {
+    setItems([]);
+    setLoading(true);
+    setMediaType(NEXT_MEDIA[mediaType]);
+  };
+
+  if (isTv)
+    return (
+      <>
+        <TvGrid
+          title={title}
+          chips={
+            <>
+              {canSwitch ? <TvChip icon={mediaType === 'tv' ? 'tv-outline' : 'film-outline'} label={MEDIA_LABEL[mediaType]} on={mediaType !== 'all'} onPress={nextMedia} /> : null}
+              {showReleaseFilters ? RELEASE_TYPE_FILTERS.map((x) => <TvChip key={x.key} icon={releaseFilters.has(x.key) ? 'checkmark' : 'add'} label={x.label} on={releaseFilters.has(x.key)} onPress={() => toggleReleaseFilter(x.key)} />) : null}
+              {showFilters ? <TvChip icon="options-outline" label={activeFilterCount ? `Filters · ${activeFilterCount}` : 'Filters'} on={!!activeFilterCount} onPress={() => setSheetOpen(true)} /> : null}
+            </>
+          }
+          items={items}
+          loading={loading}
+          more={loadingMore}
+          onMore={loadMore}
+          empty={empty}
+          keyOf={(x) => `${resolveMediaKind(x)}:${x.id}`}
+          card={(x) => {
+            const type = mediaType === 'all' ? resolveMediaKind(x) : mediaType;
+            const badge = library(type, x.id);
+            return <TvPoster title={(type === 'movie' ? (x as TmdbMovie).title : (x as TmdbTv).name) ?? ''} poster={tmdbImageUrl(x.poster_path)} rating={x.vote_average || undefined} watched={badge?.icon === 'checkmark'} listed={!!badge} onPress={() => router.push(`/discover/${type}/${x.id}`)} />;
+          }}
+        />
+        {sheet}
+      </>
+    );
+
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.topBar}>
@@ -317,11 +369,7 @@ export default function DiscoverCategoryScreen() {
           <TouchableOpacity
             style={[styles.mediaButton, mediaType !== 'all' && styles.mediaButtonOn]}
             accessibilityRole="button"
-            onPress={() => {
-              setItems([]);
-              setLoading(true);
-              setMediaType(NEXT_MEDIA[mediaType]);
-            }}
+            onPress={nextMedia}
           >
             <Ionicons name={mediaType === 'tv' ? 'tv-outline' : 'film-outline'} size={16} color={mediaType !== 'all' ? colors.brand : colors.textPrimary} />
             <Text style={[styles.mediaButtonText, mediaType !== 'all' && { color: colors.brand }]}>{MEDIA_LABEL[mediaType]}</Text>
@@ -358,23 +406,11 @@ export default function DiscoverCategoryScreen() {
           onEndReached={loadMore}
           ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.brand} style={{ marginVertical: 16 }} /> : null}
           renderItem={({ item }) => <DiscoverGridCard item={item} mediaType={mediaType} library={library} />}
-          ListEmptyComponent={<Text style={styles.emptyText}>{isPicks ? `Watch something or add ${mediaType === 'movie' ? 'a movie' : mediaType === 'tv' ? 'a show' : 'a title'} to My List and picks will show up here.` : 'Nothing found.'}</Text>}
+          ListEmptyComponent={<Text style={styles.emptyText}>{empty}</Text>}
         />
       )}
 
-      {showFilters && config ? (
-        <DiscoverFilterSheet
-          visible={sheetOpen}
-          mediaType={mediaType}
-          config={config}
-          filters={filters}
-          onApply={(next) => {
-            setFilters(next);
-            setFiltersApplied(true);
-          }}
-          onClose={() => setSheetOpen(false)}
-        />
-      ) : null}
+      {sheet}
     </SafeAreaView>
   );
 }

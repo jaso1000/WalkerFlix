@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -1039,16 +1040,27 @@ private fun Stats(modifier: Modifier, onClose: () -> Unit, rows: () -> List<Pair
     var now by remember { mutableStateOf(rows()) }
     val read by rememberUpdatedState(rows)
     LaunchedEffect(Unit) { while (true) { now = read(); delay(1000) } }
-    Column(modifier.width(360.dp).clip(RoundedCornerShape(12.dp)).background(dark.copy(alpha = 0.9f)).border(1.dp, C.border, RoundedCornerShape(12.dp)).padding(12.dp), Arrangement.spacedBy(3.dp)) {
+    // Side by side where there's room: a TV's remote can't scroll this.
+    val two = LocalConfiguration.current.screenWidthDp >= 760
+    Column(modifier.width(if (two) 720.dp else 360.dp).clip(RoundedCornerShape(12.dp)).background(dark.copy(alpha = 0.94f)).border(1.dp, C.border, RoundedCornerShape(12.dp)).padding(14.dp), Arrangement.spacedBy(3.dp)) {
         Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Stats for nerds", color = C.brand, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, modifier = Modifier.weight(1f))
+            Text("Stats for nerds", color = C.text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (!LocalTv.current) Focusable(shape = CircleShape, onClick = onClose) { Icon(Ion.close, 18.dp, C.textSecondary, label = "Close") }
         }
-        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(3.dp)) {
-            now.forEach { (k, v) ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(k, color = C.textMuted, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.width(104.dp))
-                    Text(v, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(24.dp)) {
+            statColumns(now, two).forEach { groups ->
+                Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
+                    groups.forEach { g ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(g.name.uppercase(), color = C.brand, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
+                            g.rows.forEach { (k, v) ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(k, color = C.textSecondary, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.width(104.dp))
+                                    Text(v, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1064,11 +1076,14 @@ private fun statRows(
     val a = player.audioFormat
     val hdr = when (v?.colorInfo?.colorTransfer) { MC.COLOR_TRANSFER_ST2084 -> "HDR10 / PQ"; MC.COLOR_TRANSFER_HLG -> "HLG"; else -> "SDR" }
     val counters = player.videoDecoderCounters
+    fun inFile(type: Int) = player.currentTracks.groups.filter { it.type == type }.sumOf { it.length }
     return listOfNotNull(
         "File" to stream.fileName,
         "Size" to if (stream.size > 0) "%.1f GB".format(stream.size / 1e9) else "?",
+        stream.fileName.substringAfterLast('.', "").takeIf { it.length in 2..4 }?.let { "Container" to it.uppercase() },
         probe?.video?.let { "Video" to line(videoCodec(it.codec), if (it.width > 0) "${it.width}×${it.height}" else null) },
         probe?.bitrate?.takeIf { it > 0 }?.let { "Bit rate" to "%.1f Mbit/s".format(it / 1e6) },
+        "Tracks" to "${inFile(MC.TRACK_TYPE_AUDIO)} audio · ${inFile(MC.TRACK_TYPE_TEXT)} subtitles",
         "Delivery" to if (stream.local != null) "Downloaded to this device" else if (stream.convert) "Converted by the server to fit this account" else "Direct play (this device decodes the file)",
         "Audio" to (audio?.label(MC.TRACK_TYPE_AUDIO) ?: "None"),
         "Subtitles" to (sub?.label(MC.TRACK_TYPE_TEXT) ?: "Off"),
@@ -1076,10 +1091,14 @@ private fun statRows(
         counters?.let { it.ensureUpdated(); "Dropped frames" to "${it.droppedBufferCount} / ${it.droppedBufferCount + it.renderedOutputBufferCount}" },
         "Decoding" to line(v?.sampleMimeType?.removePrefix("video/"), v?.codecs, v?.let { "${it.width}×${it.height}" }, if (fps > 0) "%.3f fps".format(fps) else null, hdr),
         dolby.line(v)?.let { "Dolby Vision" to it },
+        v?.colorInfo?.let { c -> "Colour" to line(when (c.colorSpace) { MC.COLOR_SPACE_BT2020 -> "BT.2020"; MC.COLOR_SPACE_BT709 -> "BT.709"; MC.COLOR_SPACE_BT601 -> "BT.601"; else -> null }, c.lumaBitdepth.takeIf { it > 0 }?.let { "$it-bit" }, when (c.colorRange) { MC.COLOR_RANGE_LIMITED -> "limited range"; MC.COLOR_RANGE_FULL -> "full range"; else -> null }) }?.takeIf { it.second != "?" },
         "Audio out" to line(watch.sound(a), a?.sampleRate?.takeIf { it > 0 }?.let { "${it / 1000.0} kHz" }),
+        watch.passthrough(a)?.let { "Passthrough" to it },
         display?.let { "Display" to "${screen.x}×${screen.y} @ %.2f Hz".format(it.mode.refreshRate) },
         if (chapters.isNotEmpty()) "Chapters" to "${chapters.size}" + (chapters.getOrNull(chapter)?.let { " (in ${it.title})" } ?: "") else null,
         "Position" to "${clock(position)} / ${clock(duration)}",
+        if (duration > position) "Ends at" to java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + ((duration - position) * 1000).toLong())) else null,
+        player.playbackParameters.speed.takeIf { it != 1f }?.let { "Speed" to "$it×" },
         "Skip intro" to (segs.intro?.let { "${clock(it.start)}–${it.end?.let { e -> clock(e) } ?: "end"} (${segs.source ?: "?"})" } ?: "not known for this one"),
         stream.release?.let { "Release" to it.title },
     )

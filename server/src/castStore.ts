@@ -17,6 +17,8 @@ export interface Cast {
   small?: boolean;
   /** For AirPlay. Asked for ahead of time, so it isn't playing yet. */
   air?: boolean;
+  /** For the player of the TV it was asked from, which can't sign in either: the file as it is. */
+  direct?: boolean;
   session: string;
   until: number;
 }
@@ -28,7 +30,7 @@ export const deviceFrom = (c: Cast) => c.device.slice(0, -':cast'.length);
 
 /** One at a time for each device: a new one ends the last. */
 export function startCast(c: Omit<Cast, 'device' | 'session' | 'until'>, sessionId: string, now = Date.now()): string {
-  const device = castDevice(deviceOf(sessionId));
+  const device = c.direct ? deviceOf(sessionId) : castDevice(deviceOf(sessionId));
   for (const [t, x] of casts) if (x.device === device || x.until < now) casts.delete(t);
   const token = crypto.randomBytes(32).toString('base64url');
   casts.set(token, { ...c, device, session: crypto.createHash('sha256').update(sessionId).digest('hex'), until: now + LASTS_MS });
@@ -46,7 +48,7 @@ export const isSmartDisplay = (agent = '', can = '') => /CrKey/.test(agent) && (
 /** Ended by the device that started it. */
 export function endCast(token: string, device: string): Cast | undefined {
   const c = casts.get(token);
-  if (!c || c.device !== castDevice(device)) return undefined;
+  if (!c || c.device !== (c.direct ? device : castDevice(device))) return undefined;
   casts.delete(token);
   return c;
 }

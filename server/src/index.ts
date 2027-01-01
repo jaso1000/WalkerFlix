@@ -113,6 +113,16 @@ async function main() {
     res.set('Cache-Control', 'no-store');
     next();
   });
+  // The same for the TV version's first script, and the page that asks for it: a TV app is open for weeks.
+  app.use('/tv.js', (_req, res, next) => {
+    res.set('Cache-Control', 'no-cache');
+    next();
+  });
+  // How the Samsung and LG apps check there's a WalkerFlix at an address, from their own page (tv/shared/launcher.js).
+  app.use('/icon-192.png', (_req, res, next) => {
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  });
   // These have a hash of what's in them in their names, so a browser can keep them for good.
   const forGood = express.static(PUBLIC_DIR, { immutable: true, maxAge: '1y', index: false, redirect: false });
   app.use((req, res, next) => (HASHED.test(req.path) ? forGood(req, res, next) : next()));

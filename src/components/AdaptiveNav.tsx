@@ -29,6 +29,8 @@ import { useStatsAccess } from '../lib/statsAccess';
 import { FLOATING_BAR_GAP, TabBarClearanceContext } from '../lib/tabBarClearance';
 import { DEFAULT_TAB_ORDER, getTabOrder, splitTabOrder } from '../lib/tabOrder';
 import { colors } from '../theme/colors';
+import { isTv, TV_NAV_WIDTH } from '../tv/tv';
+import { hasRail, TvRail } from '../tv/TvRail';
 
 const SIDEBAR_KEY = 'walkerflix_sidebar';
 function readSidebarPick(): boolean | null {
@@ -62,7 +64,7 @@ export function AdaptiveNav({ children }: { children: React.ReactNode }) {
   // screen renders inside this same `content` View alongside the sidebar/
   // pill, so it needs an explicit opt-out to actually look full-screen.
   const pathname = usePathname();
-  const hideNavChrome = pathname === '/gallery' || pathname === '/player' || pathname === '/who';
+  const hideNavChrome = pathname === '/gallery' || pathname === '/player' || pathname === '/who' || (isTv && !hasRail(pathname));
   // Only meaningful at the two tablet tiers (phone never renders either Sidebar variant). Until it's been
   // opened or shrunk here, the width decides (compact at tabletMedium, expanded at tabletLarge); after
   // that, what was picked stays, on this device only.
@@ -154,7 +156,7 @@ export function AdaptiveNav({ children }: { children: React.ReactNode }) {
   const clearance =
     (tier === 'phone' && order ? insets.bottom + FLOATING_PILL_HEIGHT + FLOATING_PILL_BOTTOM + FLOATING_BAR_GAP : 0) + (casting ? CAST_BAR_HEIGHT + 12 : 0);
 
-  const sidebarWidth = hideNavChrome || tier === 'phone' ? 0 : sidebarExpanded ? SIDEBAR_WIDTH : COMPACT_SIDEBAR_WIDTH;
+  const sidebarWidth = hideNavChrome || tier === 'phone' ? 0 : isTv ? TV_NAV_WIDTH : sidebarExpanded ? SIDEBAR_WIDTH : COMPACT_SIDEBAR_WIDTH;
   const navChrome: NavChrome = { tier, sidebarWidth };
 
   return (
@@ -162,7 +164,9 @@ export function AdaptiveNav({ children }: { children: React.ReactNode }) {
       <TabBarClearanceContext.Provider value={clearance}>
         <View style={styles.root}>
           {tier !== 'phone' && !hideNavChrome ? (
-            sidebarExpanded ? (
+            isTv ? (
+              <TvRail order={enabledOrder} />
+            ) : sidebarExpanded ? (
               <Sidebar order={enabledOrder} onCollapse={() => pickSidebar(false)} />
             ) : (
               <CompactSidebar order={enabledOrder} onExpand={() => pickSidebar(true)} />

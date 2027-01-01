@@ -12,6 +12,7 @@ import { alert } from '../../src/lib/alert';
 import { useTabBarClearance } from '../../src/lib/tabBarClearance';
 import { getWheels, lapsFor, planSpin, saveWheel, SpinMove, Wheel, WheelItem, wheelItemHref } from '../../src/lib/wheels';
 import { colors } from '../../src/theme/colors';
+import { isTv, tvFirst } from '../../src/tv/tv';
 
 const GAP = 20;
 /** Spare posters before the first lap and after the last, so neither end of the strip ever shows. */
@@ -160,7 +161,7 @@ export default function SpinWheelScreen() {
           headerTitleAlign: 'left',
           headerTitle: () => <HeaderTitle icon="shuffle" tint={colors.spin} title={wheel?.name ?? 'Wheel'} />,
           headerRight: () =>
-            wheel ? (
+            wheel && !isTv ? (
               <TouchableOpacity style={styles.edit} onPress={edit} accessibilityLabel="Edit wheel">
                 <Ionicons name="create-outline" size={22} color={colors.textPrimary} />
               </TouchableOpacity>
@@ -198,7 +199,7 @@ export default function SpinWheelScreen() {
             <Text style={[styles.title, (roomy || tall) && styles.titleBig]} numberOfLines={2}>
               {result?.title ?? ' '}
             </Text>
-            <View style={styles.buttons}>
+            <View style={styles.buttons} {...tvFirst}>
               {result ? (
                 <TouchableOpacity style={[styles.button, styles.main]} onPress={() => router.push(wheelItemHref(result) as never)}>
                   <Text style={styles.buttonText}>Open</Text>
@@ -207,6 +208,11 @@ export default function SpinWheelScreen() {
               <TouchableOpacity style={[styles.button, result || spinning ? styles.quiet : styles.main]} onPress={spin} disabled={spinning}>
                 <Text style={styles.buttonText}>{spinning ? 'Spinning…' : result ? 'Spin again' : 'Spin'}</Text>
               </TouchableOpacity>
+              {isTv ? (
+                <TouchableOpacity style={[styles.button, styles.quiet]} onPress={edit}>
+                  <Text style={styles.buttonText}>Edit</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         </View>

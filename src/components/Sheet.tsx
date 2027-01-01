@@ -7,13 +7,14 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ignoreLeftoverClick } from '../lib/webHold';
 import { colors } from '../theme/colors';
+import { isTv } from '../tv/tv';
 
 // Phone browsers lay the keyboard over the page, so the sheet has to move up by its height itself.
 function useKeyboardHeight(on: boolean) {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    if (!on || !vv) return;
+    if (!on || !vv || isTv) return;
     const read = () => setHeight(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
     read();
     vv.addEventListener('resize', read);
@@ -48,11 +49,11 @@ export function Sheet({
   useEffect(() => (visible ? ignoreLeftoverClick() : undefined), [visible]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={[styles.backdrop, { paddingBottom: keyboard }]} onPress={onClose} accessible={false}>
+      <Pressable style={[styles.backdrop, { paddingBottom: keyboard }]} onPress={onClose} accessible={false} tabIndex={-1}>
         <Pressable
           style={[styles.sheet, { maxHeight: (height - keyboard) * (keyboard ? 0.96 : 0.8), paddingBottom: 8 + (keyboard ? 0 : insets.bottom) }]}
           onPress={(e) => e.stopPropagation()}
-          accessible={false}
+          accessible={false} tabIndex={-1}
         >
           {title ? <Text style={styles.title}>{title}</Text> : null}
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">

@@ -10,4 +10,6 @@ ios
 .claude
 *.log
 native
+tv
+dist-tv
 tests

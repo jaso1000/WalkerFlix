@@ -391,6 +391,8 @@ export function deviceName(header: string | undefined, agent = ''): string {
   const named = header?.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 60);
   if (named) return named;
   if (/okhttp/i.test(agent)) return 'Android app';
+  if (/Web0S/i.test(agent)) return 'LG TV';
+  if (/Tizen/i.test(agent) && /TV/i.test(agent)) return 'Samsung TV';
   const browser = /Edg/.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /SamsungBrowser/.test(agent) ? 'Samsung Internet' : /Firefox|FxiOS/.test(agent) ? 'Firefox' : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : 'Web';
   const on = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android' : /Windows/.test(agent) ? 'Windows' : /CrOS/.test(agent) ? 'Chromebook' : /Mac OS X/.test(agent) ? 'Mac' : /Linux/.test(agent) ? 'Linux' : '';
   return on ? `${browser} on ${on}` : browser;

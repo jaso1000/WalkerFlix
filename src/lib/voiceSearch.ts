@@ -6,6 +6,7 @@
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { alert } from './alert';
+import { isTv } from '../tv/tv';
 
 function supported(): boolean {
   try {
@@ -17,7 +18,7 @@ function supported(): boolean {
 }
 
 export function useVoiceSearch(onText: (text: string, final: boolean) => void) {
-  const [available] = useState(supported);
+  const [available] = useState(() => !isTv && supported());
   const [listening, setListening] = useState(false);
   const active = useRef(false); // only react to sessions this search bar started
   const cb = useRef(onText);

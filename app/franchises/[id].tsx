@@ -46,6 +46,8 @@ import { useListAccess } from '../../src/lib/statsAccess';
 import { useTabBarClearance } from '../../src/lib/tabBarClearance';
 import { currentWatchState, formatRemaining, inList, markAllWatched, markWatched, toggleList, unmarkSeasons, useWatchState } from '../../src/lib/watchState';
 import { colors } from '../../src/theme/colors';
+import { isTv } from '../../src/tv/tv';
+import { TvFranchise } from '../../src/tv/TvFranchise';
 
 export const ErrorBoundary = sectionErrorBoundary('Franchises', colors.franchises);
 
@@ -167,6 +169,9 @@ export default function FranchiseScreen() {
     ]);
   };
 
+  const listLabel = !missing.length ? 'All in My List' : missing.length < titles.length ? `Add the other ${missing.length} to My List` : 'Add all to My List';
+  if (isTv) return <TvFranchise f={f} order={order} total={total} seen={seen} next={next} coming={coming} starting={starting} listLabel={listLabel} listed={!missing.length} onPlay={(u) => void play(u)} onList={listAll} onOrder={setPicked} onHold={hold} />;
+
   let number = 1;
   return (
     <View style={styles.screen}>
@@ -249,7 +254,7 @@ export default function FranchiseScreen() {
 
         <TouchableOpacity style={[styles.button, styles.listAll]} onPress={listAll} accessibilityRole="button">
           <Ionicons name={missing.length ? 'add' : 'checkmark'} size={18} color={missing.length ? colors.textPrimary : colors.success} />
-          <Text style={styles.buttonText}>{!missing.length ? 'All in My List' : missing.length < titles.length ? `Add the other ${missing.length} to My List` : 'Add all to My List'}</Text>
+          <Text style={styles.buttonText}>{listLabel}</Text>
         </TouchableOpacity>
 
         {f.orders.length > 1 ? (

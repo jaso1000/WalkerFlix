@@ -1,4 +1,5 @@
 // How the player says things: times, tracks and qualities.
+import { isTv } from '../../tv/tv';
 import { language } from '../../lib/subtitlePrefs';
 import type { Quality, ServerAudio, ServerSub } from './types';
 
@@ -30,6 +31,7 @@ export const subLabel = (t: ServerSub) =>
 
 // Wi-Fi/Ethernet (browsers that say - Android Chrome does): Auto keeps the original file.
 export function onFastNetwork(): boolean {
+  if (isTv) return true;
   const c = typeof navigator !== 'undefined' ? (navigator as Navigator & { connection?: { type?: string } }).connection : undefined;
   return c?.type === 'wifi' || c?.type === 'ethernet';
 }

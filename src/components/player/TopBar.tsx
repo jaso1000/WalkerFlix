@@ -6,8 +6,9 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import type { PlayRequest } from '../../lib/playSession';
 import { language } from '../../lib/subtitlePrefs';
 import { colors } from '../../theme/colors';
+import { isTv } from '../../tv/tv';
 import { styles } from './styles';
-import type { Probe, Quality, ServerAudio } from './types';
+import type { Probe, Quality, ServerAudio, SoundSent } from './types';
 import type { TitleInfo } from './useTitleInfo';
 import { CHANNELS, CODEC, CODEC_V } from './words';
 
@@ -18,7 +19,7 @@ const longRuntime = (min: number) => {
 };
 const resLabel = (w = 0, h = 0) => (h >= 2000 || w >= 3600 ? '4K' : h >= 1000 || w >= 1800 ? '1080p' : h >= 700 || w >= 1200 ? '720p' : h ? `${h}p` : '');
 
-const pipSupported = typeof document !== 'undefined' && !!(document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled;
+const pipSupported = !isTv && typeof document !== 'undefined' && !!(document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled;
 const pictureInPicture = () => {
   const v = document.querySelector('video') as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
   if ((document as Document & { pictureInPictureElement?: Element }).pictureInPictureElement) void (document as Document & { exitPictureInPicture: () => Promise<void> }).exitPictureInPicture();
@@ -33,6 +34,7 @@ interface Props {
   /** The track that's playing. */
   audio?: ServerAudio;
   sending: Quality;
+  sound: SoundSent;
   minutes: number;
   width: number;
   /** Shows the poster, if there's no logo. */
@@ -44,9 +46,9 @@ interface Props {
   onClose?: () => void;
 }
 
-export function TopBar({ request, isEpisode, title, probe, audio, sending, minutes, width, art, onTv, insets, onAirPlay, onCast, onClose }: Props) {
+export function TopBar({ request, isEpisode, title, probe, audio, sending, sound, minutes, width, art, onTv, insets, onAirPlay, onCast, onClose }: Props) {
   const { logo } = title;
-  const logoH = width < 700 ? 64 : 96;
+  const logoH = isTv || width < 700 ? 64 : 96;
   const airDate = title.airDate ? new Date(`${title.airDate}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const metaLine = (
     isEpisode
@@ -63,16 +65,19 @@ export function TopBar({ request, isEpisode, title, probe, audio, sending, minut
           ? [
               [language(audio.language), CODEC[audio.codec] ?? audio.codec.toUpperCase(), audio.channels ? CHANNELS[audio.channels] ?? `${audio.channels}ch` : '']
                 .filter(Boolean)
-                .join(' ') + ' → AAC Stereo',
+                .join(' ') + { same: '', ac3: ' → Dolby Digital 5.1', aac: ' → AAC Stereo' }[sound],
             ]
           : []),
       ]
     : [];
+  const screen = isTv ? 'this TV' : 'this browser';
   const formatNote = onTv
     ? 'Playing over AirPlay'
     : sending === 'original'
-      ? 'Converting the audio because this browser can’t play it as it is.'
-      : `Converting the video to ${sending}p${probe?.gpu ? ' on the GPU' : ''} because this browser can’t play it as it is.`;
+      ? sound === 'same'
+        ? ''
+        : `Converting the audio because ${screen} can’t play it as it is.`
+      : `Converting the video to ${sending}p${probe?.gpu ? ' on the GPU' : ''} because ${screen} can’t play it as it is.`;
   return (
     <LinearGradient
       colors={['rgba(0,0,0,0.88)', 'rgba(0,0,0,0.6)', 'rgba(0,0,0,0)']}

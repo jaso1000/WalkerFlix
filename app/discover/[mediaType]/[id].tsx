@@ -52,6 +52,9 @@ import { formatRemaining, inList, markAllWatched, markWatched, progressKey, togg
 import { downloadText, useDownloads } from '../../../src/lib/webDownloads';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
 import { colors } from '../../../src/theme/colors';
+import { isTv, tvRow } from '../../../src/tv/tv';
+import { runtimeText, seasonsText, SIDE, TvButton, TvPoster, TvRow } from '../../../src/tv/TvParts';
+import { TvActions, TvDetails, TvEpisodes, TvHead, TvPage, TvPeople, TvSeasons, TvServices, TvStory } from '../../../src/tv/TvTitle';
 
 // The detail page for a movie or show, reached from every Discover row,
 // search, category grid and person filmography. TMDB data plus the play
@@ -93,6 +96,8 @@ export default function DiscoverDetailScreen() {
   const [episodes, setEpisodes] = useState<TmdbEpisode[] | null>(null);
   const [menu, setMenu] = useState<{ title: string; options: ActionSheetOption[] } | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
+  /** TV: the episode the remote is on, whose story shows at the top. */
+  const [storyOf, setStoryOf] = useState<number | null>(null);
   const [keepOne, setKeepOne] = useState<{ season: number; episode: number } | null>(null);
   const [marking, setMarking] = useState(false);
   const { activeProfileId, activeProfile, loading: profilesLoading } = useProfiles();
@@ -396,6 +401,153 @@ export default function DiscoverDetailScreen() {
     rating: r.vote_average,
   }));
 
+  const openEpisodePage = (ep: TmdbEpisode) => router.push(`/discover/episode/${tmdbId}?s=${ep.season_number}&e=${ep.episode_number}`);
+  const episodeMenu = (ep: TmdbEpisode) => {
+    const p = watch.progress[progressKey('tv', tmdbId, ep.season_number, ep.episode_number)];
+    const aired = !ep.air_date || ep.air_date <= new Date().toISOString().slice(0, 10);
+    const film = films.get(`${ep.season_number}:${ep.episode_number}`);
+    const keptItem = keep.info?.title?.items.find((i) => i.season === ep.season_number && i.episode === ep.episode_number);
+    setMenu({
+      title: `S${ep.season_number} E${ep.episode_number} · ${ep.name}`,
+      options: [
+        { label: 'Episode details', icon: 'information-circle-outline', onPress: () => openEpisodePage(ep) },
+        ...(p && !p.watched && p.position ? [{ label: 'Start over', icon: 'refresh' as const, onPress: () => go({ ...episodeRequest(ep.season_number, ep.episode_number, ep), startAt: 0 }) }] : []),
+        { label: 'Choose release', icon: 'list', onPress: () => go(episodeRequest(ep.season_number, ep.episode_number, ep), true) },
+        {
+          label: p?.watched ? 'Mark unwatched' : 'Mark watched',
+          icon: p?.watched ? 'eye-off-outline' : 'eye-outline',
+          onPress: () =>
+            markWatched(
+              { tmdbId, type: 'tv', title, poster: posterUrl, season: ep.season_number, episode: ep.episode_number, episodeTitle: ep.name },
+              !p?.watched
+            ),
+        },
+        ...(film ? downloadOptions(film) : aired && !isTv ? [{ label: 'Download', detail: 'To watch without internet', icon: 'arrow-down-circle-outline' as const, onPress: () => void setTimeout(() => downloader.ask(`S${ep.season_number} E${ep.episode_number}`, () => [episodeFilm(ep)], ep.runtime ?? 0), 250) }] : []),
+        ...(canKeep && (aired || keep.info?.title) ? [{ label: 'Keep on server', detail: keptItem ? itemText(keptItem) : 'Saves this episode to your drive', icon: 'server-outline' as const, tint: keptItem?.state === 'ready' ? colors.success : undefined, onPress: () => keepable(() => setKeepOne({ season: ep.season_number, episode: ep.episode_number })) }] : []),
+      ],
+    });
+  };
+  const sheets = (
+    <>
+      {downloader.sheet}
+      {canKeep && keepOne ? <KeepMenu open onClose={() => setKeepOne(null)} info={keep.info!} titleKey={`tv:${tmdbId}`} title={title} year={Number(year) || undefined} poster={detail.poster_path ?? undefined} season={keepOne.season} episode={keepOne.episode} onChange={() => void keep.load()} /> : null}
+      {canKeep ? <KeepMenu open={keepOpen} onClose={() => setKeepOpen(false)} info={keep.info!} titleKey={`${mediaType}:${tmdbId}`} title={title} year={Number(year) || undefined} poster={detail.poster_path ?? undefined} season={season} onChange={() => void keep.load()} /> : null}
+      <ActionSheet visible={!!menu} title={menu?.title ?? ''} options={menu?.options ?? []} onClose={() => setMenu(null)} />
+    </>
+  );
+  const age = contentRating(detail as TmdbMovieDetail | TmdbTvDetail, region);
+
+  if (isTv) {
+    const film = mediaType === 'movie';
+    const seasonCount = tvDetail?.number_of_seasons;
+    const today = new Date().toISOString().slice(0, 10);
+    const story = !film && storyOf ? episodes?.find((e) => e.id === storyOf) : undefined;
+    const upTo = upNext && season === upNext.season ? (episodes?.findIndex((e) => e.episode_number === upNext.episode) ?? 0) : 0;
+    return (
+      <>
+        <TvPage
+          art={detail.backdrop_path}
+          top={film ? 44 : 24}
+          below={
+            <>
+              {realSeasons.length ? (
+                <>
+                  <TvSeasons seasons={realSeasons} on={season} name={seasonName} done={allSeen} saved={(s) => seasonSaved(keep.info?.title, s.season_number)} onPick={setSeason} onHold={(n) => (setSeason(n), openWatched(n))} />
+                  <TvEpisodes
+                    at={upTo}
+                    episodes={
+                      episodes &&
+                      episodes.map((ep) => {
+                        const p = watch.progress[progressKey('tv', tmdbId, ep.season_number, ep.episode_number)];
+                        const aired = !ep.air_date || ep.air_date <= today;
+                        return {
+                          key: String(ep.id),
+                          title: `${ep.episode_number}. ${ep.name}`,
+                          sub: [ep.air_date ? `${aired ? '' : 'Airs '}${formatDate(ep.air_date)}` : null, ep.runtime ? `${ep.runtime}m` : null].filter(Boolean).join(' · '),
+                          still: tmdbImageUrl(ep.still_path ?? undefined, 'w342'),
+                          aired,
+                          watched: !!p?.watched,
+                          saved: saved.has(`${ep.season_number}:${ep.episode_number}`),
+                          progress: p && !p.watched && p.duration ? p.position / p.duration : undefined,
+                          onPress: () => (aired ? go(episodeRequest(ep.season_number, ep.episode_number, ep)) : openEpisodePage(ep)),
+                          onHold: () => episodeMenu(ep),
+                          onFocus: () => setStoryOf(ep.id),
+                        };
+                      })
+                    }
+                  />
+                </>
+              ) : null}
+              <View style={{ height: 10 }} />
+              {credits ? <TvPeople cast={credits.cast} directors={extractCrewCredits(credits.crew, ['Director'])} writers={extractCrewCredits(credits.crew, ['Writer', 'Screenplay', 'Story', 'Teleplay'])} /> : null}
+              {grown && reviews.length ? <View {...tvRow} style={{ marginHorizontal: SIDE - 16, marginBottom: 14 }}><Reviews reviews={reviews} /></View> : null}
+              {recommendationItems.length ? (
+                <TvRow title="More Like This">
+                  {recommendationItems.map((r) => (
+                    <TvPoster key={r.id} title={r.title} poster={r.posterUrl} rating={r.rating} listed={inList(mediaType, r.id)} onPress={() => router.push(`/discover/${mediaType}/${r.id}`)} />
+                  ))}
+                </TvRow>
+              ) : null}
+              <TvDetails
+                tags={tags}
+                rows={[
+                  ['In cinemas', formatDate(movieReleases?.theatrical)],
+                  ['Digital', formatDate(movieReleases?.digital)],
+                  ['Disc', formatDate(movieReleases?.physical)],
+                  ['First aired', formatDate(tvDetail?.first_air_date)],
+                  [tvDetail?.in_production ? 'Latest episode' : 'Last aired', formatDate(tvDetail?.last_air_date)],
+                  ['Status', detail.status],
+                  ['Studio', studio],
+                  ['Language', originalLanguage],
+                  ['Country', productionCountry],
+                  ['Ratings', scores?.mdblist ? 'Data via MDBList' : null],
+                ]}
+              />
+            </>
+          }
+        >
+          <TvHead
+            config={tmdbConfig}
+            type={mediaType}
+            id={tmdbId}
+            title={title}
+            small={!film}
+            genres={detail.genres?.map((g) => g.name).join('  /  ')}
+            scores={
+              <TitleScores config={tmdbConfig} type={mediaType} tmdbId={tmdbId} imdbId={imdbId} title={title} age={age} region={region} scores={scores} tmdb={detail.vote_average || undefined} kids={!grown} before={year} between={[film ? (runtime ? runtimeText(runtime) : null) : seasonCount ? seasonsText(seasonCount) : null, tvDetail?.networks?.[0]?.name].filter(Boolean).join('  ·  ') || null} />
+            }
+          />
+          <TvStory key={film ? 'film' : 'show'} title={story ? story.name : title} text={story?.overview || detail.overview} lines={film ? 4 : 3} small={!film} />
+          {notice ? (
+            <Text style={{ color: colors.accent, fontSize: 14, lineHeight: 19, fontWeight: '700', marginTop: 10, maxWidth: 514 }}>
+              {notice.title}
+              <Text style={{ color: colors.textPrimary, fontWeight: '400' }}>{`  ${notice.detail}`}</Text>
+            </Text>
+          ) : null}
+          {!activeProfile.kids && keep.info?.title ? (
+            <View style={{ maxWidth: 420, marginTop: 10 }}>
+              <ServerNote note={serverNote(keep.info.title)} onPress={canKeep ? () => keepable(() => setKeepOpen(true)) : undefined} />
+            </View>
+          ) : null}
+          <TvActions>
+            <TvButton primary icon="play" label={playLabel} onPress={playMain} onHold={() => setMenu({ title, options: [{ label: 'Choose release', icon: 'list', onPress: chooseMain }] })} />
+            {mainRequest().startAt ? <TvButton icon="refresh" label="Start over" onPress={() => go({ ...mainRequest(), startAt: 0 })} /> : null}
+            {activeProfile.kids ? null : <TvButton icon="list" label="Choose release" onPress={chooseMain} />}
+            {onlyList(activeProfile) ? null : <TvButton icon={listed ? 'checkmark' : 'add'} tint={listed ? colors.success : undefined} label={listed ? 'In My List' : 'My List'} onPress={() => toggleList({ tmdbId, type: mediaType, title, poster: posterUrl, year })} onHold={forOthers ? openLists : undefined} />}
+            {film ? (
+              <TvButton icon={movieProgress?.watched ? 'eye' : 'eye-outline'} tint={movieProgress?.watched ? colors.success : undefined} label={movieProgress?.watched ? 'Watched' : 'Mark watched'} onPress={() => markWatched({ tmdbId, type: 'movie', title, poster: posterUrl }, !movieProgress?.watched)} />
+            ) : realSeasons.length ? (
+              <TvButton icon={seriesSeen ? 'eye' : 'eye-outline'} tint={seriesSeen ? colors.success : undefined} busy={marking} label={seriesSeen ? 'Watched' : 'Mark watched'} onPress={() => openWatched()} />
+            ) : null}
+            {canKeep || forOthers || canHide ? <TvButton icon="ellipsis-horizontal" label="More" onPress={openMore} /> : null}
+          </TvActions>
+          {film ? <TvServices providers={streamingProviders(watchProviders?.[region])} /> : null}
+        </TvPage>
+        {sheets}
+      </>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <ScrollView ref={scroller} bounces={false} contentContainerStyle={{ paddingBottom: tabBarClearance }}>
@@ -521,29 +673,9 @@ export default function DiscoverDetailScreen() {
                 const p = watch.progress[progressKey('tv', tmdbId, ep.season_number, ep.episode_number)];
                 const aired = !ep.air_date || ep.air_date <= new Date().toISOString().slice(0, 10);
                 const still = tmdbImageUrl(ep.still_path ?? undefined, 'w342');
-                const openEpisode = () => router.push(`/discover/episode/${tmdbId}?s=${ep.season_number}&e=${ep.episode_number}`);
+                const openEpisode = () => openEpisodePage(ep);
                 const film = films.get(`${ep.season_number}:${ep.episode_number}`);
-                const keptItem = keep.info?.title?.items.find((i) => i.season === ep.season_number && i.episode === ep.episode_number);
-                const openMenu = () =>
-                  setMenu({
-                    title: `S${ep.season_number} E${ep.episode_number} · ${ep.name}`,
-                    options: [
-                      { label: 'Episode details', icon: 'information-circle-outline', onPress: openEpisode },
-                      ...(p && !p.watched && p.position ? [{ label: 'Start over', icon: 'refresh' as const, onPress: () => go({ ...episodeRequest(ep.season_number, ep.episode_number, ep), startAt: 0 }) }] : []),
-                      { label: 'Choose release', icon: 'list', onPress: () => go(episodeRequest(ep.season_number, ep.episode_number, ep), true) },
-                      {
-                        label: p?.watched ? 'Mark unwatched' : 'Mark watched',
-                        icon: p?.watched ? 'eye-off-outline' : 'eye-outline',
-                        onPress: () =>
-                          markWatched(
-                            { tmdbId, type: 'tv', title, poster: posterUrl, season: ep.season_number, episode: ep.episode_number, episodeTitle: ep.name },
-                            !p?.watched
-                          ),
-                      },
-                      ...(film ? downloadOptions(film) : aired ? [{ label: 'Download', detail: 'To watch without internet', icon: 'arrow-down-circle-outline' as const, onPress: () => void setTimeout(() => downloader.ask(`S${ep.season_number} E${ep.episode_number}`, () => [episodeFilm(ep)], ep.runtime ?? 0), 250) }] : []),
-                      ...(canKeep && (aired || keep.info?.title) ? [{ label: 'Keep on server', detail: keptItem ? itemText(keptItem) : 'Saves this episode to your drive', icon: 'server-outline' as const, tint: keptItem?.state === 'ready' ? colors.success : undefined, onPress: () => keepable(() => setKeepOne({ season: ep.season_number, episode: ep.episode_number })) }] : []),
-                    ],
-                  });
+                const openMenu = () => episodeMenu(ep);
                 return (
                   <HoldCard
                     key={ep.id}
@@ -668,10 +800,7 @@ export default function DiscoverDetailScreen() {
         <View style={{ height: 32 }} />
       </ScrollView>
 
-      {downloader.sheet}
-      {canKeep && keepOne ? <KeepMenu open onClose={() => setKeepOne(null)} info={keep.info!} titleKey={`tv:${tmdbId}`} title={title} year={Number(year) || undefined} poster={detail.poster_path ?? undefined} season={keepOne.season} episode={keepOne.episode} onChange={() => void keep.load()} /> : null}
-      {canKeep ? <KeepMenu open={keepOpen} onClose={() => setKeepOpen(false)} info={keep.info!} titleKey={`${mediaType}:${tmdbId}`} title={title} year={Number(year) || undefined} poster={detail.poster_path ?? undefined} season={season} onChange={() => void keep.load()} /> : null}
-      <ActionSheet visible={!!menu} title={menu?.title ?? ''} options={menu?.options ?? []} onClose={() => setMenu(null)} />
+      {sheets}
     </View>
   );
 }

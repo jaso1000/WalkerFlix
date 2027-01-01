@@ -5,6 +5,8 @@
 // stream ourselves (what Jellyfin/Plex web players do) works everywhere MSE exists. We also keep the
 // browser's buffer bounded: read up to ~90 s ahead, and drop what's more than 30 s behind, or a long
 // film would hit the browser's buffer quota.
+import { isTv } from '../../tv/tv';
+
 const MSE_TYPE = 'video/mp4; codecs="avc1.640028, mp4a.40.2"';
 const AHEAD_S = 90;
 const BEHIND_S = 30;
@@ -14,6 +16,8 @@ const BEHIND_S = 30;
 const SAFARI_AHEAD_S = 40;
 const SAFARI_AHEAD_BYTES = 40_000_000;
 const SAFARI_BEHIND_S = 12;
+// A TV has little room as well.
+const TV_AHEAD_BYTES = 50_000_000;
 const isSafari = () => typeof window !== 'undefined' && 'GestureEvent' in window;
 /** Not moving for this long, with more to show already here, is stuck. */
 const STUCK_MS = 8000;
@@ -30,12 +34,12 @@ export interface Feed {
 export function mseSupported(): boolean {
   return typeof window !== 'undefined' && !!feedSource()?.isTypeSupported(MSE_TYPE);
 }
-export function startFeed(url: string, startAt: number, tell: (bytes: number) => Promise<unknown>, onFail: (message: string, cantShow?: boolean) => void, onStuck: () => void, onStart?: (at: number, subsAt: number, sent: string | null) => void): Feed {
+export function startFeed(url: string, startAt: number, tell: (bytes: number) => Promise<unknown>, onFail: (message: string, cantShow?: boolean) => void, onStuck: () => void, onStart?: (at: number, subsAt: number, sent: string | null, sound: string | null) => void): Feed {
   const Source = feedSource()!;
   const ms = new Source();
-  const small = isSafari() || Source === managedSource();
+  const small = isTv || isSafari() || Source === managedSource();
   const most = small ? SAFARI_AHEAD_S : AHEAD_S;
-  const mostBytes = small ? SAFARI_AHEAD_BYTES : Infinity;
+  const mostBytes = isTv ? TV_AHEAD_BYTES : small ? SAFARI_AHEAD_BYTES : Infinity;
   const src = URL.createObjectURL(ms);
   const abort = new AbortController();
   let stopped = false;
@@ -123,7 +127,7 @@ export function startFeed(url: string, startAt: number, tell: (bytes: number) =>
         // Where the stream really begins (a copied video starts on the keyframe just before).
         const began = parseFloat(res.headers.get('X-Stream-Start') ?? '');
         const subsAt = parseFloat(res.headers.get('X-Subs-Start') ?? '');
-        if (Number.isFinite(began)) onStart?.(began, Number.isFinite(subsAt) ? subsAt : began, res.headers.get('X-Stream-Quality'));
+        if (Number.isFinite(began)) onStart?.(began, Number.isFinite(subsAt) ? subsAt : began, res.headers.get('X-Stream-Quality'), res.headers.get('X-Stream-Sound'));
         // The stream starts a little before what was asked for (silence, and when copying the
         // keyframe before) - jump to the exact second once it's in.
         target = Number.isFinite(began) ? Math.max(0, startAt - began) : 0;

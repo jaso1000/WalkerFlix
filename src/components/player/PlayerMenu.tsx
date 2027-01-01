@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { PlayerPrefs, PREF_LABEL } from '../../lib/subtitlePrefs';
 import { colors } from '../../theme/colors';
+import { isTv, onTop, tvFirst } from '../../tv/tv';
 import { styles } from './styles';
 import type { MenuName, Quality } from './types';
 import { QUALITY_LABEL, signed } from './words';
@@ -19,19 +20,21 @@ const TITLES: Record<MenuName, string> = { audio: 'Audio', quality: 'Quality', s
 
 export function PlayerMenu({ menu, items, bottom, insets, onClose }: { menu: MenuName; items: MenuItem[]; bottom: number; insets: EdgeInsets; onClose: () => void }) {
   return (
-    <View style={[styles.menu, { bottom, right: 16 + insets.right }]}>
+    <View style={[styles.menu, { bottom, right: 16 + insets.right }]} {...onTop}>
       <View style={styles.menuHeader}>
         <Text style={styles.menuTitle}>{TITLES[menu]}</Text>
-        <Pressable onPress={onClose} hitSlop={10}>
-          <Ionicons name="close" size={20} color={colors.textSecondary} />
-        </Pressable>
+        {isTv ? null : (
+          <Pressable onPress={onClose} hitSlop={10}>
+            <Ionicons name="close" size={20} color={colors.textSecondary} />
+          </Pressable>
+        )}
       </View>
-      {menu === 'audio' ? <Text style={styles.menuHint}>Converted to stereo for the browser. The phone and TV apps play the original.</Text> : null}
+      {menu === 'audio' && !isTv ? <Text style={styles.menuHint}>Converted to stereo for the browser. The phone and TV apps play the original.</Text> : null}
       <ScrollView style={{ maxHeight: 300 }}>
         {menu === 'settings' ? <Text style={styles.menuHint}>Press a setting to change it. Saved to your profile.</Text> : null}
         {menu === 'quality' ? <Text style={styles.menuHint}>Lower it if the picture freezes or keeps loading.</Text> : null}
         {items.map((item) => (
-          <Pressable key={item.key} style={[styles.menuItem, item.on && styles.menuItemOn]} onPress={item.pick}>
+          <Pressable key={item.key} {...(item.on ? tvFirst : undefined)} style={[styles.menuItem, item.on && styles.menuItemOn]} onPress={item.pick}>
             <Text style={[styles.menuText, item.on && { color: '#fff', fontWeight: '700' }]} numberOfLines={2}>
               {item.label}
             </Text>

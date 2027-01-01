@@ -12,6 +12,7 @@ import { useSectionNames } from '../src/context/SectionNamesContext';
 import { apiFetch } from '../src/lib/backendApi';
 import { chunk, useContentWidth } from '../src/lib/responsive';
 import { SECTION_META } from '../src/lib/sectionMeta';
+import { statGroups } from '../src/lib/statGroups';
 import { useStatsAccess } from '../src/lib/statsAccess';
 import { colors } from '../src/theme/colors';
 
@@ -341,12 +342,17 @@ function Details({ v }: { v: Now }) {
   return (
     <View style={styles.details}>
       {v.details ? (
-        v.details.map(([k, x]) => (
-          <View key={k} style={styles.detail}>
-            <Text style={styles.detailName}>{k}</Text>
-            <Text style={styles.detailValue} selectable>
-              {x}
-            </Text>
+        statGroups(v.details).map((g) => (
+          <View key={g.name} style={{ gap: 7, marginBottom: 6 }}>
+            <Text style={styles.detailHeading}>{g.name.toUpperCase()}</Text>
+            {g.rows.map(([k, x]) => (
+              <View key={k} style={styles.detail}>
+                <Text style={styles.detailName}>{k}</Text>
+                <Text style={styles.detailValue} selectable>
+                  {x}
+                </Text>
+              </View>
+            ))}
           </View>
         ))
       ) : (
@@ -506,6 +512,7 @@ const styles = StyleSheet.create({
   nowCard: { borderRadius: 14, backgroundColor: colors.surface, overflow: 'hidden' },
   now: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   details: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 12, gap: 7, borderTopWidth: 1, borderTopColor: colors.border },
+  detailHeading: { color: colors.brand, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   detail: { flexDirection: 'row', gap: 12 },
   detailName: { width: 112, color: colors.textMuted, fontSize: 12, lineHeight: 17 },
   detailValue: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 12, lineHeight: 17, overflowWrap: 'anywhere' } as object,

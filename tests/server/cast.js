@@ -26,6 +26,7 @@ require(R + 'server/node_modules/esbuild').buildSync({
   absWorkingDir: R + 'server',
 });
 let runs = [];
+const reads = [];
 const INFO = {
   format: { duration: '3600', bit_rate: '8000000' },
   streams: [
@@ -61,6 +62,12 @@ const fake = (cmd, args) => {
       from = Number(args[args.indexOf('-start_number') + 1]);
     for (const f of at)
       for (let i = 0; i < 8; i++) fs.writeFileSync(f.replace('%d', from + i), 'part' + (from + i) + path.basename(f));
+    return p;
+  }
+  // Subtitles by themselves go on until they're stopped.
+  if (args.includes('-readrate')) {
+    reads.push({ p, args });
+    p.stdout.write('WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n\n');
     return p;
   }
   end(1);
@@ -248,6 +255,29 @@ setTimeout(() => {
       (await N('GET', r.j.url)).s === 404 &&
       run.p.dead,
   );
+  {
+    // A TV's own player: the file just as it is.
+    const d = await A2('POST', '/api/stream/default/direct', { path: film.path });
+    ok('the file’s own address', d.s === 200 && /^\/api\/cast\/[\w-]{43}\/file$/.test(d.j.url), d);
+    const f = await N('GET', d.j.url);
+    ok('as it is, with no sign-in', f.s === 200 && String(f.j).padStart(10, '0') === '0123456789', f);
+    ok('and nothing else', (await N('GET', d.j.url.replace('/file', '/master.m3u8'))).s === 404 && (await N('GET', r.j.url.replace('master.m3u8', 'file'))).s === 404);
+    ok('not for an account with a speed limit', (await P('POST', '/api/stream/default/direct', { path: film.path })).s === 403);
+    ok('a path outside is refused', (await A2('POST', '/api/stream/default/direct', { path: '/content/../etc/passwd' })).s >= 400 && (await A2('POST', '/api/stream/default/direct', {})).s === 400);
+    ok('needs signing in', (await N('POST', '/api/stream/default/direct', film)).s === 401 && (await N('POST', '/api/stream/default/words', film)).s === 401);
+    const ask = { path: film.path, sub: 0, sid: 'abcdefgh1', start: 600 };
+    const w = await A2('POST', '/api/stream/default/words', ask);
+    await zz(50);
+    const at = reads[0].args.join(' ');
+    ok('its words, from there', w.j.from === 600 && at.includes('-ss 600') && at.includes('0:s:0'), [w, at]);
+    ok('fetched like any others', (await A2('GET', '/api/stream/default/subs?sid=abcdefgh1&from=0')).j.text.includes('Hello'));
+    ok('but not by another account', (await P('GET', '/api/stream/default/subs?sid=abcdefgh1&from=0')).j.text === '');
+    ok('only real ones', (await A2('POST', '/api/stream/default/words', { ...ask, sub: 7 })).s === 400 && (await A2('POST', '/api/stream/default/words', { ...ask, sid: '../x' })).s === 400);
+    await A2('POST', '/api/stream/default/words', { ...ask, sid: 'abcdefgh2', start: 900 });
+    ok('one at a time', reads.length === 2 && reads[0].p.dead && !reads[1].p.dead);
+    ok('another sign-in can’t end it', (await A('DELETE', '/api/stream/default/cast/' + d.j.token)).j.ok === false);
+    ok('ended, words and all', (await A2('DELETE', '/api/stream/default/cast/' + d.j.token)).j.ok && (await N('GET', d.j.url)).s === 404 && reads[1].p.dead);
+  }
   r = await A('POST', '/api/stream/default/cast', film);
   await A('POST', '/api/auth/logout');
   ok('signing out ends it', (await N('GET', r.j.url)).s === 404);

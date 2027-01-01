@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { HeaderTitle } from './HeaderTitle';
 import { HoldCard } from './HoldCard';
 import { LETTERS, LetterStrip, sortTitle, STRIP_WIDTH, titleLetter } from './LetterStrip';
@@ -39,9 +39,12 @@ import { SECTION_META } from '../lib/sectionMeta';
 import { useTabBarClearance } from '../lib/tabBarClearance';
 import { clearProgress, continueWatching, continueLabel, ListItem, Progress, progressKey, toggleList, useWatchState } from '../lib/watchState';
 import { colors } from '../theme/colors';
+import { isTv, TV_NAV_WIDTH } from '../tv/tv';
+import { TvChip, TvHome, TvLetters, TvLine, TvWall } from '../tv/TvLibrary';
+import { CARD, CARD_GAP, HeroTarget, SeeAll, TvPoster, TvRow, TvTile, TvWide } from '../tv/TvParts';
 
 /** A wide picture for a wide card. The poster (cropped) only when there isn't one, not while it's looked up. */
-function ContinuePicture({ type, id, poster }: { type: 'movie' | 'tv'; id: number; poster?: string | null }) {
+function useWidePicture({ type, id, poster }: { type: 'movie' | 'tv'; id: number; poster?: string | null }) {
   const { servers } = useServers();
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
@@ -53,7 +56,14 @@ function ContinuePicture({ type, id, poster }: { type: 'movie' | 'tv'; id: numbe
       gone = true;
     };
   }, [servers.tmdb, type, id, poster]);
+  return uri;
+}
+function ContinuePicture(p: { type: 'movie' | 'tv'; id: number; poster?: string | null }) {
+  const uri = useWidePicture(p);
   return uri ? <Image source={{ uri }} style={styles.contPoster} contentFit="cover" /> : <View style={styles.contPoster} />;
+}
+function TvContinue({ p, onPress, onHold, onFocus }: { p: Progress; onPress: () => void; onHold: () => void; onFocus: () => void }) {
+  return <TvWide uri={useWidePicture({ type: p.type, id: p.tmdbId, poster: p.poster })} title={p.title} sub={continueLabel(p)} play progress={p.duration ? p.position / p.duration : undefined} onPress={onPress} onHold={onHold} onFocus={onFocus} />;
 }
 
 type Sort = 'added' | 'title' | 'released' | 'year';
@@ -96,10 +106,14 @@ type Row =
   | { kind: 'loading' };
 
 // A TMDB result as a poster card item.
+/** For the TV's cards. Not part of a ListItem, which is kept when it's added. */
+const ratings = new Map<string, number>();
 const fromTmdb = (t: TmdbMovie | TmdbTv | TmdbSearchResult, fallback: 'movie' | 'tv' = 'movie'): ListItem => {
   const x = t as TmdbSearchResult;
+  const type = x.media_type === 'tv' || x.media_type === 'movie' ? x.media_type : 'title' in t && t.title ? 'movie' : 'name' in t && t.name ? 'tv' : fallback;
+  if (isTv && t.vote_average) ratings.set(`${type}:${t.id}`, t.vote_average);
   return {
-    type: x.media_type === 'tv' || x.media_type === 'movie' ? x.media_type : 'title' in t && t.title ? 'movie' : 'name' in t && t.name ? 'tv' : fallback,
+    type,
     tmdbId: t.id,
     title: x.title ?? x.name ?? '',
     poster: tmdbImageUrl(t.poster_path) ?? null,
@@ -137,7 +151,11 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
   const forOthers = useListAccess();
   const canHide = useCanHide();
   const tabBarClearance = useTabBarClearance();
-  const [width, setWidth] = useState(0);
+  // Nothing wide while another page is over it: kept, or the list would be thrown away, and your place in it.
+  const [measured, setWidth] = useState(0);
+  const screen = useWindowDimensions().width;
+  // On a TV, always beside the menu, even as that goes away for the next page: nothing here moves.
+  const width = isTv ? screen - TV_NAV_WIDTH : measured;
   const [sort, setSort] = useState<Sort>(only ? 'title' : 'added');
   const { servers } = useServers();
   const released = useRecentReleases(watch, servers.tmdb);
@@ -193,8 +211,8 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
   // Not when it's too short to tell the letters apart (a phone on its side), and only in A–Z order.
   const strip = !!only && sort === 'title' && listHeight - tabBarClearance >= 27 * 11;
   const inner = width - PAD * 2 - (strip ? STRIP_WIDTH - 10 : 0);
-  const columns = Math.max(3, Math.floor((inner + GAP) / (120 + GAP)));
-  const cardWidth = width ? (inner - (columns - 1) * GAP) / columns : 110;
+  const columns = isTv ? 7 : Math.max(3, Math.floor((inner + GAP) / (120 + GAP)));
+  const cardWidth = isTv ? CARD : width ? (inner - (columns - 1) * GAP) / columns : 110;
   const narrow = width > 0 && width < 900;
 
   // Per title: started anything (any progress) / finished (movies: watched).
@@ -301,13 +319,15 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
   const shown = useMemo(() => (only ? rows.flatMap((r) => (r.kind === 'posters' ? r.items : [])) : []), [rows, only]);
   const letters = useMemo(() => shown.map((i) => titleLetter(i.title)), [shown]);
   const letterSet = useMemo(() => new Set(letters), [letters]);
-  const rowHeight = cardWidth * 1.5 + CAPTION + GAP;
+  const rowHeight = cardWidth * 1.5 + (isTv ? 78 : CAPTION + GAP);
   const list = useRef<FlatList<Row>>(null);
   const [topRow, setTopRow] = useState(0);
   const jumpTo = (letter: string) => {
     // Nothing under this letter: the next one that has something, else the last.
-    const at = letters.findIndex((l) => LETTERS.indexOf(l) >= LETTERS.indexOf(letter));
-    list.current?.scrollToOffset({ offset: Math.floor((at < 0 ? letters.length - 1 : at) / columns) * rowHeight, animated: false });
+    const found = letters.findIndex((l) => LETTERS.indexOf(l) >= LETTERS.indexOf(letter));
+    const at = found < 0 ? letters.length - 1 : found;
+    list.current?.scrollToOffset({ offset: Math.floor(at / columns) * rowHeight, animated: false });
+    return at;
   };
   // Another sort, filter or search starts from the top.
   useEffect(() => {
@@ -430,6 +450,23 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     return at.season * 10_000 + at.episode < season * 10_000 + episode ? `You’re on S${at.season} E${at.episode}` : undefined;
   };
 
+  const holdContinue = (p: Progress) =>
+    menu(p.title, [
+      ...(isTv ? [{ text: p.position > 0 && !p.nextUp ? 'Resume' : 'Play', icon: 'play' as const, onPress: () => resume(p) }] : []),
+      { text: p.type === 'tv' ? 'Open show' : 'Open', icon: p.type === 'tv' ? 'tv-outline' : 'information-circle-outline', onPress: () => router.push(`/discover/${p.type}/${p.tmdbId}`) },
+      ...(p.type === 'tv' && p.season !== undefined && p.episode !== undefined
+        ? [{ text: 'Episode details', icon: 'information-circle-outline' as const, onPress: () => router.push(`/discover/episode/${p.tmdbId}?s=${p.season}&e=${p.episode}`) }]
+        : []),
+      { text: 'Choose release', icon: 'list' as const, onPress: () => choose(requestOf(p)) },
+      { text: 'Remove from Continue Watching', icon: 'trash-outline', style: 'destructive', onPress: () => (p.nextUp ? dismissNextUp(p) : clearProgress(p.type, p.tmdbId)) },
+    ]);
+  const logosHref = (row: Row & { kind: 'logos' }, it: LogoRowItem) =>
+    row.genres
+      ? genreHref(it.id)
+      : row.studios
+        ? `/discover/category/popular?mediaType=movie&studioId=${it.id}&studioName=${encodeURIComponent(it.name)}`
+        : `/discover/category/popular?mediaType=all&providerId=${it.id}&providerName=${encodeURIComponent(it.name)}`;
+
   const renderRow = ({ item: row }: { item: Row }) => {
     if (row.kind === 'continue') {
       return (
@@ -441,16 +478,7 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
                 key={`${p.type}:${p.tmdbId}`}
                 style={styles.contCard}
                 onPress={() => resume(p)}
-                onHold={() =>
-                  menu(p.title, [
-                    { text: p.type === 'tv' ? 'Open show' : 'Open', icon: p.type === 'tv' ? 'tv-outline' : 'information-circle-outline', onPress: () => router.push(`/discover/${p.type}/${p.tmdbId}`) },
-                    ...(p.type === 'tv' && p.season !== undefined && p.episode !== undefined
-                      ? [{ text: 'Episode details', icon: 'information-circle-outline' as const, onPress: () => router.push(`/discover/episode/${p.tmdbId}?s=${p.season}&e=${p.episode}`) }]
-                      : []),
-                    { text: 'Choose release', icon: 'list' as const, onPress: () => choose(requestOf(p)) },
-                    { text: 'Remove from Continue Watching', icon: 'trash-outline', style: 'destructive', onPress: () => (p.nextUp ? dismissNextUp(p) : clearProgress(p.type, p.tmdbId)) },
-                  ])
-                }
+                onHold={() => holdContinue(p)}
               >
                 <View>
                   <ContinuePicture type={p.type} id={p.tmdbId} poster={p.poster} />
@@ -510,14 +538,7 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     if (row.kind === 'empty') return <Text style={styles.empty}>{row.text}</Text>;
     if (row.kind === 'loading') return <ActivityIndicator color={colors.brand} style={{ marginVertical: 16 }} />;
     if (row.kind === 'logos') {
-      const open = (it: LogoRowItem) =>
-        router.push(
-          row.genres
-            ? genreHref(it.id)
-            : row.studios
-            ? `/discover/category/popular?mediaType=movie&studioId=${it.id}&studioName=${encodeURIComponent(it.name)}`
-            : `/discover/category/popular?mediaType=all&providerId=${it.id}&providerName=${encodeURIComponent(it.name)}`
-        );
+      const open = (it: LogoRowItem) => router.push(logosHref(row, it) as never);
       return (
         <View style={{ marginHorizontal: -PAD, marginTop: -18 }}>
           <LogoRow title={row.title} items={row.items} onPressItem={open} logoTintColor={row.studios ? colors.textPrimary : undefined} />
@@ -569,8 +590,214 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     { id: 'watched', label: only === 'tv' ? 'All watched' : 'Watched' },
   ];
 
+  const filterSheet = only ? (
+        <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={() => setFiltersOpen(false)}>
+          <Pressable style={styles.backdrop} onPress={() => setFiltersOpen(false)} />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Filter {only === 'tv' ? 'TV Shows' : 'Movies'}</Text>
+              <TouchableOpacity onPress={() => setFilters(NO_FILTERS)} disabled={!nFilters}>
+                <Text style={[styles.sheetReset, !nFilters && { opacity: 0.4 }]}>Reset</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: 18, paddingBottom: 12 }}>
+              <View style={styles.group}>
+                <Text style={styles.groupLabel}>WATCHED</Text>
+                <View style={styles.wrap}>
+                  {statuses.map((x) => (
+                    <TouchableOpacity key={x.id} style={[styles.chip, filters.status === x.id && styles.chipOn]} onPress={() => setFilters({ ...filters, status: x.id })}>
+                      <Text style={[styles.chipText, filters.status === x.id && styles.chipTextOn]}>{x.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity style={[styles.chip, filters.newOnly && styles.chipOn]} onPress={() => setFilters({ ...filters, newOnly: !filters.newOnly })}>
+                    <Text style={[styles.chipText, filters.newOnly && styles.chipTextOn]}>{only === 'tv' ? 'New episode out' : 'Newly released'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+              {only === 'tv' ? (
+                <View style={styles.group}>
+                  <Text style={styles.groupLabel}>SHOW</Text>
+                  <View style={styles.wrap}>
+                    {(['any', 'running', 'ended'] as const).map((v) => (
+                      <TouchableOpacity key={v} style={[styles.chip, filters.running === v && styles.chipOn]} onPress={() => setFilters({ ...filters, running: v })}>
+                        <Text style={[styles.chipText, filters.running === v && styles.chipTextOn]}>{v === 'any' ? 'Any' : v === 'running' ? 'Still running' : 'Ended'}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.group}>
+                  <Text style={styles.groupLabel}>LENGTH</Text>
+                  <View style={styles.wrap}>
+                    {LENGTHS.map((x) => (
+                      <TouchableOpacity key={x.id} style={[styles.chip, filters.length === x.id && styles.chipOn]} onPress={() => setFilters({ ...filters, length: x.id })}>
+                        <Text style={[styles.chipText, filters.length === x.id && styles.chipTextOn]}>{x.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+              {genreOptions.length ? (
+                <View style={styles.group}>
+                  <Text style={styles.groupLabel}>GENRE</Text>
+                  <View style={styles.wrap}>
+                    {genreOptions.map((g) => (
+                      <TouchableOpacity key={g} style={[styles.chip, filters.genres.includes(g) && styles.chipOn]} onPress={() => setFilters({ ...filters, genres: toggle(filters.genres, g) })}>
+                        <Text style={[styles.chipText, filters.genres.includes(g) && styles.chipTextOn]}>{g}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {decadeOptions.length ? (
+                <View style={styles.group}>
+                  <Text style={styles.groupLabel}>DECADE</Text>
+                  <View style={styles.wrap}>
+                    {decadeOptions.map((d) => (
+                      <TouchableOpacity key={d} style={[styles.chip, filters.decades.includes(d) && styles.chipOn]} onPress={() => setFilters({ ...filters, decades: toggle(filters.decades, d) })}>
+                        <Text style={[styles.chipText, filters.decades.includes(d) && styles.chipTextOn]}>{d}s</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+            <TouchableOpacity style={styles.done} onPress={() => setFiltersOpen(false)}>
+              <Text style={styles.doneText}>Show {shown.length}</Text>
+            </TouchableOpacity>
+          </View>
+        </Modal>
+      ) : null;
+  const key = (r: Row, i: number) => (r.kind === 'posters' || r.kind === 'strip' || r.kind === 'logos' ? r.key : r.kind === 'recent' ? `recent-${r.type}` : `${r.kind}-${i}`);
+
+  if (isTv) {
+    const open = (i: { type: string; tmdbId: number }) => router.push(`/discover/${i.type}/${i.tmdbId}` as never);
+    const about = (i: ListItem | Progress, extra?: string): HeroTarget => ({ type: i.type, id: i.tmdbId, title: i.title, extra });
+    if (only)
+      return (
+        <TvWall
+          title={`${names[section]} in My List`}
+          count={shown.length}
+          chips={
+            <>
+              <TvChip icon="options-outline" label={nFilters ? `Filters · ${nFilters}` : 'Filters'} on={!!nFilters} onPress={() => setFiltersOpen(true)} />
+              <TvChip icon="checkmark-circle" label="Released" name="Only what's released" on={outOnly} onPress={() => setOutOnly(!outOnly)} />
+              <TvChip icon={SORT_ICON[sort]} label={SORT_LABEL[sort]} onPress={() => setSort(NEXT_SORT[sort])} />
+            </>
+          }
+          letters={sort === 'title' && shown.length ? <TvLetters has={letterSet} here={letters[topRow * columns]} onLetter={jumpTo} list={list} /> : undefined}
+        >
+          <FlatList
+            ref={list}
+            data={rows}
+            getItemLayout={shown.length ? (_d, index) => ({ length: rowHeight, offset: rowHeight * index, index }) : undefined}
+            onScroll={(e) => setTopRow(Math.max(0, Math.floor(e.nativeEvent.contentOffset.y / rowHeight + 0.1)))}
+            scrollEventThrottle={50}
+            keyExtractor={key}
+            renderItem={({ item: row, index }) =>
+              row.kind === 'posters' ? (
+                <View style={{ flexDirection: 'row', gap: CARD_GAP - 3, height: rowHeight }}>
+                  {row.items.map((item, n) => {
+                    const ws = watchSummary(watch, item);
+                    const seasons = only === 'tv' ? titleInfo(item)?.seasons : undefined;
+                    return (
+                      <TvPoster
+                        key={item.tmdbId}
+                        item={index * columns + n}
+                        title={item.title}
+                        poster={item.poster}
+                        sub={seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : only === 'tv' ? item.year : (ws.label ?? item.year)}
+                        watched={ws.done}
+                        left={ws.left}
+                        progress={ws.fraction}
+                        onPress={() => open(item)}
+                        onHold={() => holdCard(item)}
+                      />
+                    );
+                  })}
+                </View>
+              ) : (
+                <TvLine text={row.kind === 'empty' ? row.text : undefined} />
+              )
+            }
+            contentContainerStyle={{ paddingLeft: 28, paddingTop: 8, paddingBottom: 24 }}
+            initialNumToRender={4}
+            windowSize={7}
+            showsVerticalScrollIndicator={false}
+          />
+          {filterSheet}
+        </TvWall>
+      );
+    const top = rows[0];
+    const first = cont[0] ? about(cont[0], continueLabel(cont[0])) : top?.kind === 'recent' ? about(top.items[0].item) : top?.kind === 'strip' ? about(top.items[0]) : null;
+    const poster = (item: ListItem, more: { sub?: string; note?: string; extra?: string; season?: number; episode?: number } = {}) => {
+      const ws = watchSummary(watch, item);
+      return (focus: (t: HeroTarget) => void) => (
+        <TvPoster
+          key={`${item.type}:${item.tmdbId}`}
+          title={item.title}
+          lines={1}
+          poster={item.poster}
+          sub={more.sub ?? item.year}
+          note={more.note}
+          rating={more.sub ? undefined : ratings.get(`${item.type}:${item.tmdbId}`)}
+          watched={!more.extra && ws.done}
+          listed={!more.extra && listed.has(`${item.type}:${item.tmdbId}`)}
+          onPress={() => open(item)}
+          onHold={() => holdCard(item, more.season, more.episode)}
+          onFocus={() => focus(about(item, more.extra))}
+        />
+      );
+    };
+    return (
+      <TvHome
+        rows={rows}
+        keyOf={key}
+        first={first}
+        row={(row, focus) => {
+          if (row.kind === 'continue')
+            return (
+              <TvRow title="Continue Watching">
+                {cont.map((p) => (
+                  <TvContinue key={`${p.type}:${p.tmdbId}`} p={p} onPress={() => open(p)} onHold={() => holdContinue(p)} onFocus={() => focus(about(p, continueLabel(p)))} />
+                ))}
+              </TvRow>
+            );
+          if (row.kind === 'recent')
+            return (
+              <TvRow title={row.type === 'tv' ? 'New Episodes in My List' : 'New Movies in My List'}>
+                {row.items.map((r) => {
+                  const ep = r.season !== undefined ? `S${r.season} E${r.episode}` : undefined;
+                  return poster(r.item, { sub: [ep ?? 'Out', releasedLabel(r.date)].filter(Boolean).join(' · '), note: behind(r.item.tmdbId, r.season, r.episode), extra: ep ? `New: ${ep}` : 'New to watch', season: r.season, episode: r.episode })(focus);
+                })}
+                <SeeAll label={`All ${row.type === 'tv' ? names.shows : names.movies}`} onPress={() => router.push(row.type === 'tv' ? '/shows' : '/movies')} />
+              </TvRow>
+            );
+          if (row.kind === 'strip') {
+            const href = row.href ?? (row.category ? `/discover/category/${row.category}?mediaType=all` : null);
+            return (
+              <TvRow title={row.title}>
+                {row.items.map((it, i) => poster(it, { sub: row.dates?.[i] })(focus))}
+                {href ? <SeeAll onPress={() => router.push(href as never)} /> : null}
+              </TvRow>
+            );
+          }
+          if (row.kind === 'logos')
+            return (
+              <TvRow title={row.title}>
+                {row.items.map((it) => (
+                  <TvTile key={it.id} name={it.name} logo={it.logoUrl} icon={it.icon} tint={row.studios ? colors.textPrimary : undefined} onPress={() => router.push(logosHref(row, it) as never)} />
+                ))}
+              </TvRow>
+            );
+          return <TvLine text={row.kind === 'empty' ? row.text : undefined} />;
+        }}
+      />
+    );
+  }
+
   return (
-    <View style={styles.screen} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={styles.screen} onLayout={(e) => setWidth((w) => e.nativeEvent.layout.width || w)}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -652,85 +879,8 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
             </ScrollView>
           ) : null}
         </View>}
-      {only ? (
-        <Modal visible={filtersOpen} transparent animationType="slide" onRequestClose={() => setFiltersOpen(false)}>
-          <Pressable style={styles.backdrop} onPress={() => setFiltersOpen(false)} />
-          <View style={styles.sheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Filter {only === 'tv' ? 'TV Shows' : 'Movies'}</Text>
-              <TouchableOpacity onPress={() => setFilters(NO_FILTERS)} disabled={!nFilters}>
-                <Text style={[styles.sheetReset, !nFilters && { opacity: 0.4 }]}>Reset</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView contentContainerStyle={{ gap: 18, paddingBottom: 12 }}>
-              <View style={styles.group}>
-                <Text style={styles.groupLabel}>WATCHED</Text>
-                <View style={styles.wrap}>
-                  {statuses.map((x) => (
-                    <TouchableOpacity key={x.id} style={[styles.chip, filters.status === x.id && styles.chipOn]} onPress={() => setFilters({ ...filters, status: x.id })}>
-                      <Text style={[styles.chipText, filters.status === x.id && styles.chipTextOn]}>{x.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  <TouchableOpacity style={[styles.chip, filters.newOnly && styles.chipOn]} onPress={() => setFilters({ ...filters, newOnly: !filters.newOnly })}>
-                    <Text style={[styles.chipText, filters.newOnly && styles.chipTextOn]}>{only === 'tv' ? 'New episode out' : 'Newly released'}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-              {only === 'tv' ? (
-                <View style={styles.group}>
-                  <Text style={styles.groupLabel}>SHOW</Text>
-                  <View style={styles.wrap}>
-                    {(['any', 'running', 'ended'] as const).map((v) => (
-                      <TouchableOpacity key={v} style={[styles.chip, filters.running === v && styles.chipOn]} onPress={() => setFilters({ ...filters, running: v })}>
-                        <Text style={[styles.chipText, filters.running === v && styles.chipTextOn]}>{v === 'any' ? 'Any' : v === 'running' ? 'Still running' : 'Ended'}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.group}>
-                  <Text style={styles.groupLabel}>LENGTH</Text>
-                  <View style={styles.wrap}>
-                    {LENGTHS.map((x) => (
-                      <TouchableOpacity key={x.id} style={[styles.chip, filters.length === x.id && styles.chipOn]} onPress={() => setFilters({ ...filters, length: x.id })}>
-                        <Text style={[styles.chipText, filters.length === x.id && styles.chipTextOn]}>{x.label}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              )}
-              {genreOptions.length ? (
-                <View style={styles.group}>
-                  <Text style={styles.groupLabel}>GENRE</Text>
-                  <View style={styles.wrap}>
-                    {genreOptions.map((g) => (
-                      <TouchableOpacity key={g} style={[styles.chip, filters.genres.includes(g) && styles.chipOn]} onPress={() => setFilters({ ...filters, genres: toggle(filters.genres, g) })}>
-                        <Text style={[styles.chipText, filters.genres.includes(g) && styles.chipTextOn]}>{g}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-              {decadeOptions.length ? (
-                <View style={styles.group}>
-                  <Text style={styles.groupLabel}>DECADE</Text>
-                  <View style={styles.wrap}>
-                    {decadeOptions.map((d) => (
-                      <TouchableOpacity key={d} style={[styles.chip, filters.decades.includes(d) && styles.chipOn]} onPress={() => setFilters({ ...filters, decades: toggle(filters.decades, d) })}>
-                        <Text style={[styles.chipText, filters.decades.includes(d) && styles.chipTextOn]}>{d}s</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-            </ScrollView>
-            <TouchableOpacity style={styles.done} onPress={() => setFiltersOpen(false)}>
-              <Text style={styles.doneText}>Show {shown.length}</Text>
-            </TouchableOpacity>
-          </View>
-        </Modal>
-      ) : null}
-      <View style={{ flex: 1 }} onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}>
+      {filterSheet}
+      <View style={{ flex: 1 }} onLayout={(e) => setListHeight((h) => e.nativeEvent.layout.height || h)}>
       {width ? (
         <FlatList
           ref={list}
@@ -738,7 +888,7 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
           getItemLayout={only && shown.length ? (_d, index) => ({ length: rowHeight, offset: rowHeight * index, index }) : undefined}
           onScroll={only ? (e) => setTopRow(Math.max(0, Math.floor(e.nativeEvent.contentOffset.y / rowHeight + 0.1))) : undefined}
           scrollEventThrottle={50}
-          keyExtractor={(r, i) => (r.kind === 'posters' || r.kind === 'strip' || r.kind === 'logos' ? r.key : r.kind === 'recent' ? `recent-${r.type}` : `${r.kind}-${i}`)}
+          keyExtractor={key}
           renderItem={renderRow}
           contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: only ? 0 : 4, gap: only ? 0 : GAP + 4, paddingBottom: tabBarClearance + 24 }}
           keyboardShouldPersistTaps="handled"

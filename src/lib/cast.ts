@@ -13,6 +13,7 @@ import { playRequestOnServer, PlayRequest } from './playSession';
 import { StreamReady } from './stream';
 import { getPlayerPrefs, getTrackPrefs, language, sameLang, saveTrackPrefs, SUB_COLOR, SUB_SCALE } from './subtitlePrefs';
 import { recordProgress, reportPlayback, watchingAs } from './watchState';
+import { isTv } from '../tv/tv';
 
 type Servers = Partial<Record<ServiceName, ServiceConfig>>;
 export interface CastTrack {
@@ -98,7 +99,7 @@ const canCast = () => typeof window !== 'undefined' && window.isSecureContext &&
 
 /** Fetches Google's script. Called when a player opens, or the page was already casting. */
 export function loadCast() {
-  if (loading || !canCast()) return;
+  if (loading || isTv || !canCast()) return;
   loading = true;
   (window as any).__onGCastApiAvailable = (ok: boolean) => {
     // An ad blocker can leave some of the script out.

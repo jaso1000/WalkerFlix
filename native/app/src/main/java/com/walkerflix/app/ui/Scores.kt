@@ -57,6 +57,12 @@ fun scoresOf(r: Ratings?, d: Detail, type: String, id: Int, imdb: String?): List
     )
 }
 
+/** An episode has IMDb's and TMDB's, and nobody else's. */
+fun episodeScores(imdb: Double?, tmdb: Double?, show: Int, s: Int, e: Int, showImdb: String?): List<Score> = listOfNotNull(
+    imdb?.let { Score("IMDb", "%.1f".format(it), if (showImdb != null) "https://www.imdb.com/title/$showImdb/episodes/?season=$s" else "https://www.imdb.com/", mark = "IMDb", back = STAR) },
+    tmdb?.takeIf { it > 0 }?.let { Score("TMDB", "%.1f".format(it), "https://www.themoviedb.org/tv/$show/season/$s/episode/$e", drawn = { TmdbMark() }) },
+)
+
 // TMDB's own logo, which it lets apps that credit it show (README.md). The web app's is in TitleScores.tsx.
 private val TMDB_LETTERS by lazy { PathParser().parsePathString("M0 1.25H9M4.5 1.25V8.5M12.25 8.5V1.2L16 5.8L19.75 1.2V8.5M24.25 12.75H26.8a3 3 0 0 1 0 6H24.25ZM35.25 12.75H39.6a1.5 1.5 0 0 1 0 3H35.25M39.6 15.75H40.5a1.5 1.5 0 0 1 0 3H35.25V12.75").toPath() }
 private val TMDB_PILLS by lazy { PathParser().parsePathString("M28.25 4.25H39.75M4.25 15.75H15.75").toPath() }

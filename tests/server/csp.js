@@ -9,6 +9,7 @@ const D = temp('csp'),
   URL0 = 'http://127.0.0.1:9396';
 fs.mkdirSync(PUB);
 fs.writeFileSync(PUB + '/index.html', '<!DOCTYPE html><div id="root"></div>');
+fs.copyFileSync(ROOT + 'public/icon-192.png', PUB + '/icon-192.png');
 fs.copyFileSync(ROOT + 'public/offline.html', PUB + '/offline.html');
 require(ROOT + 'server/node_modules/esbuild').buildSync({
   entryPoints: [ROOT + 'server/src/index.ts'],
@@ -40,6 +41,8 @@ p.stderr.on('data', (d) => (log += d));
   const script = /<script>([\s\S]*?)<\/script>/.exec(fs.readFileSync(PUB + '/offline.html', 'utf8').replace(/\r\n/g, '\n'))[1];
   ok('the offline page’s script is allowed', page.includes(crypto.createHash('sha256').update(script).digest('base64')), page);
   ok('no script from anywhere else', !/script-src[^;]*(unsafe|\*)/.test(page), page);
+  const may = async (u) => (await get(u)).headers.get('cross-origin-resource-policy');
+  ok('the TV apps can see the icon, and nothing else', (await may('/icon-192.png')) === 'cross-origin' && (await may('/')) === 'same-origin' && (await may('/api/auth/session')) === 'same-origin');
   ok('not on the api', !(await get('/api/auth/session')).headers.get(NAME));
   const say = (body, cookie = '') =>
     fetch(URL0 + '/api/csp', { method: 'POST', headers: { 'content-type': 'application/csp-report', cookie }, body: JSON.stringify(body) });

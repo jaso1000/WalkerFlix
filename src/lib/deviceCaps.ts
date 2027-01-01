@@ -1,6 +1,7 @@
 // What this browser can show and play - what "just hit Play" goes by when picking a release. A browser
 // says little about its screen, so it's a guess from the size, on the cautious side.
 import { Dimensions, PixelRatio } from 'react-native';
+import { isTv, tvShows4k, tvShowsDolbyVision, tvShowsHdr, tvTakesDolby } from '../tv/tv';
 import { playsHevc } from './webHevc';
 
 export interface DeviceCaps {
@@ -31,15 +32,16 @@ let cached: DeviceCaps | null = null;
 export function getDeviceCaps(): DeviceCaps {
   cached ??= {
     // A phone's panel may be 1440p+, but a 4K remux on a 6" screen is wasted bandwidth.
-    maxHeight: Math.min(heightFromScreen(), 1080),
+    maxHeight: isTv ? (tvShows4k() ? 2160 : 1080) : Math.min(heightFromScreen(), 1080),
     hevc: playsHevc(),
     av1: false,
-    dolbyVision: false,
-    hdr10: false,
+    dolbyVision: tvShowsDolbyVision(),
+    hdr10: tvShowsHdr(),
     hdr10Plus: false,
     // The server converts every audio format to AAC for a browser (server/src/streamRoutes.ts), so any track works.
-    audio: { trueHd: true, dts: true, eac3: true, ac3: true },
-    isTV: false,
+    // A Samsung or LG TV takes Dolby as it is, so releases with that are the better ones there.
+    audio: isTv && tvTakesDolby() ? { trueHd: false, dts: false, eac3: true, ac3: true } : { trueHd: true, dts: true, eac3: true, ac3: true },
+    isTV: isTv,
     source: 'estimate',
   };
   return cached;

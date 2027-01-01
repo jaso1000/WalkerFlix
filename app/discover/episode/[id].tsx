@@ -27,9 +27,13 @@ import { serverNote, useKeep } from '../../../src/lib/keep';
 import { PlayRequest, setPlayRequest } from '../../../src/lib/playSession';
 import { getDefaultRegion } from '../../../src/lib/preferences';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
+import { TitleScores } from '../../../src/components/TitleScores';
 import { formatRemaining, markWatched, progressKey, useWatchState } from '../../../src/lib/watchState';
 import { useDownloads } from '../../../src/lib/webDownloads';
 import { colors } from '../../../src/theme/colors';
+import { isTv } from '../../../src/tv/tv';
+import { TvButton } from '../../../src/tv/TvParts';
+import { TvActions, TvPage, TvPeople, TvStory } from '../../../src/tv/TvTitle';
 
 export default function EpisodeScreen() {
   const params = useLocalSearchParams<{ id: string; s: string; e: string }>();
@@ -117,14 +121,6 @@ export default function EpisodeScreen() {
   const aired = !ep.air_date || ep.air_date <= new Date().toISOString().slice(0, 10);
   const poster = tmdbImageUrl(detail.poster_path, 'w780');
   const picture = tmdbImageUrl(ep.still_path ?? detail.backdrop_path, 'w780');
-  const facts = [
-    ep.air_date ? `${aired ? '' : 'Airs '}${formatDate(ep.air_date)}` : null,
-    own ? (own.rated ?? contentRating(detail, region)) : null,
-    ep.runtime ? `${ep.runtime}m` : null,
-    ep.vote_average ? `★ ${ep.vote_average.toFixed(1)}` : null,
-    own?.imdb ? `IMDb ${own.imdb.toFixed(1)}` : null,
-    watched ? 'Watched' : begun ? formatRemaining(begun) : null,
-  ].filter(Boolean);
   const crew = ep.crew ?? [];
   const guests = (ep.guest_stars ?? []).filter((g, i, all) => all.findIndex((x) => x.id === g.id) === i);
   const year = detail.first_air_date?.slice(0, 4);
@@ -165,6 +161,76 @@ export default function EpisodeScreen() {
       ? alert('No media folder yet', 'The server can’t write to your media folder. Add it to docker-compose.yml first: the README says how, under Keeping things on the server.')
       : setKeepOpen(true);
 
+  const scores = (
+          <TitleScores
+            config={tmdb!}
+            type="tv"
+            tmdbId={show}
+            imdbId={ids?.imdb_id ?? undefined}
+            title={detail.name}
+            age={own ? (own.rated ?? contentRating(detail, region)) : undefined}
+            region={region}
+            scores={own?.imdb ? { imdb: own.imdb } : null}
+            tmdb={own ? ep.vote_average || undefined : undefined}
+            kids={!!activeProfile.kids}
+            episode={{ season, number }}
+            before={ep.air_date ? `${aired ? '' : 'Airs '}${formatDate(ep.air_date)}` : null}
+            between={ep.runtime ? `${ep.runtime}m` : null}
+            after={watched ? 'Watched' : begun ? formatRemaining(begun) : null}
+          />
+  );
+  const sheets = (
+    <>
+      <ActionSheet visible={!!menu} title={menu?.title ?? ''} options={menu?.options ?? []} onClose={() => setMenu(null)} />
+      {canKeep ? <KeepMenu open={keepOpen} onClose={() => setKeepOpen(false)} info={keep.info!} titleKey={`tv:${show}`} title={detail.name} year={Number(year) || undefined} poster={detail.poster_path ?? undefined} season={season} episode={number} onChange={() => void keep.load()} /> : null}
+    </>
+  );
+  const mark = () => markWatched({ tmdbId: show, type: 'tv', title: detail.name, poster, season, episode: number, episodeTitle: ep.name }, !watched);
+
+  if (isTv)
+    return (
+      <>
+        <TvPage
+          art={ep.still_path ?? detail.backdrop_path}
+          top={48}
+          below={
+            <View style={{ marginTop: 26 }}>
+              <TvPeople title={guests.length ? 'Guest Stars & Crew' : 'Crew'} cast={guests} directors={extractCrewCredits(crew, ['Director'])} writers={extractCrewCredits(crew, ['Writer', 'Screenplay', 'Story', 'Teleplay'])} />
+            </View>
+          }
+        >
+          <View style={{ maxWidth: 560 }}>
+            <Text style={[styles.show, { fontSize: 15 }]}>{detail.name}</Text>
+            <Text style={[styles.title, { fontSize: 30, lineHeight: 34 }]}>{ep.name}</Text>
+            <Text style={[styles.where, { fontSize: 14, marginBottom: 6 }]}>{`${seasonName}  ·  Episode ${number}`}</Text>
+            {scores}
+            <TvStory title={ep.name} text={ep.overview} lines={4} />
+            {begun?.duration ? (
+              <View style={[styles.track, { maxWidth: 420 }]}>
+                <View style={[styles.fill, { width: `${Math.min(100, (begun.position / begun.duration) * 100)}%` }]} />
+              </View>
+            ) : null}
+            {kept && !activeProfile.kids ? (
+              <View style={{ marginTop: 14, maxWidth: 420 }}>
+                <ServerNote note={serverNote(keep.info?.title, kept)} onPress={canKeep ? openKeep : undefined} />
+              </View>
+            ) : null}
+          </View>
+          <TvActions>
+            {aired ? <TvButton primary icon="play" label={begun ? 'Resume' : 'Play'} onPress={() => play(false)} onHold={() => setMenu({ title: `${code} · ${ep.name}`, options: [{ label: 'Choose release', icon: 'list', onPress: () => play(true) }] })} /> : null}
+            {begun?.position ? <TvButton icon="refresh" label="Start over" onPress={() => play(false, true)} /> : null}
+            {aired && !activeProfile.kids ? <TvButton icon="list" label="Choose release" onPress={() => play(true)} /> : null}
+            <TvButton icon="albums-outline" label={`Go to ${seasonName}`} onPress={openSeason} />
+            <TvButton icon={watched ? 'eye' : 'eye-outline'} tint={watched ? colors.success : undefined} label={watched ? 'Watched' : 'Mark watched'} onPress={mark} />
+            {before ? <TvButton icon="chevron-back" label="Previous" onPress={() => turn(before)} /> : null}
+            {after ? <TvButton icon="chevron-forward" label="Next" onPress={() => turn(after)} /> : null}
+            {canKeep ? <TvButton icon="server-outline" tint={kept?.state === 'ready' ? colors.success : undefined} label={kept ? 'Kept on the server' : 'Keep on server'} onPress={openKeep} /> : null}
+          </TvActions>
+        </TvPage>
+        {sheets}
+      </>
+    );
+
   return (
     <ScrollView style={styles.screen} bounces={false} contentContainerStyle={{ paddingBottom: clearance + 16 }}>
       <ImageBackground source={picture ? { uri: picture } : undefined} style={styles.picture} contentFit="cover">
@@ -175,13 +241,14 @@ export default function EpisodeScreen() {
           </TouchableOpacity>
         </SafeAreaView>
       </ImageBackground>
-      <ActionSheet visible={!!menu} title={menu?.title ?? ''} options={menu?.options ?? []} onClose={() => setMenu(null)} />
-      {canKeep ? <KeepMenu open={keepOpen} onClose={() => setKeepOpen(false)} info={keep.info!} titleKey={`tv:${show}`} title={detail.name} year={Number(year) || undefined} poster={detail.poster_path ?? undefined} season={season} episode={number} onChange={() => void keep.load()} /> : null}
+      {sheets}
       <View style={styles.body}>
         <Text style={styles.show}>{detail.name}</Text>
         <Text style={styles.title}>{ep.name}</Text>
         <Text style={styles.where}>{`${seasonName}  ·  Episode ${number}`}</Text>
-        {facts.length ? <Text style={styles.facts}>{facts.join('  ·  ')}</Text> : null}
+        <View style={styles.facts}>
+          {scores}
+        </View>
         {begun?.duration ? (
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${Math.min(100, (begun.position / begun.duration) * 100)}%` }]} />
@@ -212,7 +279,7 @@ export default function EpisodeScreen() {
             full={watched ? 'Watched' : 'Mark watched'}
             icon={watched ? 'eye' : 'eye-outline'}
             tint={watched ? colors.success : undefined}
-            onPress={() => markWatched({ tmdbId: show, type: 'tv', title: detail.name, poster, season, episode: number, episodeTitle: ep.name }, !watched)}
+            onPress={mark}
           />
           {aired || film ? <DownloadButton films={new Map(film ? [[`${season}:${number}`, film]] : [])} name={code} one={{ request: { ...request, release: undefined, startAt: undefined }, image: tmdbImageUrl(ep.still_path ?? undefined, 'w342') ?? poster, airDate: ep.air_date }} /> : null}
           {canKeep ? <PageButton label={kept ? 'Kept' : 'Keep'} full={kept ? 'Kept on the server' : 'Keep on server'} icon="server-outline" tint={kept?.state === 'ready' ? colors.success : undefined} onPress={openKeep} /> : null}
@@ -265,7 +332,7 @@ const styles = StyleSheet.create({
   season: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 10, paddingVertical: 13, marginTop: 8 },
   seasonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
   buttons: { flexDirection: 'row', gap: 6, marginTop: 10 },
-  facts: { color: colors.textPrimary, fontSize: 13, fontWeight: '500', marginTop: 6 },
+  facts: { marginTop: 4 },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden', marginTop: 12 },
   fill: { height: 4, backgroundColor: colors.brand },
   playRow: { flexDirection: 'row', gap: 8, marginTop: 14 },

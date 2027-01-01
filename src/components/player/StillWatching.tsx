@@ -3,11 +3,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import type { NextEpisode } from '../../lib/nextEpisode';
+import { onTop } from '../../tv/tv';
 import { styles } from './styles';
 
 export function StillWatching({ title, next, onYes }: { title: string; next: NextEpisode; onYes: () => void }) {
   return (
-    <View style={[styles.errorPanel, { zIndex: 20 }]}>
+    <View style={[styles.errorPanel, { zIndex: 20 }]} {...onTop}>
       <Text style={styles.askLead}>Are you still watching</Text>
       <Text style={styles.askTitle}>{title}?</Text>
       <Text style={styles.errorHint}>

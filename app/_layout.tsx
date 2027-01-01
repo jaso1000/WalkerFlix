@@ -25,6 +25,8 @@ import { DEFAULT_STARTUP_SCREEN, getStartupScreen, startupRoute } from '../src/l
 import { keepVideosReady } from '../src/lib/readyVideo';
 import { onNoticePressed } from '../src/lib/notifications';
 import { installWebHold } from '../src/lib/webHold';
+import { TvHost } from '../src/tv/TvHost';
+import { isTv } from '../src/tv/tv';
 import { colors } from '../src/theme/colors';
 
 // React Navigation's DarkTheme, repointed at this app's own palette so
@@ -126,6 +128,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        {isTv ? <TvHost /> : null}
         <AuthGate>
           <ProfilesProvider>
             <ServersProvider>

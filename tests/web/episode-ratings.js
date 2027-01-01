@@ -57,7 +57,9 @@ require('./lib')({
       }
     };
     await open('/discover/episode/60?s=1&e=2');
-    await see('TV-MA  ·  45m  ·  ★ 7.5  ·  IMDb 9.2');
+    const marks = () => ev(`[...document.querySelectorAll('[aria-label]')].map((x)=>x.getAttribute('aria-label')).filter((x)=>/^(Rated|IMDb|TMDB)/.test(x)).join(', ')`);
+    ok('its own, each with its mark', (await marks()) === 'Rated TV-MA, IMDb 9.2, TMDB 7.5', await marks());
+    await see('45m');
     await shot('epi');
     ok(
       'asked for that episode',
@@ -65,7 +67,6 @@ require('./lib')({
       asks,
     );
     await open('/discover/episode/60?s=1&e=3');
-    await see('TV-14  ·  45m  ·  ★ 7.5');
-    ok('no IMDb score', !(await ev(`document.body.innerText.includes('IMDb')`)));
+    ok('the show’s age rating, and no IMDb score', (await marks()) === 'Rated TV-14, TMDB 7.5', await marks());
   },
 });
