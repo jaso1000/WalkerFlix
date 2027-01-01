@@ -255,7 +255,8 @@ const play = async (c, e, o = {}) => {
       (await I('GET', '/api/config/pkid/tmdb')).s === 200 &&
       (await I('GET', '/api/player-prefs/pkid')).s === 200 &&
       (await I('GET', '/api/wheels/pkid')).s === 200 &&
-      (await I('GET', '/api/tab-order/pkid')).s === 200,
+      (await I('GET', '/api/tab-order/pkid')).s === 200 &&
+      (await I('GET', '/api/ratings/pkid/movie/9')).s === 200,
   );
   r = await I('POST', '/api/proxy/pkid/tmdb', { path: '/movie/9' });
   ok('titles load', r.s === 200 && r.j.title, r);
@@ -272,6 +273,7 @@ const play = async (c, e, o = {}) => {
     ['POST', '/api/auth/logout'],
     ['POST', '/api/auth/change-password', {}],
     ['GET', '/api/stats'],
+    ['GET', '/api/ratings/' + me + '/movie/9'],
     ['GET', '/api/keep'],
     ['PUT', '/api/keep/movie:9', { title: 'F' }],
     ['POST', '/api/keep/movie:9/choose', { title: 'F' }],

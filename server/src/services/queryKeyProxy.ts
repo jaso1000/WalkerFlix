@@ -8,7 +8,7 @@ export async function tmdbProxyRequest<T>(config: ServiceConfig, req: ProxyReque
 }
 
 // OMDb's base URL is likewise fixed and public - mirrors src/api/omdb.ts.
-const OMDB_BASE_URL = 'https://www.omdbapi.com/';
+const OMDB_BASE_URL = process.env.WALKERFLIX_OMDB_ORIGIN || 'https://www.omdbapi.com/';
 
 export async function omdbProxyRequest<T>(config: ServiceConfig, req: ProxyRequestBody): Promise<T> {
   const url = new URL(OMDB_BASE_URL);

@@ -23,7 +23,7 @@ export interface ServiceConfig {
 
 // tmdb/omdb feed Discover; infinidysk is the streaming backend; indexer1-3
 // are up to three Newznab indexers searched for releases (see src/api/newznab.ts).
-export type ServiceName = 'tmdb' | 'omdb' | 'infinidysk' | 'indexer1' | 'indexer2' | 'indexer3';
+export type ServiceName = 'tmdb' | 'omdb' | 'mdblist' | 'infinidysk' | 'indexer1' | 'indexer2' | 'indexer3';
 
 export const INDEXER_SERVICES = ['indexer1', 'indexer2', 'indexer3'] as const;
 export type IndexerService = (typeof INDEXER_SERVICES)[number];

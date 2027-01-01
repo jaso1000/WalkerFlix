@@ -39,7 +39,8 @@ manages the whole arr stack from one app.
 - [InfiniDysk](https://github.com/infinidysk/infinidysk) version 2, with a Usenet provider
 - One to three Newznab indexers
 - A free [TMDB API key](https://www.themoviedb.org/settings/api)
-- Optional: a free [OMDb key](https://www.omdbapi.com/apikey.aspx) for Rotten Tomatoes ratings
+- Optional: a free [MDBList key](https://mdblist.com/preferences/) for IMDb, Rotten Tomatoes and Metacritic scores,
+  and a free [OMDb key](https://www.omdbapi.com/apikey.aspx) for the scores of single episodes
 
 ## Setup
 
@@ -210,7 +211,7 @@ Player pictures show [*Sintel*](https://durian.blender.org), © copyright Blende
 - **[WalkerLab](https://github.com/jaso1000/WalkerLab)**: WalkerFlix began as a fork of it.
 - [TMDB](https://www.themoviedb.org): titles, posters and dates. This product uses the TMDB API but is not
   endorsed or certified by TMDB.
-- [OMDb](https://www.omdbapi.com), [TheIntroDB](https://theintrodb.org) and [IntroDB](https://introdb.app): ratings and intro times.
+- [MDBList](https://mdblist.com), [OMDb](https://www.omdbapi.com), [TheIntroDB](https://theintrodb.org) and [IntroDB](https://introdb.app): ratings and intro times.
 - [FFmpeg](https://ffmpeg.org), [Media3](https://github.com/androidx/media) and
   [Jellyfin's decoder](https://github.com/jellyfin/jellyfin-androidx-media): video.
 

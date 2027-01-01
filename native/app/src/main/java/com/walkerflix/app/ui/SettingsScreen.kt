@@ -24,7 +24,7 @@ import java.util.Locale
 private fun serviceLook(id: String): Pair<String, Color> = when (id) {
     "infinidysk" -> Ion.infinite to C.infinidysk
     "tmdb" -> Ion.film to C.brand
-    "omdb" -> Ion.star to C.accent
+    "omdb", "mdblist" -> Ion.star to C.accent
     else -> Ion.search to C.info
 }
 

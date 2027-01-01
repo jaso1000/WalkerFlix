@@ -92,7 +92,8 @@ require('./lib')({
     const has = (t) => ev(`document.body.innerText.includes(${JSON.stringify(t)})`);
     await open('/discover/movie/50', 2500);
     await see('Releases');
-    await see('2020 · R · 110m');
+    await see('2020 · 110m');
+    ok('its age rating', await ev(`!!document.querySelector('[aria-label="Rated R"]')`));
     await shot('lists-page');
     await click('More options', 900);
     await see('Add to someone else’s list');

@@ -33,6 +33,8 @@ export function lockedMay(method: string, url: string, lock: string): boolean {
       return own && (what === 'releases' || what === 'start' || what === 'failed');
     case 'proxy':
       return own && (what === 'tmdb' || what === 'omdb') && !more.length;
+    case 'ratings':
+      return get && own;
     case 'stats':
     case 'lists':
       return get && who === 'access';

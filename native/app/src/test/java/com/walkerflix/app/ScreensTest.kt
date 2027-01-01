@@ -706,6 +706,55 @@ class WideScreensTest : Screens() {
     }
     private val castNow get() = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state.casting.state.value
 
+    /** Beside Resume, for a film, a show and an episode: played from the beginning. */
+    @Test fun startOver() {
+        open(if (BuildConfig.TV) TV else "w360dp-h800dp-xhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        fun go(s: com.walkerflix.app.ui.Screen) { app.external.value = s; settle(2500) }
+        /** Where the player says it is, as it opens. */
+        fun at(label: String): Double {
+            server.nowReports.clear(); tap(label); repeat(20) { if (server.nowReports.isEmpty()) settle(500) }
+            val told = server.nowReports.toList().first(); back(); settle(800)
+            return Regex("\"position\":([\\d.]+)").find(told)!!.groupValues[1].toDouble()
+        }
+        val film = com.walkerflix.app.ui.Screen.Detail("movie", 3); go(film); see("Resume"); shot("startover-film")
+        check(at("Start over") < 60) { server.nowReports.toList() }
+        go(com.walkerflix.app.ui.Screen.Detail("movie", 5)); check(!found("Start over")) { "offered for one that's finished" }
+        fun half() { app.watch.setProgress(com.walkerflix.app.data.Progress(tmdbId = 2, type = "tv", title = "x", season = 1, episode = 5, position = 900.0, duration = 2700.0)); settle(500) }
+        half(); go(com.walkerflix.app.ui.Screen.Detail("tv", 2)); shot("startover-show"); check(at("Start over") < 60) { server.nowReports.toList() }
+        half(); go(com.walkerflix.app.ui.Screen.Episode(2, 1, 5)); see("Resume"); shot("startover-episode"); check(at("Resume") > 800) { server.nowReports.toList() }
+        half(); go(com.walkerflix.app.ui.Screen.Episode(2, 1, 5)); check(at("Start over") < 60) { server.nowReports.toList() }
+    }
+
+    /** Every score with its mark, the age rating and what it means, and the reviews. None of it leads out of a kids profile. */
+    @Test fun scoresAndReviews() {
+        val tv = BuildConfig.TV; open(if (tv) TV else "w360dp-h800dp-xhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        fun go(s: com.walkerflix.app.ui.Screen) { app.external.value = s; settle(2500) }
+        fun marked(s: String) = ui.onAllNodesWithContentDescription(s).fetchSemanticsNodes().isNotEmpty()
+        listOf("tv" to 2, "movie" to 3).forEach { (type, id) ->
+            go(com.walkerflix.app.ui.Screen.Detail(type, id)); shot("scores-$type")
+            listOf("IMDb 8.1", "Rotten Tomatoes critics 91%", "Rotten Tomatoes audience 88%", "Metacritic 74").forEach { check(marked(it)) { "$type: no $it" } }
+        }
+        ui.onAllNodesWithContentDescription("Rated PG-13").onFirst().performClick(); settle(1200); see("under 13"); see("Common Sense Media"); shot("scores-age"); check(marked("QR code") == tv); tap("Close")
+        if (tv) { go(com.walkerflix.app.ui.Screen.Detail("movie", 3)); key(Key.DirectionUp); shot("scores-up") }
+        // Down to the reviews the way a person gets there.
+        fun here() = if (tv) focusOn("jamie") else ui.onAllNodesWithText("Lovely. Short and sweet.").let { n -> n.fetchSemanticsNodes().isNotEmpty() && runCatching { n.onFirst().assertIsDisplayed() }.isSuccess }
+        repeat(10) { if (!here()) { if (tv) key(Key.DirectionDown) else ui.onAllNodes(isRoot())[0].performTouchInput { swipeUp(height * 0.7f, height * 0.35f, 400) }; settle(600) } }
+        check(here()) { "never got to the reviews" }; shot("scores-reviews")
+        if (tv) key(Key.DirectionCenter) else ui.onAllNodes(hasText("It goes on", substring = true)).onFirst().performClick()
+        settle(1000); see("Close")
+        // A remote steps down through a long one.
+        if (tv) { menuKey(Key.DirectionDown, 2); shot("scores-reading"); menuKey(Key.DirectionDown, 4) }
+        if (tv) check(ui.onAllNodes(isFocused() and hasAnyDescendant(hasText("And that is the end."))).fetchSemanticsNodes().isNotEmpty() || ui.onAllNodes(isFocused() and hasText("And that is the end.")).fetchSemanticsNodes().isNotEmpty() || focusOn("Close")) { "the remote can’t get down a long review" }
+        shot("scores-review"); back(); settle(); check(!found("Close"))
+        check(server.requests.none { "/omdb" in it })
+    }
+    @Test fun scoresForKids() {
+        server.kidsLevel = "teens"; open(if (BuildConfig.TV) TV else "w360dp-h800dp-xhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 3); settle(2500)
+        ui.onAllNodesWithContentDescription("Rated PG-13").onFirst().performClick(); settle(800); check(!found("Common Sense Media")) { "a way out to the web" }
+        check(server.requests.none { "/reviews" in it }) { "asked for reviews" }
+    }
+
     /** From the player to the living room, the remote, the next episode by itself, and stopping. */
     @Test fun castFromPlayer() {
         if (BuildConfig.TV) { open(TV); check(!ApplicationProvider.getApplicationContext<WalkerFlixApp>().state.casting.possible); return }

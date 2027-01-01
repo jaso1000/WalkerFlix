@@ -25,7 +25,7 @@ interface ServersContextValue {
   refresh: () => Promise<void>;
 }
 
-const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb'];
+const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb', 'mdblist'];
 
 const ServersContext = createContext<ServersContextValue | undefined>(undefined);
 

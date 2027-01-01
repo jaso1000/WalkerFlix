@@ -6,6 +6,7 @@ import { Router } from 'express';
 import { arrProxyRequest } from './services/arrProxy';
 import { mayReachHome } from './services/homeGuard';
 import { mergeServiceConfig } from './services/mergeServiceConfig';
+import { mdblist } from './services/mdblist';
 import { omdbProxyRequest, tmdbProxyRequest } from './services/queryKeyProxy';
 import { validateIdParam } from './auth';
 import { isShared, serviceFor } from './limits';
@@ -55,6 +56,11 @@ proxyRouter.post('/:profileId/:service', async (req, res) => {
         break;
       case 'omdb':
         result = await omdbProxyRequest(config, body);
+        break;
+      // Only whether its key works: scores come from ratingsRoutes.ts.
+      case 'mdblist':
+        await mdblist(config.apiKey, '/user');
+        result = { ok: true };
         break;
       // Indexers never go through the generic proxy: their search results
       // carry the API key inside each NZB link, so playRoutes.ts searches and

@@ -1,24 +1,14 @@
-// OMDb client - the only free source this app has for Rotten Tomatoes and
-// Metacritic ratings (TMDB doesn't provide either). Note RT data is
-// confirmed-missing for TV series on OMDb's side, a known upstream
-// limitation, not a bug here.
+// OMDb client: an episode's own content rating and IMDb score, which TMDB doesn't have. A film's or show's
+// scores are put together on the server (server/src/ratingsRoutes.ts).
 import { rated } from '../lib/cinema';
 import { ServiceConfig } from './types';
 import { webProxyFetch } from './webProxy';
-
-
-export interface OmdbRatings {
-  imdbRating?: number;
-  rottenTomatoes?: number;
-  metacritic?: number;
-}
 
 interface OmdbRawResponse {
   Response: 'True' | 'False';
   Error?: string;
   Rated?: string;
   imdbRating?: string;
-  Ratings?: { Source: string; Value: string }[];
 }
 
 // Issues one OMDb request with the API key attached, decoding the JSON
@@ -26,23 +16,6 @@ interface OmdbRawResponse {
 // rather than an HTTP error status, so callers must check that field too.
 async function omdbFetch(config: ServiceConfig, params: Record<string, string>): Promise<OmdbRawResponse> {
   return webProxyFetch<OmdbRawResponse>('omdb', config, { path: '', params });
-}
-
-// Extracts and normalizes the three ratings this app cares about out of
-// OMDb's raw response shape (IMDb rating is a top-level field; RT/Metacritic
-// are buried in a `Ratings` array keyed by source name and need their
-// "%"/"X/10" suffixes stripped to become plain numbers).
-function parseRatings(raw: OmdbRawResponse): OmdbRatings {
-  const imdbRating = raw.imdbRating && raw.imdbRating !== 'N/A' ? Number(raw.imdbRating) : undefined;
-  const rtValue = raw.Ratings?.find((r) => r.Source === 'Rotten Tomatoes')?.Value;
-  const rottenTomatoes = rtValue ? Number(rtValue.replace('%', '')) : undefined;
-  const metacriticValue = raw.Ratings?.find((r) => r.Source === 'Metacritic')?.Value;
-  const metacritic = metacriticValue ? Number(metacriticValue.split('/')[0]) : undefined;
-  return {
-    imdbRating: imdbRating !== undefined && !Number.isNaN(imdbRating) ? imdbRating : undefined,
-    rottenTomatoes: rottenTomatoes !== undefined && !Number.isNaN(rottenTomatoes) ? rottenTomatoes : undefined,
-    metacritic: metacritic !== undefined && !Number.isNaN(metacritic) ? metacritic : undefined,
-  };
 }
 
 export const omdbApi = {
@@ -57,15 +30,6 @@ export const omdbApi = {
   // An episode's own content rating and IMDb score (TMDB only rates whole shows). `imdbId` is the show's.
   episode: async (config: ServiceConfig, imdbId: string, season: number, episode: number): Promise<{ rated?: string; imdb?: number }> => {
     const raw = await omdbFetch(config, { i: imdbId, Season: String(season), Episode: String(episode) });
-    return { rated: rated(raw.Rated), imdb: raw.Response === 'False' ? undefined : parseRatings(raw).imdbRating };
-  },
-
-  // Looks up ratings for a title by its IMDb id. Returns `null` (not a
-  // thrown error) when OMDb has no record for that id, since that's a
-  // normal/expected case (e.g. a title too new or obscure for OMDb).
-  byImdbId: async (config: ServiceConfig, imdbId: string): Promise<OmdbRatings | null> => {
-    const raw = await omdbFetch(config, { i: imdbId });
-    if (raw.Response === 'False') return null;
-    return parseRatings(raw);
+    return { rated: rated(raw.Rated), imdb: raw.Response === 'False' ? undefined : Number(raw.imdbRating) || undefined };
   },
 };

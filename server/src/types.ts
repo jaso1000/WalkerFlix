@@ -5,7 +5,7 @@
 // resolution with the Expo app), and these types are small and change rarely
 // - if you touch one side, check the other stays in sync.
 
-export type ServiceName = 'tmdb' | 'omdb' | 'infinidysk' | 'indexer1' | 'indexer2' | 'indexer3';
+export type ServiceName = 'tmdb' | 'omdb' | 'mdblist' | 'infinidysk' | 'indexer1' | 'indexer2' | 'indexer3';
 
 export const INDEXER_SERVICES = ['indexer1', 'indexer2', 'indexer3'] as const;
 export type IndexerService = (typeof INDEXER_SERVICES)[number];
@@ -313,7 +313,7 @@ export function noSlash(url: string): string {
   return url.slice(0, n);
 }
 
-export const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb'];
+export const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb', 'mdblist'];
 
 // Mirrors src/lib/profiles.ts's newProfileId() exactly - good enough for a
 // self-hosted app with a handful of users, no need for a real UUID library.

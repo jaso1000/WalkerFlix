@@ -143,8 +143,8 @@ export default function EpisodeScreen() {
     startAt: begun?.position ?? 0,
     release: begun?.release,
   };
-  const play = (choose: boolean) => {
-    setPlayRequest(request);
+  const play = (choose: boolean, over = false) => {
+    setPlayRequest(over ? { ...request, startAt: 0 } : request);
     if (!choose) enterFullscreen();
     router.push(choose ? '/releases' : '/player');
   };
@@ -193,10 +193,17 @@ export default function EpisodeScreen() {
           </View>
         ) : null}
         {aired ? (
-          <HoldCard style={styles.play} onPress={() => play(false)} onHold={() => setMenu({ title: `${code} · ${ep.name}`, options: [{ label: 'Choose release', icon: 'list', onPress: () => play(true) }] })}>
-            <Ionicons name="play" size={20} color="#fff" />
-            <Text style={styles.playText}>{begun ? 'Resume' : 'Play'}</Text>
-          </HoldCard>
+          <View style={styles.playRow}>
+            <HoldCard style={[styles.play, { flex: 1 }]} onPress={() => play(false)} onHold={() => setMenu({ title: `${code} · ${ep.name}`, options: [{ label: 'Choose release', icon: 'list', onPress: () => play(true) }] })}>
+              <Ionicons name="play" size={20} color="#fff" />
+              <Text style={styles.playText}>{begun ? 'Resume' : 'Play'}</Text>
+            </HoldCard>
+            {begun?.position ? (
+              <TouchableOpacity style={[styles.play, styles.startOver]} onPress={() => play(false, true)}>
+                <Text style={styles.startOverText}>Start over</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         ) : null}
         <View style={styles.buttons}>
           {aired && !activeProfile.kids ? <PageButton label="Releases" full="Choose release" icon="list" onPress={() => play(true)} /> : null}
@@ -261,7 +268,10 @@ const styles = StyleSheet.create({
   facts: { color: colors.textPrimary, fontSize: 13, fontWeight: '500', marginTop: 6 },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden', marginTop: 12 },
   fill: { height: 4, backgroundColor: colors.brand },
-  play: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, borderRadius: 12, padding: 15, marginTop: 14 },
+  playRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  startOver: { backgroundColor: colors.surface, paddingHorizontal: 12 },
+  startOverText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  play: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, borderRadius: 12, padding: 15 },
   playText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   row: { flexDirection: 'row', gap: 8, marginTop: 10 },
   grow: { flex: 1 },

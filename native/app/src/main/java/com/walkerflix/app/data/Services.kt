@@ -70,7 +70,8 @@ val SERVICES = listOf(
     ServiceInfo("indexer2", "Indexer 2", "A second indexer. Results from all of them are combined.", "https://api.nzbgeek.info", "On your indexer’s profile page"),
     ServiceInfo("indexer3", "Indexer 3", "A third indexer.", "https://api.nzbgeek.info", "On your indexer’s profile page"),
     ServiceInfo("tmdb", "TMDB (Discover)", "Titles, artwork and everything you browse.", null, "Free: themoviedb.org/settings/api", "https://www.themoviedb.org/settings/api"),
-    ServiceInfo("omdb", "OMDb (Rotten Tomatoes)", "Rotten Tomatoes, IMDb and Metacritic scores on title pages.", null, "Free: omdbapi.com/apikey.aspx", "https://www.omdbapi.com/apikey.aspx"),
+    ServiceInfo("mdblist", "MDBList (ratings)", "IMDb, Rotten Tomatoes (critics and audience) and Metacritic scores on every title, with one free key.", null, "Free: mdblist.com/preferences", "https://mdblist.com/preferences/"),
+    ServiceInfo("omdb", "OMDb (episode ratings)", "IMDb scores for single episodes. Without MDBList, also the IMDb, Rotten Tomatoes and Metacritic scores of films and shows.", null, "Free: omdbapi.com/apikey.aspx", "https://www.omdbapi.com/apikey.aspx"),
 )
 
 @Serializable
@@ -176,9 +177,10 @@ data class ImportResult(
     val addedToList: Int = 0, val progressUpdated: Int = 0, val warnings: List<String> = emptyList(),
 )
 
-/** Rotten Tomatoes / IMDb / Metacritic, out of 100, 10 and 100. */
 data class EpisodeRatings(val rated: String? = null, val imdb: Double? = null)
-data class Ratings(val tomatoes: Int? = null, val imdb: Double? = null, val metacritic: Int? = null)
+/** Out of 100, but IMDb's is out of 10. `popcorn` is Rotten Tomatoes' audience. */
+@Serializable
+data class Ratings(val imdb: Double? = null, val tomatoes: Int? = null, val popcorn: Int? = null, val metacritic: Int? = null, /** MDBList asks to be named. */ val mdblist: Boolean = false)
 
 // ---- InfiniDysk (read-only status through the proxy) ----
 @Serializable data class DyskRead(val id: String? = null, val path: String = "", val bps: Double = 0.0, val position: Double = 0.0, val size: Double = 0.0, val stalls: Int = 0)
@@ -230,6 +232,7 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
         val o = baseUrl.trim().trimEnd('/') to apiKey.trim()
         when (service) {
             "tmdb" -> proxy("tmdb", "/authentication", override = o)
+            "mdblist" -> proxy("mdblist", "/user", override = o)
             "omdb" -> proxy("omdb", "", mapOf("i" to "tt0111161"), o).jsonObject.let { r ->
                 if (r["Response"]?.jsonPrimitive?.contentOrNull == "False") throw ApiError(r["Error"]?.jsonPrimitive?.contentOrNull ?: "OMDb refused the key")
             }
@@ -361,21 +364,8 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
         fun text(k: String) = r[k]?.jsonPrimitive?.contentOrNull
         return EpisodeRatings(rated(text("Rated")), text("imdbRating")?.toDoubleOrNull()).also { episodeRatings[key] = it }
     }
-    private val ratings = HashMap<String, Ratings?>()
-    suspend fun ratings(imdbId: String): Ratings? {
-        if (imdbId in ratings) return ratings[imdbId]
-        val r = runCatching { proxy("omdb", "", mapOf("i" to imdbId)).jsonObject }.getOrNull() ?: return null
-        val out = if (r["Response"]?.jsonPrimitive?.contentOrNull == "False") null else {
-            fun source(n: String) = (r["Ratings"] as? kotlinx.serialization.json.JsonArray)?.map { it.jsonObject }?.find { it["Source"]?.jsonPrimitive?.contentOrNull == n }?.get("Value")?.jsonPrimitive?.contentOrNull
-            Ratings(
-                source("Rotten Tomatoes")?.removeSuffix("%")?.toIntOrNull(),
-                r["imdbRating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull(),
-                source("Metacritic")?.substringBefore('/')?.toIntOrNull(),
-            ).takeIf { it != Ratings() }
-        }
-        ratings[imdbId] = out
-        return out
-    }
+    /** Put together by the server (server/src/ratingsRoutes.ts). */
+    suspend fun ratings(type: String, id: Int, imdbId: String?): Ratings = api.get("/api/ratings/${profileId()}/$type/$id${imdbId?.let { "?imdb=$it" } ?: ""}")
 
     // ---- InfiniDysk ----
     private fun rows(e: JsonElement, vararg keys: String): JsonElement = if (e is JsonObject) keys.firstNotNullOfOrNull { e[it] } ?: kotlinx.serialization.json.JsonArray(emptyList()) else e

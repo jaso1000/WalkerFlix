@@ -5,7 +5,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ImageBackground, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { omdbApi, OmdbRatings } from '../../../src/api/omdb';
 import {
   extractCrewCredits,
   extractKeywords,
@@ -30,9 +29,10 @@ import { KeepMenu } from '../../../src/components/KeepMenu';
 import { ServerNote } from '../../../src/components/ServerNote';
 import { PageButton } from '../../../src/components/PageButton';
 import { ReleaseTriptych } from '../../../src/components/ReleaseTriptych';
-import { ReviewSources } from '../../../src/components/ReviewSources';
+import { Reviews } from '../../../src/components/Reviews';
 import { StreamingProviders, streamingProviders } from '../../../src/components/StreamingProviders';
 import { TagList } from '../../../src/components/TagList';
+import { TitleScores } from '../../../src/components/TitleScores';
 import { useProfiles } from '../../../src/context/ProfilesContext';
 import { useServers } from '../../../src/context/ServersContext';
 import { alert } from '../../../src/lib/alert';
@@ -42,6 +42,7 @@ import { onlyList } from '../../../src/lib/profiles';
 import { itemText, keepText, seasonSaved, serverNote, useKeep } from '../../../src/lib/keep';
 import { airedIn, isOut, nextUp } from '../../../src/lib/nextUp';
 import { enterFullscreen } from '../../../src/lib/fullscreen';
+import { getReviews, getScores, Review, Scores } from '../../../src/lib/ratings';
 import { PlayRequest, setPlayRequest } from '../../../src/lib/playSession';
 import { FALLBACK_WATCH_REGION, getDefaultRegion } from '../../../src/lib/preferences';
 import { hideFromKids, useCanHide } from '../../../src/lib/hideTitles';
@@ -75,7 +76,7 @@ export default function DiscoverDetailScreen() {
   const { mediaType, id, season: asked } = useLocalSearchParams<{ mediaType: MediaType; id: string; season?: string }>();
   const { servers } = useServers();
   const tmdbConfig = servers.tmdb;
-  const omdbConfig = servers.omdb;
+  const rated = !!servers.mdblist || !!servers.omdb;
   const tmdbId = Number(id);
 
   const [detail, setDetail] = useState<TmdbMovieDetail | TmdbTvDetail | null>(null);
@@ -86,14 +87,15 @@ export default function DiscoverDetailScreen() {
 
   const [tvdbId, setTvdbId] = useState<number | null>(null);
   const [tvImdbId, setTvImdbId] = useState<string | null>(null);
-  const [omdbRatings, setOmdbRatings] = useState<OmdbRatings | null>(null);
+  const [scores, setScores] = useState<Scores | null>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [season, setSeason] = useState<number | null>(/^\d+$/.test(asked ?? '') ? Number(asked) : null); // an episode's page and Franchises open a show at one season
   const [episodes, setEpisodes] = useState<TmdbEpisode[] | null>(null);
   const [menu, setMenu] = useState<{ title: string; options: ActionSheetOption[] } | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
   const [keepOne, setKeepOne] = useState<{ season: number; episode: number } | null>(null);
   const [marking, setMarking] = useState(false);
-  const { activeProfileId, activeProfile } = useProfiles();
+  const { activeProfileId, activeProfile, loading: profilesLoading } = useProfiles();
   const keep = useKeep(tmdbId ? `${mediaType}:${tmdbId}` : null);
   const films = useDownloads(mediaType, tmdbId, activeProfileId);
   const downloader = useDownloader();
@@ -174,20 +176,33 @@ export default function DiscoverDetailScreen() {
   };
   useEffect(jumpDown, [episodes]);
 
-  // OMDb ratings depend on an imdbId, which comes from different places per
-  // media type: movies carry it directly in their TMDB detail payload, TV
-  // only gets one via the external-ids lookup in the effect above.
+  // Its scores. A show's IMDb id comes from a lookup of its own (above): asked again once that's in.
+  const imdb = mediaType === 'movie' ? (detail as TmdbMovieDetail | null)?.imdb_id : tvImdbId;
+  const loaded = !!detail;
   useEffect(() => {
-    const imdbId = mediaType === 'movie' ? (detail as TmdbMovieDetail | null)?.imdb_id : tvImdbId;
-    if (!omdbConfig || !imdbId) {
-      setOmdbRatings(null);
-      return;
-    }
-    omdbApi
-      .byImdbId(omdbConfig, imdbId)
-      .then(setOmdbRatings)
-      .catch(() => setOmdbRatings(null));
-  }, [omdbConfig, mediaType, detail, tvImdbId]);
+    if (!rated || !loaded) return;
+    let live = true;
+    getScores(activeProfileId, mediaType, tmdbId, imdb ?? undefined).then(
+      (s) => live && setScores(s),
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [rated, loaded, activeProfileId, mediaType, tmdbId, imdb]);
+  // Anyone can write these, so not for a kids profile.
+  const grown = !profilesLoading && !activeProfile.kids;
+  useEffect(() => {
+    if (!tmdbConfig || !tmdbId || !grown) return;
+    let live = true;
+    getReviews(tmdbConfig, mediaType, tmdbId).then(
+      (r) => live && setReviews(r),
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [tmdbConfig, mediaType, tmdbId, grown]);
 
   if (!tmdbConfig) {
     return (
@@ -276,10 +291,11 @@ export default function DiscoverDetailScreen() {
         : 'Play'
       : `${upNext!.label} S${upNext!.season} E${upNext!.episode}`;
   const chooseMain = () => (mediaType === 'movie' ? go(base, true) : go(episodeRequest(upNext!.season, upNext!.episode), true));
-  const playMain = () =>
+  const mainRequest = (): PlayRequest =>
     mediaType === 'movie'
-      ? go({ ...base, ...(movieProgress && !movieProgress.watched ? { startAt: movieProgress.position, release: movieProgress.release } : {}) })
-      : go(episodeRequest(upNext!.season, upNext!.episode, episodes?.find((e) => e.season_number === upNext!.season && e.episode_number === upNext!.episode)));
+      ? { ...base, ...(movieProgress && !movieProgress.watched ? { startAt: movieProgress.position, release: movieProgress.release } : {}) }
+      : episodeRequest(upNext!.season, upNext!.episode, episodes?.find((e) => e.season_number === upNext!.season && e.episode_number === upNext!.episode));
+  const playMain = () => go(mainRequest());
   const realSeasons = (tvSeasons ?? []).filter((s) => s.episode_count > 0).sort((a, b) => (a.season_number || 999) - (b.season_number || 999));
   // Mark a season, or everything that's out, watched or not.
   type Season = (typeof realSeasons)[number];
@@ -408,24 +424,9 @@ export default function DiscoverDetailScreen() {
             </TouchableOpacity>
             <View style={styles.heroInfo}>
               <Text style={styles.title}>{title}</Text>
-              <Text style={styles.meta}>{[year, contentRating(detail as TmdbMovieDetail | TmdbTvDetail, region), runtime ? `${runtime}m` : null].filter(Boolean).join(' · ')}</Text>
+              <Text style={styles.meta}>{[year, runtime ? `${runtime}m` : null].filter(Boolean).join(' · ')}</Text>
               {genres ? <Text style={styles.meta}>{genres}</Text> : null}
-              {detail.vote_average || omdbRatings?.rottenTomatoes ? (
-                <View style={styles.ratingRow}>
-                  {detail.vote_average ? (
-                    <View style={styles.ratingBadge}>
-                      <Ionicons name="star" size={14} color={colors.brand} />
-                      <Text style={styles.ratingText}>{detail.vote_average.toFixed(1)}</Text>
-                    </View>
-                  ) : null}
-                  {omdbRatings?.rottenTomatoes ? (
-                    <View style={styles.ratingBadge}>
-                      <Text style={styles.tomato}>🍅</Text>
-                      <Text style={styles.ratingText}>{Math.round(omdbRatings.rottenTomatoes)}%</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : null}
+              <TitleScores config={tmdbConfig} type={mediaType} tmdbId={tmdbId} imdbId={imdbId} title={title} age={contentRating(detail as TmdbMovieDetail | TmdbTvDetail, region)} region={region} scores={scores} tmdb={detail.vote_average || undefined} kids={!grown} />
             </View>
           </View>
         </ImageBackground>
@@ -441,10 +442,17 @@ export default function DiscoverDetailScreen() {
             </View>
           ) : null}
           {activeProfile.kids ? null : <ServerNote note={serverNote(keep.info?.title)} onPress={canKeep ? () => keepable(() => setKeepOpen(true)) : undefined} />}
-          <HoldCard style={styles.playButton} onPress={playMain} onHold={() => setMenu({ title, options: [{ label: 'Choose release', icon: 'list', onPress: chooseMain }] })}>
-            <Ionicons name="play" size={20} color="#fff" />
-            <Text style={styles.playText}>{playLabel}</Text>
-          </HoldCard>
+          <View style={styles.playRow}>
+            <HoldCard style={[styles.playButton, { flex: 1 }]} onPress={playMain} onHold={() => setMenu({ title, options: [{ label: 'Choose release', icon: 'list', onPress: chooseMain }] })}>
+              <Ionicons name="play" size={20} color="#fff" />
+              <Text style={styles.playText} numberOfLines={1}>{playLabel}</Text>
+            </HoldCard>
+            {mainRequest().startAt ? (
+              <TouchableOpacity style={[styles.playButton, styles.startOver]} onPress={() => go({ ...mainRequest(), startAt: 0 })}>
+                <Text style={styles.startOverText}>Start over</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
           <View style={styles.secondaryRow}>
             {/* On a kids profile it's only behind holding Play or an episode. */}
             {activeProfile.kids ? null : <PageButton label="Releases" full="Choose release" icon="list" onPress={chooseMain} />}
@@ -521,6 +529,7 @@ export default function DiscoverDetailScreen() {
                     title: `S${ep.season_number} E${ep.episode_number} · ${ep.name}`,
                     options: [
                       { label: 'Episode details', icon: 'information-circle-outline', onPress: openEpisode },
+                      ...(p && !p.watched && p.position ? [{ label: 'Start over', icon: 'refresh' as const, onPress: () => go({ ...episodeRequest(ep.season_number, ep.episode_number, ep), startAt: 0 }) }] : []),
                       { label: 'Choose release', icon: 'list', onPress: () => go(episodeRequest(ep.season_number, ep.episode_number, ep), true) },
                       {
                         label: p?.watched ? 'Mark unwatched' : 'Mark watched',
@@ -597,17 +606,6 @@ export default function DiscoverDetailScreen() {
           </View>
         ) : null}
 
-        <ReviewSources
-          imdb={omdbRatings?.imdbRating}
-          rottenTomatoes={omdbRatings?.rottenTomatoes}
-          metacritic={omdbRatings?.metacritic}
-          tmdb={detail.vote_average}
-          imdbId={imdbId}
-          tmdbId={tmdbId}
-          mediaType={mediaType}
-          title={title}
-        />
-
         <View style={styles.detailsCard}>
           <Text style={styles.sectionTitle}>Details</Text>
           {mediaType === 'movie' ? (
@@ -640,6 +638,7 @@ export default function DiscoverDetailScreen() {
               <InfoRow icon="flag-outline" label="Production Country" value={productionCountry} />
             </>
           )}
+          {scores?.mdblist ? <InfoRow icon="star-outline" label="Ratings" value="Data via MDBList" /> : null}
           <StreamingProviders
             providers={streamingProviders(watchProviders?.[region])}
             link={watchProviders?.[region]?.link}
@@ -657,6 +656,8 @@ export default function DiscoverDetailScreen() {
             tint={colors.brand}
           />
         ) : null}
+
+        {grown ? <Reviews reviews={reviews} /> : null}
 
         <DiscoverRow
           title="More Like This"
@@ -696,10 +697,6 @@ const styles = StyleSheet.create({
   heroInfo: { flex: 1, justifyContent: 'flex-end', gap: 4 },
   title: { color: colors.textPrimary, fontSize: 20, fontWeight: '800' },
   meta: { color: colors.textSecondary, fontSize: 13 },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
-  ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  ratingText: { color: colors.textPrimary, fontWeight: '700', fontSize: 13 },
-  tomato: { fontSize: 13 },
   overviewCard: { backgroundColor: colors.surface, borderRadius: 14, padding: 16, margin: 16, marginTop: 14, gap: 8 },
   overviewTitle: { color: colors.textPrimary, fontWeight: '700', fontSize: 15, marginBottom: 4 },
   overview: { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
@@ -721,6 +718,9 @@ const styles = StyleSheet.create({
   infoIcon: { marginRight: 10 },
   infoLabel: { color: colors.textSecondary, fontSize: 13, flex: 1 },
   infoValue: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  playRow: { flexDirection: 'row', gap: 8 },
+  startOver: { backgroundColor: colors.surface, paddingHorizontal: 12 },
+  startOverText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   playButton: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand, borderRadius: 12, padding: 15 },
   playText: { color: '#fff', fontWeight: '800', fontSize: 16 },
   secondaryRow: { flexDirection: 'row', gap: 6 },

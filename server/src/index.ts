@@ -9,6 +9,7 @@ import { configRouter } from './configRoutes';
 import { noteOwn, requirePlay } from './devices';
 import { playRouter } from './playRoutes';
 import { castRouter, streamRouter } from './streamRoutes';
+import { ratingsRouter } from './ratingsRoutes';
 import { segmentsRouter } from './segmentsRoutes';
 import { watchRouter } from './watchRoutes';
 import { flushHistory, isHomeAddress } from './history';
@@ -92,6 +93,7 @@ async function main() {
   app.use('/api/lists', listRouter);
   app.use('/api/notices', noticeRouter);
   app.use('/api/segments', segmentsRouter);
+  app.use('/api/ratings', ratingsRouter);
   app.use('/api/franchises', franchiseRouter);
   // For browsers that won't say whether they're on mobile data (src/lib/mobileData.ts).
   app.get('/api/where', (req, res) => {

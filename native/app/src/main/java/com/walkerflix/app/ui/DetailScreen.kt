@@ -55,12 +55,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.net.URLEncoder
 import java.time.LocalDate
 
 /** What a title's page works with, shared by the phone and TV layouts. */
 private class Title(
-    val app: AppState, val nav: Nav, val type: String, val id: Int, val d: Detail, val watch: WatchState, val related: List<TmdbItem>, val ratings: Ratings?,
+    val app: AppState, val nav: Nav, val type: String, val id: Int, val d: Detail, val watch: WatchState, val related: List<TmdbItem>, val ratings: Ratings?, val reviews: List<Review>,
     val season: Int?, val setSeason: (Int) -> Unit, val episodes: List<Episode>?, val openMenu: (Episode) -> Unit, val openWatched: () -> Unit, val marking: Boolean, val region: String,
     /** The season and episode this page was opened at, if it was. */
     val from: Pair<Int, Int?>? = null,
@@ -80,6 +79,7 @@ private class Title(
     /** Not a kids profile's business. */
     val savedNote = if (app.profile.value?.kids != null) null else serverNote(keep?.title)
     val movie = type == "movie"
+    val grown = app.profile.value?.kids == null
     /** Kids profiles don't show it: there it's only behind holding Play or an episode. */
     val canChoose = app.profile.value?.kids == null
     /** Not when someone else picks what's on their list. */
@@ -102,6 +102,8 @@ private class Title(
         return base.copy(season = s, episode = e, episodeTitle = ep?.name, runtimeMinutes = ep?.runtime ?: runtime, startAt = p?.position ?: 0.0, release = p?.release)
     }
     val main: PlayRequest get() = if (next != null) request(next.season, next.episode) else if (resuming) base.copy(startAt = movieProgress!!.position, release = movieProgress.release) else base
+    /** The same from the beginning, when you're part-way through. */
+    val again: PlayRequest? get() = main.takeIf { it.startAt > 0 }?.copy(startAt = 0.0)
     val mainLabel = if (next != null) "${next.label} S${next.season} E${next.episode}" else if (resuming) listOf("Resume", timeLeft(movieProgress!!)).filter { it.isNotEmpty() }.joinToString(" · ") else "Play"
     fun play(r: PlayRequest = main) = nav.go(Screen.Player(r))
     fun openEpisode(e: Episode) = nav.go(Screen.Episode(id, e.season, e.episode))
@@ -157,6 +159,7 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
     var detail by keep("detail") { mutableStateOf(app.tmdb.peek(type, id)) }
     var related by keep("related") { mutableStateOf<List<TmdbItem>>(emptyList()) }
     var ratings by keep("ratings") { mutableStateOf<Ratings?>(null) }
+    var reviews by keep("reviews") { mutableStateOf<List<Review>>(emptyList()) }
     var season by rememberSaveable { mutableStateOf(atSeason) }
     val episodes = keep("episodes") { mutableStateMapOf<Int, List<Episode>>() }
     var error by remember { mutableStateOf<String?>(null) }
@@ -185,7 +188,9 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
         try { detail = app.tmdb.detail(type, id, full = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (detail == null) error = e.message ?: "Couldn’t load this title" ; return@LaunchedEffect }
         detail?.let { d -> if (type == "tv" && season == null) season = nextEpisode(id, d.seasons, app.watch.state.value.progress).season }
         launch { runCatching { related = app.tmdb.recommendations(type, id).filter { it.posterPath != null }.take(20) } }
-        if (app.sections.value.isOn("omdb")) (detail?.imdbId ?: detail?.externalIds?.imdbId)?.let { imdb -> launch { ratings = app.server.ratings(imdb) } }
+        launch { runCatching { ratings = app.server.ratings(type, id, detail?.imdbId ?: detail?.externalIds?.imdbId) } }
+        // Anyone can write these, so not for a kids profile.
+        if (app.profile.value?.kids == null) launch { runCatching { reviews = app.tmdb.reviews(type, id) } }
     }
     LaunchedEffect(season) { season?.let { s ->
         // One that failed is asked for again when you come back to it.
@@ -197,7 +202,7 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
         if (error != null) Page("", { nav.back() }) { Problem(error!!) { attempt++ } } else Loading()
         return
     }
-    val t = Title(app, nav, type, id, d, watch, related, ratings, season, { season = it }, season?.let { episodes[it] }, { epMenu = it }, { watchedMenu = true }, marking, region, atSeason?.let { it to atEpisode }, { cardMenu = it }, keeping.info, { keepMenu = true }, here, { e -> download = e?.let { listOf(it) } ?: emptyList() }, { others = true }, { hide = true }, { moreMenu = true }, { listMenu = true }) { playMenu = true }
+    val t = Title(app, nav, type, id, d, watch, related, ratings, reviews, season, { season = it }, season?.let { episodes[it] }, { epMenu = it }, { watchedMenu = true }, marking, region, atSeason?.let { it to atEpisode }, { cardMenu = it }, keeping.info, { keepMenu = true }, here, { e -> download = e?.let { listOf(it) } ?: emptyList() }, { others = true }, { hide = true }, { moreMenu = true }, { listMenu = true }) { playMenu = true }
     if (listMenu) ListsMenu(t) { listMenu = false }
     if (moreMenu) MoreMenu(t) { moreMenu = false }
     if (playMenu) PlayMenu(d.label, { playMenu = false }) { t.choose() }
@@ -232,7 +237,7 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
             e.overview?.takeIf { it.isNotBlank() && LocalTv.current }?.let { Text(it, color = C.textSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) }
             MenuItem("Episode details", icon = Ion.informationCircleOutline) { epMenu = null; t.openEpisode(e) }
             MenuItem("Choose release", icon = Ion.list) { epMenu = null; t.choose(t.request(e.season, e.episode, e)) }
-            if (p != null && !watched && p.position > 0) MenuItem("Play from the start", icon = Ion.play) { epMenu = null; t.play(t.request(e.season, e.episode, e).copy(startAt = 0.0)) }
+            if (p != null && !watched && p.position > 0) MenuItem("Start over", icon = Ion.refresh) { epMenu = null; t.play(t.request(e.season, e.episode, e).copy(startAt = 0.0)) }
             if (!LocalTv.current && isOut(e, d.lastEpisode, t.today)) t.downloadOf(e).let { x -> MenuItem(if (x == null) "Download" else "On this device", x?.let { downloadText(it) }, icon = Ion.downloadOutline, tint = downloadTint(x)) { epMenu = null; t.openDownload(e) } }
             MenuItem(if (watched) "Mark unwatched" else "Mark watched", icon = if (watched) Ion.eyeOutline else Ion.eye, feel = if (watched) Haptics::tap else Haptics::done) { app.watch.markWatched(base, !watched); epMenu = null }
             if (t.canKeep) MenuItem("Keep on server", t.keptItem(e)?.let { itemText(it) } ?: "Saves this episode to your drive", icon = Ion.serverOutline, tint = if (t.isSaved(e)) C.success else C.textSecondary) { epMenu = null; keepOne = e }
@@ -325,6 +330,7 @@ private fun SeasonTabs(t: Title) {
 }
 
 private fun LazyListScope.related(t: Title) {
+    if (t.reviews.isNotEmpty()) item(key = "reviews") { ReviewRow(t.reviews) }
     if (t.related.isNotEmpty()) item(key = "related") {
         val marks = remember(t.watch) { Marks(t.watch) }
         MediaRow("More Like This", t.related, { "${it.id}" }) { _, r -> TitleCard(r, r.typeOr(t.type), marks, t.nav, "related", onMenu = t.openCard) }
@@ -410,10 +416,14 @@ private fun TvDetail(t: Title) {
                             TitleLogo(d.logo(), d.label, Modifier.width(300.dp).height(if (show) 72.dp else if (t.notice != null) 80.dp else 90.dp)) {
                                 Text(d.label, color = C.text, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = narrow)
                             }
-                            Text(
-                                listOfNotNull(d.year, t.contentRating, if (t.movie) minutes(d.runtime) else seasonCount(d.numberOfSeasons), if (t.movie) null else d.networks.firstOrNull()?.name, d.voteAverage?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, t.ratings?.tomatoes?.let { "🍅 $it%" }, if (t.movie) "Movie" else "TV Show").joinToString("   ·   "),
-                                color = C.text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp),
-                            )
+                            Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+                                @Composable fun fact(s: String?) { if (s != null) Text(s, color = C.text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                                fact(d.year)
+                                t.contentRating?.let { AgeBadge(t.app, t.type, it, d.label, t.region) }
+                                fact(if (t.movie) minutes(d.runtime) else seasonCount(d.numberOfSeasons))
+                                if (!t.movie) fact(d.networks.firstOrNull()?.name)
+                                scores(t).forEach { ScoreMark(it) }
+                            }
                             val kind = d.genres.take(4).joinToString("  /  ") { it.name }
                             if (kind.isNotEmpty()) Text(kind, color = C.textSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = narrow.padding(top = 3.dp))
                             val e = onEpisode.value?.takeIf { it.overview.orEmpty().isNotBlank() }
@@ -425,6 +435,7 @@ private fun TvDetail(t: Title) {
                         // Scrolls only if a long label needs it; moved out by the room its first highlight takes.
                         Row(Modifier.padding(top = if (show) 10.dp else if (t.notice != null) 12.dp else 18.dp).offset(x = (-4).dp).horizontalScroll(rememberScrollState()).padding(4.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(10.dp)) {
                             ActionButton(t.mainLabel, Ion.play, primary = true, memoryKey = "play", initial = t.from == null, onLongClick = t.holdPlay) { t.play() }
+                            t.again?.let { ActionButton("Start over", Ion.refresh, memoryKey = "again") { t.play(it) } }
                             if (t.canChoose) ActionButton("Choose release", Ion.list, memoryKey = "choose") { t.choose() }
                             if (t.canList) ActionButton(if (t.inList) "In My List" else "My List", if (t.inList) Ion.checkmark else Ion.add, memoryKey = "mylist", onLongClick = t.holdList) { t.toggleList() }
                             if (t.movie) ActionButton(if (t.watched) "Watched" else "Mark watched", if (t.watched) Ion.eye else Ion.eyeOutline, memoryKey = "watched") { t.toggleWatched() }
@@ -488,7 +499,8 @@ private fun TvEpisode(t: Title, e: Episode, initial: Boolean, onSelect: (Boolean
 private fun facts(t: Title): List<Triple<String, String, String>> {
     val d = t.d
     val language = d.originalLanguage?.let { languageName(it) }?.ifEmpty { null }
-    return if (t.movie) listOfNotNull(
+    val from = if (t.ratings?.mdblist == true) listOf(Triple(Ion.star, "Ratings", "Data via MDBList")) else emptyList()
+    return from + if (t.movie) listOfNotNull(
         d.companies.firstOrNull()?.let { Triple(Ion.filmOutline, "Studio", it.name) },
         d.status?.let { Triple(Ion.informationCircleOutline, "Status", it) },
         language?.let { Triple(Ion.globeOutline, "Original Language", it) },
@@ -540,6 +552,14 @@ private fun Block(title: String?, content: @Composable ColumnScope.() -> Unit) =
 @Composable
 private fun PlayMenu(title: String, onDismiss: () -> Unit, onChoose: () -> Unit) = Menu(title, onDismiss) { MenuItem("Choose release", icon = Ion.list) { onDismiss(); onChoose() } }
 
+/** Play on a phone, with Start over beside it when you're part-way through. */
+@Composable
+private fun PlayRow(label: String, onHold: () -> Unit, startOver: (() -> Unit)?, modifier: Modifier = Modifier, onPlay: () -> Unit) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    ActionButton(label, Ion.play, primary = true, modifier = Modifier.weight(1f), onLongClick = onHold, onClick = onPlay)
+    // No picture: a long "1h 57m left" needs the room.
+    if (startOver != null) ActionButton("Start over", primary = true, fill = C.surface, textSize = 13.sp, onClick = startOver)
+}
+
 /**
  * The small buttons under Play, one row of them. On a phone the icon goes above a short label, so all
  * five fit; `full` is what it's called where there's room, and what's read aloud.
@@ -587,11 +607,12 @@ private fun PhoneDetail(t: Title) {
                         Focusable(Modifier.width(92.dp).height(138.dp), enabled = d.posterPath != null, onClick = { t.nav.go(Screen.Gallery(t.type, t.id, d.label)) }) { AsyncImage(Img.poster(d.posterPath), "Posters", Modifier.fillMaxSize().background(C.surfaceAlt), contentScale = ContentScale.Crop) }
                         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                             Text(d.label, color = C.text, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(listOfNotNull(d.year, t.contentRating, minutes(t.runtime), if (t.movie) null else seasonCount(d.numberOfSeasons)).joinToString(" · "), color = C.textSecondary, fontSize = 13.sp)
+                            Text(listOfNotNull(d.year, minutes(t.runtime), if (t.movie) null else seasonCount(d.numberOfSeasons)).joinToString(" · "), color = C.textSecondary, fontSize = 13.sp)
                             if (d.genres.isNotEmpty()) Text(d.genres.joinToString(" · ") { it.name }, color = C.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
-                            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                                d.voteAverage?.takeIf { it > 0 }?.let { Icon(Ion.star, 14.dp, C.brand); Text("%.1f".format(it), color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                                t.ratings?.tomatoes?.let { Text("🍅 $it%", color = C.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                            FlowRow(Modifier.padding(top = 3.dp), Arrangement.spacedBy(11.dp), Arrangement.spacedBy(7.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                                val open = LocalUriHandler.current
+                                t.contentRating?.let { AgeBadge(t.app, t.type, it, d.label, t.region) }
+                                scores(t).forEach { s -> Focusable(zoom = 1f, shape = RoundedCornerShape(4.dp), enabled = t.grown, onClick = { SteppedOut.open { open.openUri(s.url) } }) { ScoreMark(s) } }
                             }
                         }
                     }
@@ -603,7 +624,7 @@ private fun PhoneDetail(t: Title) {
             Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
                 t.notice?.let { CinemaCard(it, Modifier.fillMaxWidth()) }
                 ServerNote(t.savedNote, onClick = if (t.canKeep) t.openKeep else null)
-                ActionButton(t.mainLabel, Ion.play, primary = true, modifier = Modifier.fillMaxWidth(), onLongClick = t.holdPlay) { t.play() }
+                PlayRow(t.mainLabel, t.holdPlay, t.again?.let { { t.play(it) } }) { t.play() }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val each = Modifier.weight(1f)
                     if (t.canChoose) PageButton("Releases", Ion.list, each, full = "Choose release") { t.choose() }
@@ -627,24 +648,6 @@ private fun PhoneDetail(t: Title) {
             else items(eps, key = { "ep-${it.id}" }) { e -> PhoneEpisode(t, e) }
         }
         d.overview?.takeIf { it.isNotBlank() }?.let { o -> item(key = "overview") { Block("Overview") { Text(o, color = C.textSecondary, fontSize = 14.sp, lineHeight = 20.sp) } } }
-        val scores = scores(t)
-        if (scores.isNotEmpty()) item(key = "scores") {
-            val open = LocalUriHandler.current
-            Block(null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    scores.forEach { s ->
-                        Focusable(zoom = 1f, shape = RoundedCornerShape(4.dp), onClick = { SteppedOut.open { open.openUri(s.url) } }) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (s.icon != null) Icon(s.icon, 16.dp, s.color) else if (s.emoji != null) Text(s.emoji, fontSize = 15.sp)
-                                Text(s.value, color = s.color, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                                Text(s.label, color = C.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Icon(Ion.openOutline, 12.dp, C.textMuted)
-                            }
-                        }
-                    }
-                }
-            }
-        }
         item(key = "details") {
             Block("Details") {
                 if (t.movie) Row(Modifier.padding(bottom = 12.dp)) {
@@ -736,18 +739,7 @@ private fun PhoneEpisode(t: Title, e: Episode) {
     }
 }
 
-private class Score(val label: String, val value: String, val color: Color, val url: String, val icon: String? = null, val emoji: String? = null)
-
-private fun scores(t: Title): List<Score> {
-    val q = URLEncoder.encode(t.d.label, "UTF-8").replace("+", "%20")
-    val r = t.ratings
-    return listOfNotNull(
-        r?.tomatoes?.let { Score("Rotten Tomatoes", "$it%", if (it >= 60) Color(0xFFFA320A) else C.textSecondary, "https://www.rottentomatoes.com/search?search=$q", emoji = "🍅") },
-        r?.imdb?.let { Score("IMDb", "%.1f".format(it), Color(0xFFF5C518), "https://www.imdb.com/title/${t.base.imdbId}/", Ion.star) },
-        r?.metacritic?.let { Score("Metacritic", "$it", if (it >= 61) Color(0xFF66CC33) else if (it >= 40) Color(0xFFFFCC33) else Color(0xFFFF4C4C), "https://www.metacritic.com/search/$q/") },
-        t.d.voteAverage?.takeIf { it > 0 }?.let { Score("TMDB", "${Math.round(it * 10)}%", Color(0xFF01B4E4), "https://www.themoviedb.org/${t.type}/${t.id}", Ion.film) },
-    )
-}
+private fun scores(t: Title) = scoresOf(t.ratings, t.d, t.type, t.id, t.base.imdbId)
 
 // ---- One episode ----
 
@@ -785,7 +777,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
     var download by remember { mutableStateOf(false) }
     val keeping = rememberKeep(app, "tv:${s.show}")
     var keepMenu by remember { mutableStateOf(false) }
-    val t = Title(app, nav, "tv", s.show, d, watch, emptyList(), null, s.season, {}, list, {}, {}, false, region, keep = keeping.info, here = here)
+    val t = Title(app, nav, "tv", s.show, d, watch, emptyList(), null, emptyList(), s.season, {}, list, {}, {}, false, region, keep = keeping.info, here = here)
     val seasonName = if (s.season == 0) "Specials" else "Season ${s.season}"
     fun openSeason() = nav.go(Screen.Detail("tv", s.show, s.season, s.episode))
     if (keepMenu) keeping.info?.let { KeepMenu(app, nav, it, "tv:${s.show}", d.label, d.year?.toIntOrNull(), d.posterPath, s.season, s.episode, { keepMenu = false }) { keeping.reload() } }
@@ -805,6 +797,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
     val facts = listOfNotNull(airs(e, aired), own?.let { it.rated ?: contentRating(d, region) }, minutes(e.runtime), e.voteAverage?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, own?.imdb?.let { "IMDb %.1f".format(it) }, if (watched) "Watched" else if (begun) timeLeft(p!!).ifEmpty { null } else null).joinToString("  ·  ")
     val request = t.request(e.season, e.episode, e)
     val playLabel = if (begun) "Resume" else "Play"
+    val again = if (begun) request.copy(startAt = 0.0) else null
     var playMenu by remember { mutableStateOf(false) }
     if (playMenu) PlayMenu("S${e.season} E${e.episode} · ${e.name}", { playMenu = false }) { t.choose(request) }
     val haptics = rememberHaptics()
@@ -834,6 +827,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
                     // Scrolls only if it needs to; moved out by the room its first highlight takes.
                     Row(Modifier.padding(top = 14.dp).offset(x = (-4).dp).horizontalScroll(rememberScrollState()).padding(4.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(10.dp)) {
                         if (aired) ActionButton(playLabel, Ion.play, primary = true, memoryKey = "play", initial = true, onLongClick = { playMenu = true }) { t.play(request) }
+                        if (aired && again != null) ActionButton("Start over", Ion.refresh, memoryKey = "again") { t.play(again) }
                         if (aired && t.canChoose) ActionButton("Choose release", Ion.list, memoryKey = "choose") { t.choose(request) }
                         ActionButton("Go to $seasonName", Ion.albumsOutline, memoryKey = "season") { openSeason() }
                         ActionButton(if (watched) "Watched" else "Mark watched", if (watched) Ion.eye else Ion.eyeOutline, memoryKey = "watched", initial = !aired) { mark() }
@@ -865,7 +859,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
                 words()
                 if (begun && p!!.duration > 0) Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(C.surfaceAlt)) { Box(Modifier.fillMaxHeight().fillMaxWidth((p.position / p.duration).toFloat().coerceIn(0f, 1f)).background(C.brand)) }
                 if (saved != null && t.canChoose) ServerNote(serverNote(keeping.info?.title, saved), Modifier.padding(top = 14.dp), if (t.canKeep) ({ keepMenu = true }) else null)
-                if (aired) ActionButton(playLabel, Ion.play, primary = true, modifier = Modifier.padding(top = 14.dp).fillMaxWidth(), onLongClick = { playMenu = true }) { t.play(request) }
+                if (aired) PlayRow(playLabel, { playMenu = true }, again?.let { { t.play(it) } }, Modifier.padding(top = 14.dp)) { t.play(request) }
                 Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
                     val each = Modifier.weight(1f)
                     if (aired && t.canChoose) PageButton("Releases", Ion.list, each, full = "Choose release") { t.choose(request) }

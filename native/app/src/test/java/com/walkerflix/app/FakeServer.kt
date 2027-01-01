@@ -50,6 +50,8 @@ class FakeServer {
     private fun tmdb(path: String, page: Int): String = when {
         path.contains("/season/") -> """{"episodes":[${(1..8).joinToString(",") { """{"id":${900 + it},"name":"Episode name $it","overview":"What happens in episode $it.${" And then a good deal more goes on, told here in full.".repeat(6)}","vote_average":7.$it,"crew":[{"id":50,"name":"Dana Director","job":"Director"},{"id":51,"name":"Will Writer","job":"Writer"}],"guest_stars":[{"id":61,"name":"Gail Guest","character":"The Neighbour"},{"id":62,"name":"Gus Guest","character":"The Postman"}],"episode_number":$it,"season_number":${path.substringAfterLast('/')},"still_path":"/s$it.png","air_date":${if (it == 4 && path.endsWith("/season/1")) "null" else """"${today.minusDays(60L - it * 7)}""""},"runtime":45}""" }}]}"""
         path.endsWith("/recommendations") -> page(180 + page * 20) { if (path.startsWith("/tv")) "tv" else "movie" }
+        path.endsWith("/reviews") -> """{"results":[{"id":"r1","author":"robin","content":"**Lovely.** Short and sweet.","created_at":"2026-03-02T10:00:00.000Z","author_details":{"name":"Robin","avatar_path":"/f3.png","rating":8}},{"id":"r2","author":"jamie","content":"${"It goes on for a good while, and then some more. ".repeat(40)}\r\n\r\nAnd that is the end.","created_at":"2026-05-06T10:00:00.000Z","author_details":{"name":"","avatar_path":"https://elsewhere.invalid/me.png","rating":null}}]}"""
+        path.startsWith("/certification/") -> """{"certifications":{"US":[{"certification":"PG-13","meaning":"Some material may not suit children under 13.","order":3},{"certification":"TV-14","meaning":"Parents may find this unsuitable for children under 14.","order":5}]}}"""
         path.startsWith("/genre") -> """{"genres":[{"id":18,"name":"Drama"},{"id":35,"name":"Comedy"},{"id":28,"name":"Action"}]}"""
         path.startsWith("/watch/providers") -> """{"results":[{"provider_id":8,"provider_name":"Netflix","logo_path":"/n.png","display_priority":1},{"provider_id":9,"provider_name":"Prime Video","logo_path":"/pv.png","display_priority":2}]}"""
         path.contains("combined_credits") -> """{"cast":[${(300..312).joinToString(",") { item(it, "movie").dropLast(1) + ""","character":"Someone"}""" }}],"crew":[]}"""
@@ -219,6 +221,7 @@ class FakeServer {
                 return ok(JsonObject(Json.parseToJsonElement(answer).jsonObject.filterKeys { it !in EXTRAS || it in asked }).toString())
             }
             if (path.endsWith("/omdb") && "\"Episode\"" in body) return ok(if ("\"Episode\":\"2\"" in body) """{"Response":"True","Rated":"TV-MA","imdbRating":"9.2"}""" else """{"Response":"True","Rated":"N/A","imdbRating":"N/A"}""")
+            if (path.endsWith("/mdblist")) return if ("\"bad\"" in body) MockResponse().setResponseCode(502).setBody("""{"error":"MDBList refused the key."}""") else ok("""{"ok":true}""")
             if (path.endsWith("/omdb")) return ok("""{"Response":"True","imdbRating":"8.1","Ratings":[{"Source":"Rotten Tomatoes","Value":"91%"},{"Source":"Metacritic","Value":"74/100"}]}""")
             val p = Json.parseToJsonElement(body).jsonObject["path"]!!.jsonPrimitive.content
             return ok(when {
@@ -338,6 +341,7 @@ class FakeServer {
             path.endsWith("/start") -> { starts += body; ok("""{"id":"job1"}""") }
             path.endsWith("/start/job1") -> ok("""{"step":"linking","attempt":1,"title":"Some.Title","done":true,"stream":{"url":"${web.url("/video.mkv")}","fileName":"Some.Title.2024.2160p.mkv","size":42000000000,"path":"/x/Some.Title.mkv","release":{"service":"indexer1","title":"Some.Title.2024","link":"x1"}}}""")
             path.endsWith("/probe") -> ok("""{"duration":2700,"bitrate":52000000,"video":{"codec":"hevc","width":3840,"height":2160,"hdr":true},"audio":[{"index":0,"codec":"truehd","language":"eng","channels":8}],"subs":[],"chapters":[{"start":0,"end":600,"title":"Opening"},{"start":600,"end":1500,"title":"Middle"},{"start":1500,"end":2700,"title":"End"}],"gpu":false}""")
+            path.startsWith("/api/ratings/") -> ok("""{"imdb":8.1,"tomatoes":91,"popcorn":88,"metacritic":74,"mdblist":true}""")
             path == "/api/segments" -> ok("""{"intro":{"start":0,"end":60},"source":"IntroDB"}""")
             path.startsWith("/video") -> MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE)
             else -> ok("{}")

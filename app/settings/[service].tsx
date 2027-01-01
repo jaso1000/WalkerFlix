@@ -8,6 +8,7 @@ import { testIndexer } from '../../src/api/newznab';
 import { omdbApi } from '../../src/api/omdb';
 import { tmdbApi, TmdbWatchRegion } from '../../src/api/tmdb';
 import { ServiceConfig, ServiceName } from '../../src/api/types';
+import { webProxyFetch } from '../../src/api/webProxy';
 import { ActionSheet } from '../../src/components/ActionSheet';
 import { PromptModal } from '../../src/components/PromptModal';
 import { ActionButton, ButtonRow, CardBlock, Field, GroupLabel, Hint, ListRow, SettingsPage } from '../../src/components/SettingsKit';
@@ -25,6 +26,7 @@ import { colors } from '../../src/theme/colors';
 const TEST_CONNECTION: Record<ServiceName, (config: ServiceConfig) => Promise<unknown>> = {
   tmdb: tmdbApi.testConnection,
   omdb: omdbApi.testConnection,
+  mdblist: (c) => webProxyFetch('mdblist', c, { path: '/user' }),
   infinidysk: infinidyskApi.testConnection,
   indexer1: (c) => testIndexer('indexer1', c),
   indexer2: (c) => testIndexer('indexer2', c),

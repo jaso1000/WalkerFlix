@@ -69,11 +69,7 @@ fun QrSignIn(app: AppState, server: String, done: () -> Unit) {
             val l = link
             when {
                 l != null -> {
-                    val m = remember(l) { qrOf(l.page) }
-                    Canvas(Modifier.size(178.dp).semantics { contentDescription = "QR code" }) {
-                        val s = size.width / m.width
-                        for (y in 0 until m.height) for (x in 0 until m.width) if (m[x, y]) drawRect(Color.Black, Offset(x * s, y * s), Size(s + 0.5f, s + 0.5f))
-                    }
+                    QrPicture(l.page, 178.dp)
                 }
                 server.isBlank() || problem != null -> Text(problem ?: "Enter your server’s address to get a code.", color = C.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(18.dp))
                 else -> CircularProgressIndicator(color = C.brand)

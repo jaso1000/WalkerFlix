@@ -225,6 +225,16 @@ class Tmdb(private val api: Api, private val servicesProfile: () -> String, priv
         us.map { it.jsonObject }.sortedBy { it["order"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0 }.mapNotNull { it["certification"]?.jsonPrimitive?.contentOrNull }
     }
 
+    /** What an age rating means, in the words of whoever gives it. */
+    suspend fun ageMeaning(type: String, age: String, region: String): String {
+        val all = cached("ages|$type") { raw("/certification/$type/list").jsonObject["certifications"]!!.jsonObject }
+        return listOf(region, "US").firstNotNullOfOrNull { c ->
+            (all[c] as? JsonArray)?.map { it.jsonObject }?.find { it["certification"]?.jsonPrimitive?.contentOrNull == age }?.get("meaning")?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
+        }.orEmpty()
+    }
+
+    suspend fun reviews(type: String, id: Int): List<Review> = cached("reviews|$type|$id") { readReviews(json.decodeFromJsonElement(raw("/$type/$id/reviews"))) }
+
     /** Streaming services in a region. `type` null merges movies and shows. */
     suspend fun providers(type: String?, region: String): List<Named> {
         if (type == null) return (providers("movie", region) + providers("tv", region)).distinctBy { it.id }

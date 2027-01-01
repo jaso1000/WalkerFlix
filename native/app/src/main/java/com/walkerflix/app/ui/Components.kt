@@ -402,6 +402,7 @@ fun ActionButton(
     modifier: Modifier = Modifier,
     /** What the main one is filled with. */
     fill: Color = C.brand,
+    textSize: TextUnit? = null,
     iconTint: Color? = null,
     danger: Boolean = false,
     busy: Boolean = false,
@@ -422,7 +423,7 @@ fun ActionButton(
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(if (tv) 16.dp else 18.dp), color = fg, strokeWidth = 2.dp)
             else if (icon != null) Icon(icon, if (tv) 16.dp else if (primary) 20.dp else 18.dp, iconTint ?: if (primary || danger) fg else if (tv) C.brand else fg)
-            Text(label, color = fg, fontSize = if (tv) 14.sp else if (primary) 16.sp else 13.sp, fontWeight = if (primary) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = fg, fontSize = textSize ?: if (tv) 14.sp else if (primary) 16.sp else 13.sp, fontWeight = if (primary) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

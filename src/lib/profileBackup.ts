@@ -13,7 +13,7 @@ import { setServiceConfig } from './storage';
 import { getServiceEnabledOverrides, setServiceEnabledOverrides } from './serviceEnabled';
 import { DEFAULT_STARTUP_SCREEN, getStartupScreen, setStartupScreen, StartupSectionId } from './startupScreen';
 
-const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb'];
+const SERVICE_NAMES: ServiceName[] = ['infinidysk', 'indexer1', 'indexer2', 'indexer3', 'tmdb', 'omdb', 'mdblist'];
 
 // The keys normally never leave the server (storage.ts). A backup is the exception, or it would have none in it:
 // this has its own address there (server/src/configRoutes.ts), used nowhere else.

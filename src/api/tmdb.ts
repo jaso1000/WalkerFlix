@@ -102,6 +102,14 @@ export interface TmdbLanguage {
   name: string;
 }
 
+export interface TmdbReview {
+  id: string;
+  author?: string;
+  content?: string;
+  created_at?: string;
+  author_details?: { name?: string; avatar_path?: string | null; rating?: number | null };
+}
+
 export interface TmdbCertification {
   certification: string;
   meaning: string;
@@ -596,6 +604,12 @@ export const tmdbApi = {
     tmdbFetch<{ certifications: Record<string, TmdbCertification[]> }>(config, '/certification/movie/list').then(
       (r) => r.certifications.US ?? []
     ),
+
+  /** What an age rating means, in the words of whoever gives it. */
+  ageMeaning: (config: ServiceConfig, type: 'movie' | 'tv', age: string, region: string) =>
+    tmdbFetch<{ certifications: Record<string, TmdbCertification[]> }>(config, `/certification/${type}/list`).then((r) => [region, 'US'].map((c) => r.certifications?.[c]?.find((x) => x.certification === age)?.meaning).find(Boolean) ?? ''),
+
+  reviews: (config: ServiceConfig, type: 'movie' | 'tv', id: number) => tmdbFetch<{ results: TmdbReview[] }>(config, `/${type}/${id}/reviews`),
 
   // Discover's "Studios" row - `TMDB_STUDIOS` only carries id/name, so this
   // resolves each entry's real logo (and confirms the name still matches)
