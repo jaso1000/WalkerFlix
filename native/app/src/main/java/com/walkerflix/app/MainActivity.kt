@@ -51,12 +51,12 @@ class MainActivity : ComponentActivity() {
         read(intent)
     }
 
-    /** Android TV search: a title picked from its results, or a search to run here. */
+    /** A notification pressed, or Android TV search: a title picked from its results, or a search to run here. */
     private fun read(i: Intent?) {
         when (i?.action) {
             OPEN_TITLE -> i.data?.pathSegments?.let { p ->
                 val id = p.getOrNull(1)?.toIntOrNull()
-                if (id != null && (p[0] == "tv" || p[0] == "movie")) app.external.value = Screen.Detail(p[0], id)
+                if (id != null && (p[0] == "tv" || p[0] == "movie")) app.external.value = Screen.Detail(p[0], id, i.data?.getQueryParameter("season")?.toIntOrNull())
             }
             Notices.OPEN_UPDATES -> app.external.value = Screen.Settings("updates")
             DownloadService.OPEN_DOWNLOADS -> app.external.value = Screen.Section("downloads")

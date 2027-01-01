@@ -187,7 +187,7 @@ const item = (type, id, title) => ({
   let w = await get(both[1]);
   ok(
     'worker: both names on one',
-    w.body === both[0].who + ' and ' + both[1].who + ' · ' + n && w.data.url === '/discover/tv/1',
+    w.body === both[0].who + ' and ' + both[1].who + ' · ' + n && w.data.url === '/discover/tv/1?season=1',
     w,
   );
   w = await get(both[1]);

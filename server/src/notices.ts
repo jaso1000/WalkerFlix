@@ -28,6 +28,8 @@ export interface Notice {
   body: string;
   type: 'tv' | 'movie';
   tmdbId: number;
+  /** Pressing it opens the show here. */
+  season?: number;
   poster?: string;
 }
 type Told = { s?: number; e?: number; home?: boolean; cinema?: boolean };
@@ -167,7 +169,7 @@ async function look<T extends Tv | Movie>(key: string, i: ListItem): Promise<T> 
   return data as T;
 }
 
-type Found = Pick<Notice, 'kind' | 'body'>;
+type Found = Pick<Notice, 'kind' | 'body' | 'season'>;
 
 async function tvNews(key: string, userId: string, profileId: string, i: ListItem, told: Told | undefined, prefs: NoticePrefs, seen: (s: number, e: number) => boolean): Promise<{ told: Told; found?: Found }> {
   const d = await look<Tv>(key, i);
@@ -196,10 +198,10 @@ async function tvNews(key: string, userId: string, profileId: string, i: ListIte
   const fresh = eps.filter((x) => (started || x.episode_number > e) && !seen(now.s, x.episode_number));
   if (!fresh.length) return { told: now };
   const n = fresh.length;
-  if (started) return { told: now, found: { kind: 'seasons', body: n > 1 ? `Season ${now.s} is out: ${n} episodes to watch` : `Season ${now.s} has started` } };
-  if (n > 1) return { told: now, found: { kind: 'episodes', body: `${n} new episodes of season ${now.s}` } };
+  if (started) return { told: now, found: { kind: 'seasons', season: now.s, body: n > 1 ? `Season ${now.s} is out: ${n} episodes to watch` : `Season ${now.s} has started` } };
+  if (n > 1) return { told: now, found: { kind: 'episodes', season: now.s, body: `${n} new episodes of season ${now.s}` } };
   const name = fresh[0].name && !/^episode \d+$/i.test(fresh[0].name) ? ` · ${fresh[0].name}` : '';
-  return { told: now, found: { kind: 'episodes', body: `New episode: S${now.s} E${fresh[0].episode_number}${name}` } };
+  return { told: now, found: { kind: 'episodes', season: now.s, body: `New episode: S${now.s} E${fresh[0].episode_number}${name}` } };
 }
 
 async function movieNews(key: string, i: ListItem, told: Told | undefined, region: string, seen: boolean): Promise<{ told: Told; found?: Found }> {
@@ -277,7 +279,7 @@ async function checkProfile(userId: string, profileId: string) {
     x.notices = [...x.notices, ...added].slice(-KEEP);
   });
   const some = added.slice(0, added.length > BURST ? BURST - 1 : BURST);
-  for (const n of some) await push(userId, profileId, { title: n.title, body: n.body, url: `/discover/${n.type}/${n.tmdbId}`, icon: n.poster ? `https://image.tmdb.org/t/p/w185${n.poster}` : undefined, tag: `${n.type}:${n.tmdbId}` });
+  for (const n of some) await push(userId, profileId, { title: n.title, body: n.body, url: `/discover/${n.type}/${n.tmdbId}${n.season ? `?season=${n.season}` : ''}`, icon: n.poster ? `https://image.tmdb.org/t/p/w185${n.poster}` : undefined, tag: `${n.type}:${n.tmdbId}` });
   if (added.length > some.length) await push(userId, profileId, { title: `${added.length - some.length} more new things in your list`, body: added.slice(some.length).map((n) => n.title).join(', ').slice(0, 200), url: '/library', tag: `more:${profileId}` });
 }
 

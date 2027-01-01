@@ -214,6 +214,8 @@ const item = (type, id, title) => ({
   r = await A('GET', '/api/notices/default/new?after=0');
   const by = Object.fromEntries(r.j.notices.map((n) => [n.title, n.body]));
   ok('new episode', by['Show 1'] === 'New episode: S1 E5 · The Storm', by);
+  const seasons = Object.fromEntries(r.j.notices.map((n) => [n.title, n.season]));
+  ok('which season to open', seasons['Show 1'] === 1 && seasons['Show 2'] === 2 && seasons['Film 1'] === undefined, seasons);
   ok('whole season', by['Show 2'] === 'Season 2 is out: 3 episodes to watch', by);
   ok('tonight’s isn’t out yet', !('Show 3' in by), by);
   ok('first ever episode', by['Show 4'] === 'Season 1 has started', by);
@@ -224,7 +226,7 @@ const item = (type, id, title) => ({
   ok('an old film on a service isn’t news', !('Film 4' in by) && !('Film 3' in by), by);
   ok(
     'five at once: three and a summary',
-    sent.length === 4 && /^2 more/.test(sent[3].m.title) && /^\/discover\/(tv|movie)\/\d$/.test(sent[0].m.url),
+    sent.length === 4 && /^2 more/.test(sent[3].m.title) && sent.slice(0, 3).every((x) => /^\/discover\/(tv\/\d\?season=\d|movie\/\d)$/.test(x.m.url)),
     sent,
   );
   ok('no keys in them', !JSON.stringify([sent, r.j]).includes('TMDBKEY'));

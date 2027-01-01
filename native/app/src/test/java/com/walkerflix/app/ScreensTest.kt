@@ -869,7 +869,7 @@ class WideScreensTest : Screens() {
         check(server.noticeAsks.single().endsWith("/new")) { server.noticeAsks }; check(jobs.allPendingJobs.single { it.id == com.walkerflix.app.data.Notices.JOB }.let { it.isPeriodic && it.isPersisted })
         tap("Cinema releases"); check("\"cinema\":false" in server.noticePrefs.values.single().toString()) { server.noticePrefs }
         tap("Send a test"); check(notes.size() == 1); notes.allNotifications.clear()
-        server.newNotices = """{"last":9,"notices":[{"id":8,"at":1,"kind":"seasons","title":"Harbour Lights","body":"Season 2 has started","type":"tv","tmdbId":200,"poster":"/a.jpg"},{"id":9,"at":1,"kind":"home","title":"Some Film","body":"Out now to watch at home","type":"movie","tmdbId":4}]}"""
+        server.newNotices = """{"last":9,"notices":[{"id":8,"at":1,"kind":"seasons","title":"Harbour Lights","body":"Season 2 has started","type":"tv","tmdbId":200,"season":2,"poster":"/a.jpg"},{"id":9,"at":1,"kind":"home","title":"Some Film","body":"Out now to watch at home","type":"movie","tmdbId":4}]}"""
         look(); check(server.noticeAsks.last().endsWith("after=7")) { server.noticeAsks }; val n = notes.getNotification("tv:200", 2)!!
         check(shadowOf(n).contentTitle == "Harbour Lights" && shadowOf(n).contentText == "Season 2 has started"); check(notes.getNotification("movie:4", 2) != null)
         look(); check(server.noticeAsks.last().endsWith("after=9")) { server.noticeAsks }
@@ -880,9 +880,9 @@ class WideScreensTest : Screens() {
         server.noticesFor["default"] = """{"last":10,"name":"Alex","notices":[$harbour]}"""; server.noticesFor[two] = """{"last":12,"name":"Sam","notices":[$harbour,{"id":12,"at":1,"kind":"home","title":"Some Film","body":"Out now to watch at home","type":"movie","tmdbId":4}]}"""
         look(); check(text("tv:200") in listOf("Alex and Sam · New episode: S2 E2", "Sam and Alex · New episode: S2 E2")) { text("tv:200") }; check(text("movie:4") == "Sam · Out now to watch at home") { text("movie:4") }
         kotlinx.coroutines.runBlocking { st.notices.turnOff(two) }; server.noticeAsks.removeIf { it == "stop" }; look(); check(text("tv:200") == "New episode: S2 E2") { text("tv:200") }; val asked = server.noticeAsks.size
-        // Pressed: its page.
+        // Pressed: its page, at that season's episodes.
         scenario!!.onActivity { a -> org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.Intent::class.java, shadowOf(n.contentIntent).savedIntent)) }
-        settle(2000); check(server.noticeAsks.size == asked); shot("notices-opened"); back(); see("Notifications on this device")
+        settle(2000); check(server.noticeAsks.size == asked); shot("notices-opened"); tap("1. Episode name 1"); settle(1500); see("Season 2"); check(!found("Season 1")) { "another season" }; shot("notices-episode"); back(); back(); see("Notifications on this device")
         tap("Notifications on this device"); check(server.noticeAsks.last() == "stop" && jobs.allPendingJobs.none { it.id == com.walkerflix.app.data.Notices.JOB }) { server.noticeAsks }
     }
     @Test fun newerVersions() {

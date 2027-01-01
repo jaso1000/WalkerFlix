@@ -23,6 +23,27 @@ require('./lib')({
       if (/off$/.test(u)) on = false;
       return (j({ on, ok: true }), true);
     }
+    const asked = /proxy.*tmdb$/.test(u) ? JSON.parse(b).path : '';
+    if (/^\/tv\/7\/season\/\d$/.test(asked)) {
+      const s = Number(asked.at(-1));
+      return (j({ episodes: [1, 2, 3, 4, 5, 6].map((e) => ({ id: s * 10 + e, season_number: s, episode_number: e, name: `Part ${e} of season ${s}`, air_date: '2024-01-05', overview: '' })) }), true);
+    }
+    if (asked === '/tv/7')
+      return (
+        j({
+          id: 7,
+          name: 'Some Show',
+          first_air_date: '2020-01-01',
+          seasons: [1, 2, 3].map((n) => ({ id: n, season_number: n, episode_count: 6, name: 'Season ' + n, air_date: '2024-01-05' })),
+          genres: [],
+          networks: [],
+          production_companies: [],
+          last_episode_to_air: { season_number: 3, episode_number: 6 },
+          external_ids: {},
+          results: [],
+        }),
+        true
+      );
     if (/proxy.*tmdb$/.test(u) && /^\/movie\/4$/.test(JSON.parse(b).path))
       return (
         j({
@@ -89,7 +110,16 @@ require('./lib')({
     await ev(`navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{wfOpen:'/discover/movie/4'}}))`);
     await zz(2000);
     ok('pressed: opens the title', (await ev('location.pathname')) === '/discover/movie/4', await ev('location.pathname'));
-    await ev('history.back()');
+    // A new season, pressed while that show is open at another one.
+    for (const s of [1, 3]) {
+      await ev(`navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{wfOpen:'/discover/tv/7?season=${s}'}}))`);
+      await zz(2000);
+      await see(`Part 1 of season ${s}`);
+    }
+    const top = await ev(`[...document.querySelectorAll('*')].filter((x)=>!x.children.length&&x.textContent.includes('Part 1 of season 3')).map((x)=>x.getBoundingClientRect().top).at(-1)`);
+    ok('pressed: at that season’s episodes', top > 0 && top < 500, top);
+    await shot('notices-season');
+    await ev('history.go(-3)');
     await zz(1500);
     await click('Notifications on this device', 900);
     ok('off again', calls.at(-1)[1] === 'browser/off' && !(await text()).includes('Send a test'), calls.at(-1));

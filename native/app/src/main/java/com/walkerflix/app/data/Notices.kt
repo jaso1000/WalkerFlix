@@ -41,7 +41,7 @@ import okhttp3.Request
 @Serializable
 data class NoticePrefs(val episodes: Boolean = true, val seasons: Boolean = true, val home: Boolean = true, val cinema: Boolean = true)
 @Serializable
-data class Notice(val id: Long, val title: String, val body: String, val type: String, val tmdbId: Int, val poster: String? = null)
+data class Notice(val id: Long, val title: String, val body: String, val type: String, val tmdbId: Int, val season: Int? = null, val poster: String? = null)
 @Serializable
 private data class NewNotices(val last: Long = 0, val notices: List<Notice> = emptyList(), val name: String? = null)
 
@@ -132,7 +132,7 @@ class Notices(private val ctx: Context, private val app: AppState) {
 
     private suspend fun show(n: Notice) {
         val art = withContext(Dispatchers.IO) { runCatching { Img.poster(n.poster)?.let { u -> Http.client.newCall(Request.Builder().url(u).build()).execute().use { r -> BitmapFactory.decodeStream(r.body!!.byteStream()) } } }.getOrNull() }
-        post("${n.type}:${n.tmdbId}", 2, n.title, n.body, Intent(ctx, MainActivity::class.java).setAction(OPEN_TITLE).setData(Uri.parse("walkerplay://discover/${n.type}/${n.tmdbId}")), art)
+        post("${n.type}:${n.tmdbId}", 2, n.title, n.body, Intent(ctx, MainActivity::class.java).setAction(OPEN_TITLE).setData(Uri.parse("walkerplay://discover/${n.type}/${n.tmdbId}${n.season?.let { "?season=$it" }.orEmpty()}")), art)
     }
     fun test() = post("test", 3, "WalkerFlix", "Notifications are working on this device.", Intent(ctx, MainActivity::class.java))
 
@@ -156,7 +156,7 @@ class Notices(private val ctx: Context, private val app: AppState) {
     }
 }
 
-/** About once an hour, as Android sees fit: less often while the phone is asleep. */
+/** Every 15 minutes or so, as Android sees fit: less often while the phone is asleep. */
 class NoticeJob : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     override fun onStartJob(p: JobParameters): Boolean {
