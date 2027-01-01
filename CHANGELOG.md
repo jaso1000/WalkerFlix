@@ -2,6 +2,23 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.99 (2027-01-02)
+
+Samsung and LG (beta), after going through every screen with the remote. These come with the server, so there's nothing to reinstall on the TV.
+
+### Changed
+
+- **Filters work with the remote.** Runtime, score and vote count have − and + buttons, and release dates are picked by year.
+- Settings that do nothing on these TVs are gone: notifications, mobile data and matching the frame rate.
+
+### Fixed
+
+- **Back no longer goes straight to closing the app.** It goes Home first, then to the menu, then asks.
+- Filters opened on the way out. It starts on the first choice now.
+- After a spin, the remote is on Open instead of Edit.
+- On a slower TV, a category could start on Filters instead of its first title.
+- "No credits found" could show for a moment while someone's page was loading, on the web too.
+
 ## 0.3.98 (2027-01-02)
 
 ### Added
