@@ -2,6 +2,27 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.98 (2027-01-02)
+
+### Added
+
+- **Backups.** Settings > Admin > Backups, in a browser. One is made every night, and one before each new version first runs. They hold every account, profile, list and setting, your service keys, watch history and stats.
+  - **Restore** any of them. How things are now is saved first, so you can undo it. Everyone signs in again afterwards.
+  - **Download** one, locked with a password you choose. It also moves everything to a new server, or between Docker and Windows.
+  - **A second copy** can go to another drive: mount a folder as `/backups` in Docker, or pick one in the Windows installer.
+  - Videos kept on the server and InfiniDysk's own settings aren't included. See [Backups](https://github.com/jaso1000/WalkerFlix#backups).
+
+### Changed
+
+- **People's pages start with what they're best known for**, on every app. Talk shows, one-off visits and small parts come later.
+- **On TV, Cast & Crew starts with the cast**, then directors and writers. Someone who did both is there once.
+
+### Fixed
+
+- The server didn't start with your own encryption key and a data folder that wasn't there yet.
+
+Update the server too: backups need it.
+
 ## 0.3.97 (2027-01-01)
 
 ### Added
