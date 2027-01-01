@@ -1176,7 +1176,7 @@ class TvScreensTest : Screens() {
     @Test fun tvWheel() {
         assumeTrue(BuildConfig.TV)
         server.wheel("w1", "Film night", (1..7).toList())
-        open(TV)
+        open(TV); see("Continue Watching"); settle()
         key(Key.DirectionLeft); key(Key.DirectionDown, 3); key(Key.DirectionCenter); settle(); see("Film night"); shot("spin")
         key(Key.DirectionCenter); settle(1500); focusedOn("Spin"); shot("spin-ready")
         key(Key.DirectionCenter); settle(400); shot("spin-spinning"); key(Key.DirectionCenter, 2); settle(6500); focusedOn("Open"); shot("spin-landed")
@@ -1191,7 +1191,7 @@ class TvScreensTest : Screens() {
     @Test fun tvFranchises() {
         assumeTrue(BuildConfig.TV)
         server.alsoSeen = MARVEL_SEEN
-        open(TV)
+        open(TV); see("Continue Watching"); settle()
         key(Key.DirectionLeft); key(Key.DirectionDown, 5); key(Key.DirectionCenter); settle(2000); see("Carry on"); focusedOn("Marvel Cinematic Universe"); shot("franchises")
         key(Key.DirectionDown); settle(); shot("franchises-down"); key(Key.DirectionUp); settle(); focusedOn("Marvel Cinematic Universe")
         key(Key.DirectionCenter); settle(2000); focusedOn("Resume"); see("Coming next"); shot("franchise")
@@ -1206,7 +1206,7 @@ class TvScreensTest : Screens() {
 
     @Test fun tvLetters() {
         assumeTrue(BuildConfig.TV)
-        longList(); open(TV)
+        longList(); open(TV); see("Continue Watching"); settle()
         key(Key.DirectionLeft); key(Key.DirectionDown); key(Key.DirectionCenter); settle(); see("9 Lives"); focusedOn("9 Lives"); shot("letters")
         key(Key.DirectionRight, 7); focusedOn("B") // onto the letters, at the row we were on
         key(Key.DirectionDown, 11); settle(); focusedOn("M"); see("M-show 1"); shot("letters-m")
@@ -1276,7 +1276,7 @@ class TvScreensTest : Screens() {
 
     @Test fun tvSearch() {
         assumeTrue(BuildConfig.TV)
-        open(TV)
+        open(TV); see("Continue Watching"); settle()
         key(Key.DirectionDown, 4) // well down Home
         key(Key.DirectionLeft); key(Key.DirectionUp); settle(400); shot("rail-search")
         key(Key.DirectionCenter); settle()

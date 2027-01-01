@@ -67,7 +67,7 @@ class ProfilePrefsTest {
         check(e.value.value.maxMbps == 0 && saved("p2")["maxMbps"].toString() == "0")
         // Frame rate: off to begin with, and off again sticks.
         check(saved("p2")["fitFps"].toString() == "true")
-        e.set(e.value.value.copy(matchFps = false)); wait { d.refresh() }
+        e.set(e.value.value.copy(matchFps = false)); wait { e.refresh(); d.refresh() }
         check(!d.value.value.matchFps)
     }
 
