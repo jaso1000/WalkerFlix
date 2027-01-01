@@ -2,6 +2,19 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.96 (2027-01-01)
+
+### Added
+
+- **Start over.** Part-way through a film or an episode, there's now a button beside Resume to play it from the beginning.
+- **Every rating at the top of the page.** IMDb, Rotten Tomatoes' critics (tomato) and audience (popcorn), TMDB and Metacritic, each with its icon. On a phone or the web, press one to open it there.
+- **Reviews.** What people wrote on TMDB, on every film and show. Press one to read all of it. Kids profiles don't get them.
+- **What an age rating means.** Press PG-13, say, to find out. It also leads to Common Sense Media's guide for parents, by a code to scan on TV.
+
+### Setting it up
+
+For all the scores, get a free [MDBList key](https://mdblist.com/preferences/) and add it in **Settings** under MDBList. Update the server too. An OMDb key still works: it gives IMDb, Rotten Tomatoes' critics and Metacritic, and is where the scores of single episodes come from.
+
 ## 0.3.95 (2027-01-01)
 
 ### Changed
