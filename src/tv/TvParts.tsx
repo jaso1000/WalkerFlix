@@ -40,7 +40,7 @@ export function HeroArt({ path, uri }: { path?: string | null; uri?: string }) {
 /** The title as its own logo, or its name until there is one. */
 export function TitleLogo({ logo, title, height, width = 300 }: { logo: { uri: string; aspect: number } | null | undefined; title: string; height: number; width?: number }) {
   if (logo === undefined) return <View style={{ height }} />;
-  if (logo) return <Image source={{ uri: logo.uri }} style={{ height, width }} contentFit="contain" contentPosition="bottom left" cachePolicy="memory-disk" accessibilityLabel={title} />;
+  if (logo) return <Image key={logo.uri} source={{ uri: logo.uri }} style={{ height, width }} contentFit="contain" contentPosition="bottom left" cachePolicy="memory-disk" accessibilityLabel={title} />;
   return (
     <View style={{ minHeight: height, justifyContent: 'flex-end' }}>
       <Text style={styles.name} numberOfLines={2}>

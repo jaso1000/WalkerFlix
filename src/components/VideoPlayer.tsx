@@ -86,13 +86,16 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
   const subRef = useRef(-1);
   const audioDelayRef = useRef(0);
   const sidRef = useRef('');
+  // The TV said it takes Dolby sound, and then couldn't play it.
+  const noDolby = useRef(false);
+  const dolbyNow = useRef(false);
   const sourceFor = useCallback(
     (start: number, audio: number) => {
       sidRef.current = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
       // Only Auto: a quality picked in the player is meant.
       const cell = qualityRef.current === 'auto' ? mobileLimits() : null;
       const fit = cell ? `${cell.maxHeight ? `&maxh=${cell.maxHeight}` : ''}${cell.maxMbps ? `&mbps=${cell.maxMbps}` : ''}` : '';
-      return `/api/stream/${stream.profileId}/play?path=${encodeURIComponent(stream.path)}&start=${Math.floor(start)}&audio=${audio}&q=${qualityRef.current}${qualityRef.current === 'auto' && onFastNetwork() ? '&net=fast' : ''}${playsHevc() ? '&hevc=1' : ''}${TV_TAKES}${fit}&sub=${subRef.current}&sid=${sidRef.current}&adelay=${Math.round(audioDelayRef.current * 1000)}`;
+      return `/api/stream/${stream.profileId}/play?path=${encodeURIComponent(stream.path)}&start=${Math.floor(start)}&audio=${audio}&q=${qualityRef.current}${qualityRef.current === 'auto' && onFastNetwork() ? '&net=fast' : ''}${playsHevc() ? '&hevc=1' : ''}${noDolby.current ? TV_TAKES.replace(/&sound=\w+/, '') : TV_TAKES}${fit}&sub=${subRef.current}&sid=${sidRef.current}&adelay=${Math.round(audioDelayRef.current * 1000)}`;
     },
     [stream.profileId, stream.path, stream.url]
   );
@@ -343,6 +346,7 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
       const feed = startFeed(`${url}&hold=1`, at, used, (m, cantShow) => recoverRef.current(m, cantShow), () => stuckRef.current(), (began, subsAt, sent, sound) => {
         setSent(sent as Quality | null);
         setSound((sound as SoundSent | null) ?? 'aac');
+        dolbyNow.current = !!sound && sound !== 'aac';
         setOffset(began);
         setSubZero(subsAt);
       });
@@ -580,6 +584,13 @@ export function VideoPlayer({ stream, request, showClose = true }: { stream: Str
     if (n > 4) return setError(message);
     // A dropped connection just needs asking again; a picture the browser choked on needs more.
     const undecodable = cantShow || (typeof document !== 'undefined' && !!document.querySelector('video')?.error);
+    // The sound first: plain stereo, before giving up on the picture.
+    if (undecodable && dolbyNow.current && !noDolby.current) {
+      noDolby.current = true;
+      breaks.current = [];
+      setLoading(true);
+      return restart(posRef.current.position, audioIndex);
+    }
     const at = posRef.current.position + (undecodable ? (n - 1) * 5 : 0);
     feedRef.current?.stop();
     setLoading(true);

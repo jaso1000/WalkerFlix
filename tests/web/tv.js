@@ -10,7 +10,7 @@ const KEY = { left: [37, 'ArrowLeft'], up: [38, 'ArrowUp'], right: [39, 'ArrowRi
 const UA = {
   samsung: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) AppleWebKit/537.36 (KHTML, like Gecko) 120.0.6099.5/9.0 TV Safari/537.36',
   lg: 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.270 Safari/537.36 WebAppManager',
-}[way];
+}[way === 'dolby' ? 'samsung' : way];
 const files = [],
   words = [],
   ended = [];
@@ -20,7 +20,7 @@ const sent = [];
 require('./lib')({
   // A real one's own player: a Samsung that takes the file, and an LG that won't.
   args: ['--autoplay-policy=no-user-gesture-required', ...(UA ? [`--user-agent=${UA}`] : [])],
-  port: { around: 9801, play: 9803, login: 9805, samsung: 9811, lg: 9813, show: 9815, pages: 9819 }[way],
+  port: { around: 9801, play: 9803, login: 9805, samsung: 9811, lg: 9813, dolby: 9821, show: 9815, pages: 9819 }[way],
   size: way === 'login' ? [1280, 720] : [1920, 1080],
   h: (u, q, b, j, r) => {
     if (u === '/api/auth/session' && !signedIn) return (j({ state: 'needs-login' }), true);
@@ -41,6 +41,10 @@ require('./lib')({
     }
     if (u.startsWith('/api/tab-order/')) return (j({ order: ['library', 'shows', 'movies', 'spin', 'franchises'] }), true);
     if (u.startsWith('/api/ratings/')) return (j({ imdb: 8.1, tomatoes: 91, popcorn: 88, metacritic: 74, mdblist: true }), true);
+    if (u.endsWith('/releases')) {
+      const release = (title) => ({ release: { service: 'indexer1', indexerName: 'x', title, size: 5e8, link: title, guid: title, pubDate: Date.now() - 9e8 }, score: 1, problems: [], notes: [], parsed: { audio: {}, hdr: {} } });
+      return (setTimeout(() => j({ releases: [release('Some.Film.1080p'), release('Some.Film.720p')], errors: [], failed: [] }), 4500), true);
+    }
     if (u.startsWith('/api/play/')) {
       if (q.method === 'POST') return (sent.push(JSON.parse(b)), j({ id: '00000000-0000-0000-0000-000000000001' }), true);
       const release = { service: 'indexer1', indexerName: 'x', title: 'Some.Film', size: 5e8, link: 'l', guid: 'g' };
@@ -51,7 +55,7 @@ require('./lib')({
     if (/\/subs$/.test(u)) return (j({ text: new URL(q.url, 'http://x').searchParams.get('from') === '0' ? 'WEBVTT\n\n00:00.000 --> 01:00.000\nAll hands on deck\n\n' : '', next: 60, done: true }), true);
     if (/\/api\/stream\/.*\/cast\/tok$/.test(u) && q.method === 'DELETE') return (ended.push(1), j({ ok: true }), true);
     if (u === '/api/cast/tok/file') {
-      if (way === 'lg') return (r.writeHead(200, { 'content-type': 'video/x-matroska' }), r.end('not a film'), true);
+      if (way === 'lg' || way === 'dolby') return (r.writeHead(200, { 'content-type': 'video/x-matroska' }), r.end('not a film'), true);
       const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? '');
       const a = m ? +m[1] : 0,
         z = m?.[2] ? +m[2] : clip.length - 1;
@@ -63,7 +67,9 @@ require('./lib')({
     if (/\/probe$/.test(u)) return (j({ duration: 5400, bitrate: 6e6, video: { codec: 'h264', width: 1920, height: 1080 }, chapters: [], audio: ['eng', 'fra'].map((language, index) => ({ index, language, codec: 'eac3', channels: 6, default: !index })), subs: [{ index: 0, codec: 'subrip', language: 'eng', default: false, forced: false, image: false }] }), true);
     if (/\/api\/stream\/.*\/play$/.test(u)) {
       const p = new URL(q.url, 'http://x').searchParams;
-      plays.push({ start: +p.get('start'), audio: p.get('audio'), net: p.get('net'), tall: p.get('tall'), sound: p.get('sound') });
+      plays.push({ start: +p.get('start'), audio: p.get('audio'), net: p.get('net'), tall: p.get('tall'), sound: p.get('sound'), q: p.get('q') });
+      // A TV that says it takes Dolby, and then can't play it.
+      if (way === 'dolby' && p.get('sound')) return (r.writeHead(200, { 'content-type': 'video/mp4', 'X-Stream-Start': p.get('start'), 'X-Stream-Quality': 'original', 'X-Stream-Sound': 'ac3' }), r.end(Buffer.alloc(200000, 7)), true);
       r.writeHead(200, { 'content-type': 'video/mp4', 'X-Stream-Start': p.get('start'), 'X-Subs-Start': p.get('start'), 'X-Stream-Quality': 'original' });
       r.end(clip);
       return true;
@@ -159,6 +165,7 @@ require('./lib')({
       await shot('tv-movies');
       // The letters: along past the end of a row, and landing on one goes there.
       ok('starts on a poster', await ev(`document.activeElement.hasAttribute('data-tv-item')`), await on());
+      ok('the first one, though the menu was over it', await ev(`document.activeElement===document.querySelector('[data-tv-item]')`), await on());
       await press('right', 9, 220);
       ok('right reaches the letters', await ev(`!!document.activeElement.closest('[data-testid=letters]')`), await on());
       const seen = await text();
@@ -305,6 +312,13 @@ require('./lib')({
       return;
     }
     if (way === 'show') {
+      await go('/discover/movie/401', 3000);
+      await press('right', 1);
+      for (let i = 0; i < 3 && (await on()) !== 'Choose release'; i++) await press('right', 1);
+      await press('ok', 1, 3500);
+      ok('choose release, still looking', (await text()).includes('Searching'), (await text()).slice(0, 200));
+      await zz(2500);
+      ok('on the first once they’re in', (await on()).includes('Some.Film.1080p'), await on());
       await go('/discover/tv/801', 3500);
       ok('starts on Play', /^(Play|Resume)/.test(await on()), await on());
       await shot('tv-show');
@@ -316,6 +330,15 @@ require('./lib')({
       await go('/discover/episode/801?s=1&e=3', 3000);
       ok('an episode starts on Play', (await on()) === 'Play', await on());
       await shot('tv-episode');
+      return;
+    }
+    if (way === 'dolby') {
+      await S('Page.addScriptToEvaluateOnNewDocument', { source: `const was=MediaSource.isTypeSupported.bind(MediaSource);MediaSource.isTypeSupported=(t)=>/ac-3|ec-3/.test(t)||was(t)` });
+      await go('/discover/movie/401', 3000);
+      await press('ok', 1, 7000);
+      ok('asked for with Dolby sound', plays[0]?.sound === 'eac3', plays);
+      ok('then plain stereo, the picture still as it is', plays.length === 2 && !plays[1].sound && plays[1].q === plays[0].q && plays[1].start === plays[0].start, plays);
+      ok('and it plays', (await ev(`document.querySelector('video')?.currentTime`)) > 0.5 && !(await text()).includes('Playback stopped'), (await text()).slice(0, 200));
       return;
     }
     if (UA) {

@@ -29,7 +29,7 @@ const WAYS = {
   'web/skip-bar': ['', 'wide'],
   'web/stuck': ['big', 'small'],
   'web/spin': ['phone', 'small', 'cover', 'side', 'fold', 'tablet', 'computer'],
-  'web/tv': ['around', 'play', 'login', 'show', 'pages', 'samsung', 'lg'],
+  'web/tv': ['around', 'play', 'login', 'show', 'pages', 'samsung', 'lg', 'dolby'],
   'web/windows-server': ['phone', 'wide'],
 };
 const DIRS = ['unit', 'server', 'web'];

@@ -58,6 +58,13 @@ function shows(e: HTMLElement) {
   const top = document.elementFromPoint(x, y);
   return !top || e.contains(top) || top.contains(e) || clipped(e, b);
 }
+/** The open menu is over where a page begins, until the page has the remote. */
+function startable(e: HTMLElement) {
+  if (shows(e)) return true;
+  const b = e.getBoundingClientRect();
+  const top = regionOf(e) || !onScreen(b) ? null : document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+  return !!top && !!regionOf(top) && !e.closest('[aria-hidden="true"],[inert]') && b.width > 1;
+}
 /** Scrolled out of sight in a list of its own, rather than covered. */
 function clipped(e: Element, b: Box) {
   const x = (b.left + b.right) / 2;
@@ -199,9 +206,11 @@ function bring(e: HTMLElement) {
 
 /** Something to start from: where you last were here, what the page asks for, or the first thing on it. */
 let since = 0;
+/** Where it settled for want of anything better. */
+let madeDo: HTMLElement | null = null;
 function start(now = false): HTMLElement | null {
   const root = stage();
-  const all = everything(root).filter(shows);
+  const all = everything(root).filter(startable);
   const page = all.filter((e) => !regionOf(e));
   const mine = page.length ? page : all;
   // Something new on top starts at its beginning; a page come back to, where it was left.
@@ -220,12 +229,16 @@ function start(now = false): HTMLElement | null {
   since ||= Date.now();
   if (!now && Date.now() - since < 2500) return null;
   since = 0;
+  madeDo = now ? null : (good ?? mine[0] ?? null);
   return good ?? mine[0] ?? null;
 }
 /** What had the focus is gone, or covered: a new page, a pop-up opened or closed. */
 function settle(pressed = false) {
   const e = now();
-  if (e && e !== document.body && stage().contains(e) && e.matches(PRESSABLE) && shows(e)) {
+  if (e && e !== document.body && stage().contains(e) && e.matches(PRESSABLE) && startable(e)) {
+    // What the page was waiting for has come, and nobody's moved since.
+    const better = e === madeDo ? everything(stage()).find((x) => x.closest('[data-tv-first]') && startable(x)) : null;
+    if (better) return (madeDo = null), focus(better);
     guard(e);
     if (past[past.length - 1] !== e) focus(e, false);
     return;
@@ -326,6 +339,7 @@ function onKey(e: KeyboardEvent) {
   }
   const a = KEYS[e.keyCode];
   if (!a) return;
+  madeDo = null;
   document.documentElement.classList.remove('tv-mouse');
   if (stage() === document.body && handle(a, e.repeat)) return stop();
   if (MOVES.has(a)) {

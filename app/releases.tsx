@@ -15,6 +15,7 @@ import { chooseKeep, keepReleases } from '../src/lib/keep';
 import { findReleases, setPlayRequest, takePlayRequest } from '../src/lib/playSession';
 import { Failed, loadFailed, ScoredRelease } from '../src/lib/stream';
 import { releaseTags } from '../src/lib/releaseParse';
+import { tvFirst } from '../src/tv/tv';
 import { colors } from '../src/theme/colors';
 
 function age(pubDate?: number): string {
@@ -124,7 +125,7 @@ export default function ReleasesScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.topBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.iconButton} onPress={() => router.back()} accessibilityLabel="Back">
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.topBarTitle} numberOfLines={1}>
@@ -143,6 +144,7 @@ export default function ReleasesScreen() {
         </View>
       ) : (
         <FlatList
+          {...tvFirst}
           data={ranked}
           keyExtractor={(r) => r.release.guid}
           contentContainerStyle={styles.list}
