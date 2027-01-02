@@ -65,25 +65,30 @@ class Api(private val session: Session, private val onLocked: (path: String) -> 
     private val JSON_TYPE = "application/json".toMediaType()
 
     suspend fun raw(method: String, path: String, body: JsonElement? = null, server: String = session.server, auth: Boolean = true, quick: Boolean = false): JsonElement =
+        send(method, path, body?.let { json.encodeToString(JsonElement.serializer(), it).toRequestBody(JSON_TYPE) }, server, auth, quick) { read(it) }
+    /** Sends a file. */
+    suspend fun upload(path: String, file: ByteArray): JsonElement = send("POST", path, file.toRequestBody("application/octet-stream".toMediaType())) { read(it) }
+    /** Asks for a file, and writes it out. */
+    suspend fun download(path: String, body: JsonElement, to: java.io.OutputStream) { send("POST", path, json.encodeToString(JsonElement.serializer(), body).toRequestBody(JSON_TYPE)) { res -> res.body!!.byteStream().use { it.copyTo(to) } } }
+
+    private fun read(res: okhttp3.Response): JsonElement = runCatching { json.parseToJsonElement(res.body?.string().orEmpty()) }.getOrNull() ?: JsonObject(emptyMap())
+    private suspend fun <T> send(method: String, path: String, rb: okhttp3.RequestBody?, server: String = session.server, auth: Boolean = true, quick: Boolean = false, answer: (okhttp3.Response) -> T): T =
         withContext(Dispatchers.IO) {
             val b = Request.Builder().url(server + path)
             if (!auth) b.tag(Routes.Direct::class.java, Routes.Direct)
             if (auth) session.token?.let { b.header("Authorization", "Bearer $it").header("X-WalkerFlix-Device", deviceHeader).header("X-WalkerFlix-Version", com.walkerflix.app.BuildConfig.VERSION_NAME) }
-            val rb = body?.let { json.encodeToString(JsonElement.serializer(), it).toRequestBody(JSON_TYPE) }
             b.method(method, rb ?: if (method == "GET" || method == "DELETE") null else "{}".toRequestBody(JSON_TYPE))
             (if (quick) Http.client.newBuilder().callTimeout(6, TimeUnit.SECONDS).build() else Http.client).newCall(b.build()).execute().use { res ->
-                val text = res.body?.string().orEmpty()
-                val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull()
                 // Not from an answer kept earlier: what it says may have changed since.
                 if (auth && res.networkResponse != null) res.header("X-WalkerFlix-Limits")?.let { onRules(when (res.header("X-WalkerFlix-No-DTS")) { "1" -> true; "0" -> false; else -> null }, it) }
                 if (!res.isSuccessful) {
-                    val msg = (parsed as? JsonObject)?.get("error")?.jsonPrimitive?.content ?: "Server error ${res.code}"
+                    val msg = (read(res) as? JsonObject)?.get("error")?.jsonPrimitive?.content ?: "Server error ${res.code}"
                     // Only the server's own "your session is gone" carries this header; a wrong password doesn't.
                     if (res.code == 403 && auth && res.header("X-WalkerFlix-Locked") != null) onLocked(path)
                     if (res.code == 401 && auth && res.header("WWW-Authenticate") != null) onSignedOut()
                     throw ApiError(msg, res.code)
                 }
-                parsed ?: JsonObject(emptyMap())
+                answer(res)
             }
         }
 

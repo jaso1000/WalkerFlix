@@ -377,6 +377,8 @@ export default function DiscoverDetailScreen() {
       });
     if (forOthers) options.push(toOthers);
     if (canHide) options.push({ label: 'Hide from kids', detail: 'They won’t see it anywhere', icon: 'eye-off-outline', onPress: () => void hideFromKids({ tmdbId, type: mediaType, title, poster: posterUrl, year }) });
+    // Elsewhere, from the poster itself. Once the menu has closed, so that Back comes to this button.
+    if (isTv && poster) options.push({ label: 'Posters', icon: 'image-outline', onPress: () => void setTimeout(() => router.push({ pathname: '/gallery', params: { mediaType, tmdbId: String(tmdbId), fallbackPosterUrl: poster } }), 250) });
     setMenu({ title, options });
   };
   const openWatched = (which: number | null = season) => {
@@ -566,7 +568,8 @@ export default function DiscoverDetailScreen() {
             ) : realSeasons.length ? (
               <TvButton icon={seriesSeen ? 'eye' : 'eye-outline'} tint={seriesSeen ? colors.success : undefined} busy={marking} label={seriesSeen ? 'Watched' : 'Mark watched'} onPress={() => openWatched()} />
             ) : null}
-            {canKeep || forOthers || canHide ? <TvButton icon="ellipsis-horizontal" label="More" onPress={openMore} /> : null}
+            {canKeep || forOthers || canHide || poster ? <TvButton icon="ellipsis-horizontal" label="More" onPress={openMore} /> : null}
+            {film ? null : <TvServices beside providers={streamingProviders(watchProviders?.[region])} />}
           </TvActions>
           {film ? <TvServices providers={streamingProviders(watchProviders?.[region])} /> : null}
         </TvPage>

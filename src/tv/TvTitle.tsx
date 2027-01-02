@@ -78,12 +78,13 @@ export const TvActions = ({ children }: { children: ReactNode }) => (
   </View>
 );
 
-export function TvServices({ providers }: { providers: TmdbWatchProvider[] }) {
+/** `beside`: after a show's buttons, as its page has no room for another line. */
+export function TvServices({ providers, beside }: { providers: TmdbWatchProvider[]; beside?: boolean }) {
   if (!providers.length) return null;
   return (
-    <View style={styles.services}>
-      <Text style={styles.genres}>Also streaming on</Text>
-      {providers.slice(0, 6).map((p) => (
+    <View style={[styles.services, beside && { marginTop: 0, marginLeft: 8 }]}>
+      <Text style={styles.genres}>{beside ? 'Also on' : 'Also streaming on'}</Text>
+      {providers.slice(0, beside ? 4 : 6).map((p) => (
         <Image key={p.provider_id} source={{ uri: tmdbImageUrl(p.logo_path ?? undefined, 'w185') }} style={styles.service} accessibilityLabel={p.provider_name} />
       ))}
     </View>

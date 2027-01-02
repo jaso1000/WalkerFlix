@@ -175,39 +175,63 @@ suspend fun Tmdb.filtered(f: Filters, media: String, region: String, page: Int):
 }
 
 /**
- * What Top Picks is based on: everything watched and everything in My List, newest first and taking
- * turns, so the Home row (the first 10) is about half and half. None of it is ever a pick. The web's
- * picksInput and picksPage have the same rules.
+ * What Top Picks goes by: everything watched and everything in My List, taking turns between what was watched
+ * last, what was added last and any of it from any time, other ones each day. None of it is ever a pick. The
+ * web's is src/lib/picks.ts, with the same rules.
  */
-fun pickSeeds(w: WatchState): List<Pair<String, Int>> = interleave(
-    w.progress.values.sortedByDescending { it.updatedAt }.map { it.type to it.tmdbId }.distinct(),
-    w.list.sortedByDescending { it.addedAt }.map { it.type to it.tmdbId }.distinct(),
-).distinct()
+fun pickSeeds(w: WatchState, day: Long = System.currentTimeMillis() / 86_400_000): List<Pair<String, Int>> {
+    val watched = w.progress.values.sortedByDescending { it.updatedAt }.map { it.type to it.tmdbId }.distinct()
+    val added = w.list.sortedByDescending { it.addedAt }.map { it.type to it.tmdbId }.distinct()
+    val any = (watched + added).distinct().shuffled(kotlin.random.Random(day))
+    return any.flatMapIndexed { i, x -> listOfNotNull(watched.getOrNull(i), added.getOrNull(i), x) }.distinct()
+}
 
-private const val PICK_BATCH = 10
+private const val PICK_BATCH = 12
 
 /**
- * A page of picks. Each batch of 10 titles gives two pages (TMDB has two pages of recommendations for
- * each), then come the next 10, further back. In a page: recommended by more of them first, then
- * higher in each list.
+ * A page of picks. Each batch of titles gives two pages (TMDB has two pages of recommendations for each), then
+ * come the next, until everything there is has been used. [mixPicks] puts a page in order.
  */
 suspend fun Tmdb.picksPage(seeds: List<Pair<String, Int>>, media: String, page: Int): Paged = coroutineScope {
     val from = seeds.filter { media == "all" || it.first == media }
     val lists = from.drop((page - 1) / 2 * PICK_BATCH).take(PICK_BATCH)
         .map { (t, id) -> async { runCatching { recommendations(t, id, (page - 1) % 2 + 1) } } }.map { it.await() }
     if (lists.isNotEmpty() && lists.all { it.isFailure }) throw lists.first().exceptionOrNull()!!
-    val score = LinkedHashMap<String, Pair<TmdbItem, Double>>()
-    lists.forEachIndexed { li, l ->
-        l.getOrNull().orEmpty().forEachIndexed { i, x ->
-            val k = "${x.typeOr("movie")}:${x.id}"
-            score[k] = x to (score[k]?.second ?: 0.0) + 30 - i - li * 0.5
+    Paged(mixPicks(lists.map { it.getOrNull().orEmpty() }, seeds.toSet()), (from.size + PICK_BATCH - 1) / PICK_BATCH * 2)
+}
+
+/**
+ * Puts what each title led to in one order. Being suggested by several of them helps, but each pick makes the
+ * next from the same titles, or of the same kind, wait its turn: one animated film doesn't fill the row.
+ */
+fun mixPicks(lists: List<List<TmdbItem>>, skip: Set<Pair<String, Int>>): List<TmdbItem> {
+    class Found(val item: TmdbItem, var best: Int, val from: MutableList<Int>)
+    val all = LinkedHashMap<Pair<String, Int>, Found>()
+    lists.forEachIndexed { n, l ->
+        l.forEachIndexed { i, x ->
+            val k = x.typeOr("movie") to x.id
+            if (x.posterPath != null && k !in skip) all.getOrPut(k) { Found(x, 0, mutableListOf()) }.let { it.best = maxOf(it.best, 30 - i); it.from += n }
         }
     }
-    val known = seeds.map { "${it.first}:${it.second}" }.toSet()
-    Paged(
-        score.entries.filter { it.key !in known && it.value.first.posterPath != null }.sortedByDescending { it.value.second }.map { it.value.first },
-        (from.size + PICK_BATCH - 1) / PICK_BATCH * 2,
-    )
+    val left = all.values.toMutableList()
+    val used = IntArray(lists.size)
+    val out = mutableListOf<TmdbItem>()
+    while (left.isNotEmpty()) {
+        val near = out.takeLast(5)
+        val top = left.maxBy { x ->
+            val alike = near.sumOf { likeness(x.item.genreIds, it.genreIds) } / 5
+            (x.best + 4 * minOf(x.from.size - 1, 3)) / (1 + x.from.map { used[it] }.average()) * (1 - 0.8 * alike)
+        }
+        left.remove(top)
+        top.from.forEach { used[it]++ }
+        out += top.item
+    }
+    return out
+}
+/** 0 to 1: how many of their genres two titles share. */
+private fun likeness(a: List<Int>, b: List<Int>): Double {
+    val both = a.count { it in b }
+    return if (both == 0) 0.0 else both.toDouble() / (a.size + b.size - both)
 }
 
 suspend fun Tmdb.newAtHome(region: String): List<TmdbItem> = discover(

@@ -415,6 +415,68 @@ class PhoneScreensTest : Screens() {
         if (tv) { key(Key.DirectionUp); check(ui.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().isNotEmpty()) { "nothing to move from" }; shot("admin-cleared") }
     }
 
+    /** Admin > Backups, as on the web: the list, one now, nightly, the second folder's password, and going back to one. */
+    @Test fun backups() {
+        val tv = BuildConfig.TV
+        open(if (tv) TV else "w400dp-h860dp-port-xxhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        val asks = server.deviceCalls
+        fun press(text: String) { ui.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)))).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(700) }
+        fun type(text: String, then: String) { settle(300); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput(text); press(then) }
+        server.onWindows = server.WINDOWS
+        app.external.value = com.walkerflix.app.ui.Screen.Settings("admin"); settle(1500); see("DEVICES (4)")
+        if (tv) { key(Key.DirectionDown, 12); key(Key.DirectionUp, 1) } else scrollTo("Check for updates")
+        see("WINDOWS SERVER (BETA)"); see("Backups"); shot("admin-windows"); press("Check for updates"); see("0.9.0 is out"); check(asks.last().startsWith("POST look")) { asks.last() }
+        press("Update to 0.9.0"); see("Someone is watching, and it will stop for them."); press("Update"); check(asks.last().startsWith("POST update")) { asks.last() }
+        app.external.value = com.walkerflix.app.ui.Screen.Settings("backups"); settle(1200)
+        see("BACKUPS (3)"); see("Before an update · 793 KB"); see("Set a password to turn it on"); check(found("Restore from a file") == !tv); shot("backups")
+        if (tv) { focusedOn("Back up every night"); key(Key.DirectionCenter); settle(600) } else tap("Back up every night")
+        check(asks.last() == "PUT/auto {\"on\":false}") { asks.last() }
+        if (tv) { key(Key.DirectionDown, 2); key(Key.DirectionCenter); settle(600) } else tap("Back up now")
+        see("BACKUPS (4)"); check(asks.last().startsWith("POST ")) { asks.last() }
+        press("Save a copy in the second folder"); see("Choose a password"); type("short", "Next"); see("Use a password of at least 8 characters.")
+        press("Save a copy in the second folder"); type("a good long one", "Next"); see("Type it again"); shot("backups-password"); type("a good lnog one", "Turn on"); see("Those passwords weren’t the same. Try again.")
+        check(asks.none { it.startsWith("PUT/second") }) { asks.toString() }
+        press("Save a copy in the second folder"); type("a good long one", "Next"); type("a good long one", "Turn on"); see("Locked with your password"); check(asks.last() == "PUT/second {\"password\":\"a good long one\"}") { asks.last() }
+        press("Before an update · 793 KB"); check(found("Save to this device") == !tv); shot("backups-menu"); press("Delete"); see("This can’t be undone."); press("Delete"); see("BACKUPS (3)"); check(asks.last().startsWith("DELETE/u1")) { asks.last() }
+        // A locked one: the wrong password, then the right one. Everyone's signed out after.
+        press("Made by you · 793 KB · Second folder · Needs its password"); press("Restore"); see("Everyone has to sign in again"); shot("backups-restore"); press("Restore"); see("This backup’s password"); type("nope", "Restore"); see("Wrong password, or the file is damaged.")
+        press("Made by you · 793 KB · Second folder · Needs its password"); press("Restore"); press("Restore"); type("right one", "Restore"); settle(1500)
+        check(!app.session.signedIn && !found("BACKUPS (3)")) { "still signed in" }
+    }
+    /** A backup's bytes, out of the server and back into it. */
+    @Test fun backupFiles() {
+        open(if (BuildConfig.TV) TV else "w400dp-h860dp-port-xxhdpi"); val s = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state.server
+        val out = java.io.ByteArrayOutputStream()
+        kotlinx.coroutines.runBlocking { s.downloadBackup("f1", null, out); check(out.toString() == "locked file") { out.toString() }; val r = s.uploadBackup("a file".toByteArray()); check(r.id == "x1" && r.list.size == 4) { "$r" } }
+        check(server.deviceCalls.last() == "POST/upload a file") { server.deviceCalls.last() }
+    }
+
+    /** Settings > Sort titles into profiles. */
+    @Test fun sortTitles() {
+        val tv = BuildConfig.TV
+        open(if (tv) TV else "w400dp-h860dp-port-xxhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1200); see("Sort titles into profiles"); shot("settings-sort"); ui.onAllNodesWithText("Sort titles into profiles").onLast().performClick(); settle(1200)
+        see("Pick who each title belongs to."); check(ui.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty())
+        if (tv) { focusedOn("All"); key(Key.DirectionDown); key(Key.DirectionRight); key(Key.DirectionCenter); settle(600) } else { ui.onAllNodesWithText("Robin").onFirst().performClick(); settle(600) }
+        see("1 of"); see("Apply 1"); shot("sort")
+        ui.onAllNodesWithText("Still to do").onLast().performClick(); settle(600); ui.onAllNodesWithText("Picked").onLast().performClick(); settle(600); check(ui.onAllNodesWithText("Robin").fetchSemanticsNodes().size == 1) { "not just the one" }
+        ui.onAllNodesWithText("Apply 1").onLast().performClick(); settle(600); see("Sort 1 title?"); see("1 will leave Sam."); shot("sort-apply"); ui.onAllNodesWithText("Apply").onLast().performClick(); settle(1500)
+        see("1 moved, and 1 kept in Sam too."); check(server.deviceCalls.last().let { it.startsWith("move {") && "\"to\":[\"p2\"]" in it }) { server.deviceCalls.last() }
+    }
+
+    /** Settings > Lock this device to a profile, and out again with the password. */
+    @Test fun lockHere() {
+        open(if (BuildConfig.TV) TV else "w400dp-h860dp-port-xxhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        fun press(text: String) { ui.onAllNodes(hasClickAction() and (hasText(text) or hasAnyDescendant(hasText(text)))).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(700) }
+        app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); if (!BuildConfig.TV) scrollTo("Lock this device to a profile")
+        press("Lock this device to a profile"); see("Lock this device to who?"); press("Robin"); see("Lock to Robin?"); shot("lock-device"); press("Lock this device")
+        repeat(30) { if (app.profile.value?.id != "p2") settle(500) }; settle(1000); check(app.profile.value?.id == "p2" && server.deviceCalls.last() == "lock {\"profileId\":\"p2\"}") { server.deviceCalls.toString() }
+        app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); if (!BuildConfig.TV) scrollTo("Unlock this device")
+        press("Unlock this device"); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("nope"); press("Unlock"); see("That password isn’t right."); shot("unlock-device")
+        ui.onAllNodes(hasSetTextAction()).onLast().performTextClearance(); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("right"); press("Unlock"); settle(1500)
+        see("Who’s watching?"); see("Sam"); see("Robin")
+    }
+
     /** The admin turned playing off, or locked this device to a profile, while it was in use. */
     @Test fun changedFromAfar() {
         open(if (BuildConfig.TV) TV else "w360dp-h780dp-port-xhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
@@ -423,7 +485,7 @@ class PhoneScreensTest : Screens() {
         server.lock = "p2"; app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 4); settle(1500); runCatching { app.external.value = com.walkerflix.app.ui.Screen.Player(PlayRequest("movie", 4, "y")) }
         repeat(30) { if (app.profile.value?.id != "p2") settle(500) }; settle(1000)
         check(app.profile.value?.id == "p2") { "still ${app.profile.value?.name}" }
-        app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); see("This device is locked to Robin. The admin can unlock it from Settings > Admin on another device."); check(!found("Switch profile") && !found("InfiniDysk (streaming)") && !found("SERVICES") && !found("Change Password") && !found("Import My List & History")); shot("locked-settings")
+        app.external.value = com.walkerflix.app.ui.Screen.Section("settings"); settle(1500); see("This device is locked to Robin."); see("Unlock this device"); check(!found("Switch profile") && !found("InfiniDysk (streaming)") && !found("SERVICES") && !found("Change Password") && !found("Import My List & History")); shot("locked-settings")
     }
 
     /** Play skips releases without this language: the profile's, and told to the server with Play. */

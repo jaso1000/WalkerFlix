@@ -82,7 +82,8 @@ const outAcross = (e: Element, b: Box, but?: Element) =>
     const x = (b.left + b.right) / 2;
     return x < c.left || x > c.right;
   });
-const everything = (root: Element) => [...root.querySelectorAll<HTMLElement>(PRESSABLE)].filter((e) => e.tabIndex >= 0 || isField(e));
+// React Native Web gives a button a tabindex of -1 as it puts the focus back after a pop-up. It's still a button.
+const everything = (root: Element) => [...root.querySelectorAll<HTMLElement>(PRESSABLE)].filter((e) => e.tabIndex >= 0 || isField(e) || e.tagName === 'BUTTON');
 
 function nearest(from: HTMLElement, way: 'left' | 'right' | 'up' | 'down'): HTMLElement | null {
   const root = stage();

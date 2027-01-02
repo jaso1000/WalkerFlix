@@ -51,7 +51,7 @@ internal fun UsersPage(app: AppState, back: () -> Unit) {
                     }
                 }
                 error?.let { Hint(it, C.danger) }
-                ActionButton("Add account", Ion.personAddOutline, initial = true) { open = "new" }
+                ActionButton("Add account", Ion.personAddOutline, wide = true, initial = true) { open = "new" }
             }
         }
     } }

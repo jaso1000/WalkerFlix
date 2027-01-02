@@ -1,6 +1,6 @@
 // Locking this device to one profile (a child's iPad): it opens as that profile every time, and getting out
 // takes the account's password. The server holds the lock (server/src/deviceLock.ts), so nothing done in the
-// browser undoes it. Web only: the apps have Android's own.
+// browser undoes it. The Android apps' is native/.../ui/DeviceLock.kt.
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { alert, menu } from '../lib/alert';

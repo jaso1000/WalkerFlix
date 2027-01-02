@@ -91,9 +91,10 @@ require('./lib')({
     if (/proxy.*tmdb$/.test(u)) {
       const p = JSON.parse(b).path;
       if (/^\/discover/.test(p)) found.push(JSON.parse(b));
-      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', budget: 180000000, revenue: 855301806, belongs_to_collection: { id: 77, name: 'The Lighthouse Collection' }, backdrop_path: '/b.jpg', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
+      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], poster_path: '/p.jpg', release_date: '2020-01-01', budget: 180000000, revenue: 855301806, belongs_to_collection: { id: 77, name: 'The Lighthouse Collection' }, backdrop_path: '/b.jpg', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
       if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', last_air_date: '2026-06-01', status: 'Returning Series', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { results: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
       if (/^\/tv\/\d+\/season\/\d+$/.test(p)) return (j({ episodes: names.slice(0, 8).map((name, i) => ({ id: 7000 + i, name, season_number: +p.split('/')[4], episode_number: i + 1, air_date: '2020-01-0' + (i + 1), runtime: 48, vote_average: 8, overview: 'The story of ' + name + '.', crew: [], guest_stars: names.slice(3, 8).map((n, id) => ({ id, name: n, character: 'A guest' })) })) }), true);
+      if (/^\/movie\/\d+\/images$/.test(p)) return (j({ posters: [1, 2, 3, 4].map((n) => ({ file_path: `/g${n}.jpg` })) }), true);
       if (/^\/person\/\d+$/.test(p)) return (j({ id: 3, name: 'Robin Vale', known_for_department: 'Acting', biography: 'Grew up by the sea. '.repeat(30) }), true);
       if (/combined_credits/.test(p)) return (j({ cast: row(100, 'movie').map((x, i) => ({ ...x, character: 'Skipper', vote_average: 9 - i / 10, vote_count: i === 4 ? 9000 : 10 - i / 2 })), crew: [] }), true);
       if (/certification/.test(p)) return (j({ certifications: { US: [{ certification: 'PG-13', meaning: 'Some things may not suit children under 13.', order: 3 }] } }), true);
@@ -294,7 +295,9 @@ require('./lib')({
       ok('opened, not on the way out', /^Popularity/.test(await on()), await on());
       await shot('tv-filters');
       await press('back', 1, 900);
-      ok('closed again', !(await ev(`!!document.querySelector('[aria-modal=true]')`)) && /^Filters/.test(await on()), await on());
+      await press('down', 1, 400);
+      await press('up', 1, 400);
+      ok('closed again, and it can be got back to', !(await ev(`!!document.querySelector('[aria-modal=true]')`)) && /^Filters/.test(await on()), await on());
       await press('ok', 1, 900);
       await press('down', 1);
       ok('a year', /^From: Any/.test(await on()), await on());
@@ -323,6 +326,17 @@ require('./lib')({
       const known = await order([names[4], names[0], names[1]]);
       ok('what they’re best known for first, not best rated', known[0] > 0 && known[0] < known[1] && known[1] < known[2], known);
       await shot('tv-person');
+      // Held: the same menu as on any other card.
+      for (let i = 0; i < 6 && !names.includes(await on()); i++) await press('down', 1, 300);
+      const hold = async () => {
+        await S('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        for (let i = 0; i < 8; i++) (await zz(120), await S('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, autoRepeat: true }));
+        await S('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await zz(700);
+      };
+      await hold();
+      ok('a film of theirs, held', /(Add to|Remove from) My List/.test(await text()), await on());
+      await press('back', 1, 700);
       await go('/discover/movie/402', 3500);
       const row = await order(['Cast & Crew', 'Driftwood', 'Dana Lens', 'Ada Reel']);
       ok('the cast, then the director, then the writer', row[0] > 0 && row.every((x, i) => !i || x > row[i - 1]), row);
@@ -332,6 +346,22 @@ require('./lib')({
       ok('the collection it’s part of', (await on()) === 'Part of the Lighthouse Collection' && (await inView()), await on());
       await zz(500);
       await shot('tv-collection-banner');
+      // More > Posters, and along them with the remote.
+      const button = /^(Play|Resume|Start over|Choose release|My List|In My List|Mark watched|Watched|More)$/;
+      for (let i = 0; i < 12 && !button.test(await on()); i++) await press('up', 1, 450);
+      ok('up at the buttons', button.test(await on()), await on());
+      for (let i = 0; i < 8 && (await on()) !== 'More'; i++) await press('right', 1, 200);
+      await press('ok', 1, 900);
+      for (let i = 0; i < 6 && (await on()) !== 'Posters'; i++) await press('down', 1, 200);
+      ok('posters under More', (await on()) === 'Posters', await on());
+      await press('ok', 1, 1800);
+      ok('the posters', (await path()) === '/gallery' && (await text()).includes('1 / 4'), [await path(), (await text()).slice(0, 80)]);
+      await press('right', 2, 500);
+      ok('along them', (await text()).includes('3 / 4'), (await text()).slice(0, 80));
+      await shot('tv-posters');
+      await press('back', 1, 1200);
+      ok('Back: the film again', (await path()) === '/discover/movie/402' && (await on()) === 'More', [await path(), await on()]);
+      for (let i = 0; i < 12 && !/^Part of/.test(await on()); i++) await press('down', 1, 450);
       await press('down', 1, 600);
       await shot('tv-film-details');
       await press('up', 1, 600);

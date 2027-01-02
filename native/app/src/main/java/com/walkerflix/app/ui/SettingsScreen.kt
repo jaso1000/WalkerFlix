@@ -45,6 +45,9 @@ fun SettingsScreen(app: AppState, nav: Nav) {
     var me by keep("me") { mutableStateOf<SessionState?>(null) }
     val configs = keep("configs") { mutableStateMapOf<String, ServiceConfig>() }
     var leaving by remember { mutableStateOf(false) }
+    var locking by remember { mutableStateOf(false) }
+    var unlocking by remember { mutableStateOf(false) }
+    val profiles by app.profiles.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { app.updates.look() }
     LaunchedEffect(Unit) {
@@ -53,11 +56,12 @@ fun SettingsScreen(app: AppState, nav: Nav) {
     }
     Page(sections.name("settings"), null, Ion.settings) {
         Body {
-            me?.lock?.let { Hint("This device is locked to ${it.name}. The admin can unlock it from Settings > Admin on another device.") }
+            me?.lock?.let { Hint("This device is locked to ${it.name}.") }
             if (me?.lock == null) GroupLabel("PROFILES")
             if (me?.lock == null) CardBlock {
                 ListRow("Switch profile", "Watching as ${profile?.name ?: ""}", icon = Ion.peopleOutline, tint = C.brand, chevron = true, divider = false, initial = true) { nav.go(Screen.Who()) }
                 ListRow("Manage profiles", "Names, pictures, kids and PINs", icon = Ion.personAddOutline, tint = C.brand, chevron = true) { nav.go(Screen.Who(manage = true)) }
+                if (profiles.size > 1 && profile?.kids == null) ListRow("Sort titles into profiles", "Move ${profile?.name}’s list and watch history to other profiles", icon = Ion.gitBranchOutline, tint = C.brand, chevron = true) { nav.go(Screen.Settings("sort")) }
             }
             GroupLabel("YOUR PROFILE")
             CardBlock {
@@ -73,6 +77,8 @@ fun SettingsScreen(app: AppState, nav: Nav) {
                 ListRow("Connection", if (atHome) "Local address" else app.session.server, icon = Ion.serverOutline, chevron = true, divider = false) { nav.go(Screen.Settings("connection")) }
                 if (!BuildConfig.TV) ListRow("Downloads", "Saved on this device", icon = Ion.downloadOutline, tint = C.green, chevron = true) { nav.section("downloads") }
                 ListRow("App Updates", newer?.let { "New update available: ${it.version}" } ?: "You have ${BuildConfig.VERSION_NAME}", icon = Ion.arrowDownCircle, tint = if (newer != null) C.accent else C.textSecondary, chevron = true) { nav.go(Screen.Settings("updates")) }
+                if (me != null && me?.lock == null) ListRow("Lock this device to a profile", "For a child’s tablet", icon = Ion.lockClosedOutline, tint = C.brand, chevron = true) { locking = true }
+                if (me?.lock != null) ListRow("Unlock this device", "With your account’s password", icon = Ion.lockOpenOutline, tint = C.brand) { unlocking = true }
             }
             if (me?.role == "admin") {
                 GroupLabel("SERVER")
@@ -99,6 +105,8 @@ fun SettingsScreen(app: AppState, nav: Nav) {
             Hint("WalkerFlix ${BuildConfig.VERSION_NAME}${if (BuildConfig.TV) " for Android TV" else ""}", C.textMuted)
         }
     }
+    if (locking) LockMenu(app, profiles) { locking = false }
+    if (unlocking) UnlockPrompt(app, nav) { unlocking = false }
     if (leaving) Confirm("Log out?", "You’ll need your password to sign in on this device again.", "Log out", { leaving = false }) { scope.launch { app.logout(); nav.replace(Screen.Login) } }
 }
 
@@ -113,6 +121,8 @@ fun SettingsPage(app: AppState, nav: Nav, page: String, arg: String) {
         "password" -> PasswordPage(app, back)
         "admin" -> AdminPage(app, nav, back)
         "users" -> UsersPage(app, back)
+        "backups" -> BackupsPage(app, nav, back)
+        "sort" -> SortPage(app, back)
         "kept" -> KeptPage(app, nav, back)
         "stats" -> AccessPage(app, "Who Can See Stats", "stats/viewers", "Who can see what everyone watches.", "Kids profiles never see it.", back)
         "lists" -> AccessPage(app, "Add to Others’ Lists", "lists/adders", "Who can add to other profiles’ My List.", "They can’t remove anything.", back)
@@ -175,7 +185,7 @@ private fun ConnectionPage(app: AppState, back: () -> Unit) {
                         }
                     }
                 }
-                ActionButton("Test Connection", Ion.pulseOutline, enabled = home.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = test)
+                ActionButton("Test Connection", Ion.pulseOutline, enabled = home.isNotBlank(), wide = true, onClick = test)
             }
         }
     }
@@ -217,15 +227,15 @@ private fun ServicePage(app: AppState, s: ServiceInfo, back: () -> Unit) {
             if (s.urlHint != null) Field(url, { url = it }, label = "URL", placeholder = s.urlHint, keyboard = KeyboardType.Uri, background = C.surface)
             Field(key, { key = it }, label = "API key", placeholder = if (c.hasApiKey) "Currently set — leave blank to keep" else "Paste your API key", secret = true, background = C.surface)
             Hint(s.keyHint)
-            if (s.signup != null && !LocalTv.current) ActionButton("Get a free key", Ion.openOutline) { runCatching { uri.openUri(s.signup) } }
+            if (s.signup != null && !LocalTv.current) ActionButton("Get a free key", Ion.openOutline, wide = true) { runCatching { uri.openUri(s.signup) } }
             message?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val ready = (s.urlHint == null || url.isNotBlank()) && (key.isNotBlank() || c.hasApiKey)
-                ActionButton("Test", Ion.pulseOutline, busy = busy == "test", enabled = ready) { run("test", "Connected") { app.server.test(s.id, url, key) } }
-                ActionButton("Save", Ion.checkmark, primary = true, busy = busy == "save", enabled = ready) {
+                ActionButton("Test", Ion.pulseOutline, modifier = Modifier.weight(1f), busy = busy == "test", enabled = ready) { run("test", "Connected") { app.server.test(s.id, url, key) } }
+                ActionButton("Save", Ion.checkmark, primary = true, modifier = Modifier.weight(1f), busy = busy == "save", enabled = ready) {
                     run("save", "Saved") { app.server.saveConfig(s.id, url, key); key = ""; config = app.server.config(s.id); if (s.id == "tmdb") { app.tmdb.clear(); app.home.clear() } }
                 }
-                if (c.isConfigured) ActionButton("Remove", Ion.trashOutline, danger = true) { menu = "remove" }
+                if (c.isConfigured) ActionButton("Remove", Ion.trashOutline, danger = true, modifier = Modifier.weight(1f)) { menu = "remove" }
             }
             if (s.id == "tmdb") {
                 GroupLabel("REGION")
@@ -397,7 +407,7 @@ private fun ImportPage(app: AppState, back: () -> Unit) {
                     }
                 }
             }
-            ActionButton("Import", Ion.cloudDownloadOutline, primary = true, busy = busy, enabled = filled("radarr") || filled("sonarr") || filled("plex")) {
+            ActionButton("Import", Ion.cloudDownloadOutline, primary = true, wide = true, busy = busy, enabled = filled("radarr") || filled("sonarr") || filled("plex")) {
                 busy = true
                 error = null
                 result = null
@@ -428,7 +438,7 @@ private fun PasswordPage(app: AppState, back: () -> Unit) {
             Field(next, { next = it }, label = "New password", secret = true, background = C.surface)
             Field(again, { again = it }, label = "New password again", secret = true, background = C.surface)
             message?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
-            ActionButton("Change Password", primary = true, busy = busy, enabled = current.isNotEmpty() && next.isNotEmpty()) {
+            ActionButton("Change Password", primary = true, wide = true, busy = busy, enabled = current.isNotEmpty() && next.isNotEmpty()) {
                 if (next != again) { message = false to "The new passwords don’t match."; return@ActionButton }
                 busy = true
                 scope.launch {

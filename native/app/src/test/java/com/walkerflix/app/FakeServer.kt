@@ -130,6 +130,27 @@ class FakeServer {
     /** Settings > Admin. */
     val deviceCalls = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile var signedOut = false
+    /** The Windows server's own update, when it's that one. */
+    @Volatile var onWindows: String? = null
+    val WINDOWS = """{"version":"0.4.5","newest":null,"auto":false,"busy":false}"""
+    private val saved = java.util.concurrent.CopyOnWriteArrayList(listOf("n1:auto", "u1:update", "f1:manual"))
+    @Volatile private var nightly = true
+    @Volatile private var copies = false
+    private fun backups(method: String, to: String, body: String): MockResponse {
+        fun bad(why: String) = MockResponse().setResponseCode(400).setHeader("Content-Type", "application/json").setBody("{\"error\":\"$why\"}")
+        if (method != "GET") deviceCalls += "$method$to $body"
+        when {
+            method == "POST" && to == "" -> saved.add(0, "m1:manual")
+            to == "/auto" -> nightly = "true" in body
+            to == "/second" -> copies = "null" !in body
+            to == "/upload" -> saved.add(0, "x1:upload")
+            to.endsWith("/download") -> return MockResponse().setBody("locked file")
+            to.endsWith("/restore") -> return if (to.startsWith("/f1") && "right" !in body) bad("Wrong password, or the file is damaged.") else MockResponse().setHeader("Content-Type", "application/json").setBody("{\"ok\":true}")
+            method == "DELETE" -> saved.removeIf { it.startsWith(to.drop(1) + ":") }
+        }
+        val list = saved.joinToString(",") { val (id, kind) = it.split(":"); """{"id":"$id","kind":"$kind","at":${1767300000000 - "nmxuf".indexOf(id[0]) * 86400000L},"version":"0.4.4","size":812000,"locked":${id[0] in "fx"},"here":${id != "f1"},"there":${id == "f1"}}""" }
+        return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"auto":$nightly,"second":{"ready":true,"on":$copies},"list":[$list]${if (to == "/upload") ",\"id\":\"x1\"" else ""}}""")
+    }
     @Volatile var oldOut = false
     /** What the admin has set for this device. */
     @Volatile var noDts: Boolean? = null
@@ -286,7 +307,12 @@ class FakeServer {
             path.startsWith("/api/franchises/") -> ok(rated(franchises))
             path == "/api/auth/session" -> ok("""{"state":"authenticated","username":"sam","role":"${if (lock != null) "user" else "admin"}"${lock?.let { ",\"lock\":{\"id\":\"$it\",\"name\":\"Robin\"}" }.orEmpty()}}""")
             path == "/api/device/own" -> { owns += body; ok("{\"ok\":true}") }
-            path == "/api/admin" -> ok("""{"watching":[{"key":"k","who":"Sam","title":"Harbour Lights","type":"tv","season":1,"episode":2,"device":"Lounge TV","state":"playing","percent":42}],"kept":{"free":89000000000,"size":1900000000000,"titles":12,"saving":2,"stuck":1},"accounts":2,"devices":${devices()}}""")
+            path == "/api/admin" -> ok("""{"watching":[{"key":"k","who":"Sam","title":"Harbour Lights","type":"tv","season":1,"episode":2,"device":"Lounge TV","state":"playing","percent":42}],"kept":{"free":89000000000,"size":1900000000000,"titles":12,"saving":2,"stuck":1},"accounts":2,"devices":${devices()}${onWindows?.let { ",\"server\":$it" }.orEmpty()}}""")
+            path.startsWith("/api/admin/server/") -> { deviceCalls += "${r.method} ${path.substringAfterLast('/')} $body"; if (path.endsWith("/look")) onWindows = WINDOWS.replace("null", "\"0.9.0\""); ok(onWindows!!) }
+            path.startsWith("/api/admin/backups") -> backups(r.method!!, path.removePrefix("/api/admin/backups"), body)
+            path == "/api/auth/lock" -> { deviceCalls += "lock $body"; lock = "p2"; ok("{\"ok\":true}") }
+            path == "/api/auth/unlock" -> if ("right" in body) { lock = null; ok("{\"ok\":true}") } else MockResponse().setResponseCode(403).setHeader("Content-Type", "application/json").setBody("{\"error\":\"That password isn’t right.\"}")
+            path.startsWith("/api/watch/") && path.endsWith("/move") -> { deviceCalls += "move $body"; ok("{\"moved\":1,\"copied\":1}") }
             path.startsWith("/api/admin/devices/") -> { deviceCalls += "${r.method} ${path.substringAfterLast('/')} $body"; if (r.method == "DELETE") { if (path.endsWith("/old")) oldOut = true else signedOut = true }; ok(devices()) }
             path == "/api/auth/here" -> if (impostor) ok("""{"proof":"${"0".repeat(64)}"}""") else ok("""{"proof":"${proofOf("t", r.requestUrl!!.queryParameter("n")!!, r.getHeader("Host")!!)}"}""")
             path == "/api/auth/device/start" -> ok("""{"code":"ABCD-EFGH","secret":"s1","expiresIn":600}""")

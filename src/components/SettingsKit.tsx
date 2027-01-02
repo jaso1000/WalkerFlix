@@ -136,6 +136,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   );
 }
 
+/** As wide as the cards it's between. Side by side in a ButtonRow, they share the width. */
 export function ActionButton({ label, icon, primary, danger, busy, disabled, onPress }: { label: string; icon?: IconName; primary?: boolean; danger?: boolean; busy?: boolean; disabled?: boolean; onPress: () => void }) {
   const color = danger ? colors.danger : colors.textPrimary;
   return (
@@ -151,7 +152,7 @@ export function ActionButton({ label, icon, primary, danger, busy, disabled, onP
   );
 }
 
-export const ButtonRow = ({ children }: { children: React.ReactNode }) => <View style={styles.buttons}>{children}</View>;
+export const ButtonRow = ({ children }: { children: React.ReactNode }) => <View style={styles.buttons}>{React.Children.map(children, (c) => (c ? <View style={styles.share}>{c}</View> : null))}</View>;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
@@ -173,6 +174,7 @@ const styles = StyleSheet.create({
   // 16px keeps iOS Safari from zooming in on the field
   input: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: colors.surface, color: colors.textPrimary, fontSize: 16 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 10, backgroundColor: colors.surface },
+  share: { flexGrow: 1, flexBasis: 100 },
+  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 10, backgroundColor: colors.surface },
   buttonText: { fontSize: 14, fontWeight: '600' },
 });

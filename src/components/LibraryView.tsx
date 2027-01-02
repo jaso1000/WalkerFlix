@@ -21,7 +21,8 @@ import { VoiceButton } from './VoiceButton';
 import { Found, FoundPerson, NOTHING_FOUND, tmdbApi, tmdbImageUrl, TmdbMovie, TmdbSearchResult, TmdbTv, widePicture } from '../api/tmdb';
 import { CATEGORY_LABELS, DiscoverCategory } from '../lib/discoverCategories';
 import { dismissNextUp, useNextUp } from '../lib/continueNextUp';
-import { picksInput, releaseDateOf, releaseLabel, useHomeDiscover } from '../lib/homeDiscover';
+import { releaseDateOf, releaseLabel, useHomeDiscover } from '../lib/homeDiscover';
+import { picksInput } from '../lib/picks';
 import { genreHref, genreTiles } from '../lib/homeGenres';
 import { useSectionReset } from '../lib/sectionReset';
 import { useServers } from '../context/ServersContext';
@@ -30,14 +31,12 @@ import { useProfiles } from '../context/ProfilesContext';
 import { onlyList } from '../lib/profiles';
 import { useSectionNames } from '../context/SectionNamesContext';
 import { menu } from '../lib/alert';
-import { hideFromKids, useCanHide } from '../lib/hideTitles';
-import { addForOthers } from '../lib/othersLists';
-import { useListAccess } from '../lib/statsAccess';
+import { useCardMenu } from '../lib/cardMenu';
 import { enterFullscreen } from '../lib/fullscreen';
 import { PlayRequest, setPlayRequest } from '../lib/playSession';
 import { SECTION_META } from '../lib/sectionMeta';
 import { useTabBarClearance } from '../lib/tabBarClearance';
-import { clearProgress, continueWatching, continueLabel, ListItem, Progress, progressKey, toggleList, useWatchState } from '../lib/watchState';
+import { clearProgress, continueWatching, continueLabel, ListItem, Progress, progressKey, useWatchState } from '../lib/watchState';
 import { colors } from '../theme/colors';
 import { isTv, TV_NAV_WIDTH } from '../tv/tv';
 import { TvChip, TvHome, TvLetters, TvLine, TvWall } from '../tv/TvLibrary';
@@ -145,12 +144,12 @@ function resume(p: Progress) {
   router.push('/player');
 }
 
+const goToSeason = (show: number, season: number) => ({ text: season ? `Go to Season ${season}` : 'Go to Specials', icon: 'list' as const, onPress: () => router.push(`/discover/tv/${show}?season=${season}`) });
+
 export function LibraryView({ section = 'library', only }: { section?: 'library' | 'shows' | 'movies'; only?: 'tv' | 'movie' }) {
   const { names } = useSectionNames();
   const { activeProfileId, activeProfile } = useProfiles();
   const watch = useWatchState(activeProfileId);
-  const forOthers = useListAccess();
-  const canHide = useCanHide();
   const tabBarClearance = useTabBarClearance();
   // Nothing wide while another page is over it: kept, or the list would be thrown away, and your place in it.
   const [measured, setWidth] = useState(0);
@@ -367,19 +366,18 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     });
   };
 
+  const cardMenu = useCardMenu();
   const holdCard = (item: ListItem, season?: number, episode?: number) =>
-    menu(item.title, [
-      ...(season !== undefined && episode !== undefined
+    cardMenu(
+      item,
+      season !== undefined && episode !== undefined
         ? [
-            { text: 'Episode details', icon: 'information-circle-outline' as const, onPress: () => router.push(`/discover/episode/${item.tmdbId}?s=${season}&e=${episode}`) },
+            goToSeason(item.tmdbId, season),
+            { text: 'Episode details', detail: `S${season} E${episode}`, icon: 'information-circle-outline', onPress: () => router.push(`/discover/episode/${item.tmdbId}?s=${season}&e=${episode}`) },
             ...(!servers.tmdb ? [] : [{ text: 'Choose release', icon: 'list' as const, onPress: () => void chooseEpisode(item, season, episode) }]),
           ]
-        : []),
-      { text: 'Open', icon: 'information-circle-outline', onPress: () => router.push(`/discover/${item.type}/${item.tmdbId}`) },
-      ...(picked && !listed.has(`${item.type}:${item.tmdbId}`) ? [] : [{ text: listed.has(`${item.type}:${item.tmdbId}`) ? 'Remove from My List' : 'Add to My List', icon: listed.has(`${item.type}:${item.tmdbId}`) ? ('close' as const) : ('add' as const), onPress: () => toggleList(item) }]),
-      ...(forOthers ? [{ text: 'Add to someone else’s list', icon: 'person-add-outline' as const, onPress: () => void addForOthers(activeProfileId, item, servers.tmdb) }] : []),
-      ...(canHide ? [{ text: 'Hide from kids', icon: 'eye-off-outline' as const, onPress: () => void hideFromKids(item) }] : []),
-    ]);
+        : []
+    );
 
   // `subtitle` replaces the usual line; `note` adds one under it. In the New Episodes row the
   // show-progress bar is left off - it read as being partway through that episode.
@@ -455,15 +453,17 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
   };
 
   const holdContinue = (p: Progress) =>
-    menu(p.title, [
-      ...(isTv ? [{ text: p.position > 0 && !p.nextUp ? 'Resume' : 'Play', icon: 'play' as const, onPress: () => resume(p) }] : []),
-      { text: p.type === 'tv' ? 'Open show' : 'Open', icon: p.type === 'tv' ? 'tv-outline' : 'information-circle-outline', onPress: () => router.push(`/discover/${p.type}/${p.tmdbId}`) },
-      ...(p.type === 'tv' && p.season !== undefined && p.episode !== undefined
-        ? [{ text: 'Episode details', icon: 'information-circle-outline' as const, onPress: () => router.push(`/discover/episode/${p.tmdbId}?s=${p.season}&e=${p.episode}`) }]
-        : []),
-      { text: 'Choose release', icon: 'list' as const, onPress: () => choose(requestOf(p)) },
-      { text: 'Remove from Continue Watching', icon: 'trash-outline', style: 'destructive', onPress: () => (p.nextUp ? dismissNextUp(p) : clearProgress(p.type, p.tmdbId)) },
-    ]);
+    cardMenu(
+      { type: p.type, tmdbId: p.tmdbId, title: p.title, poster: p.poster, year: p.year ? String(p.year) : undefined },
+      [
+        ...(isTv ? [{ text: p.position > 0 && !p.nextUp ? 'Resume' : 'Play', icon: 'play' as const, onPress: () => resume(p) }] : []),
+        ...(p.type === 'tv' && p.season !== undefined && p.episode !== undefined
+          ? [goToSeason(p.tmdbId, p.season), { text: 'Episode details', detail: `S${p.season} E${p.episode}`, icon: 'information-circle-outline' as const, onPress: () => router.push(`/discover/episode/${p.tmdbId}?s=${p.season}&e=${p.episode}`) }]
+          : []),
+        { text: 'Choose release', icon: 'list', onPress: () => choose(requestOf(p)) },
+      ],
+      [{ text: 'Remove from Continue Watching', icon: 'trash-outline', style: 'destructive', onPress: () => (p.nextUp ? dismissNextUp(p) : clearProgress(p.type, p.tmdbId)) }]
+    );
   const logosHref = (row: Row & { kind: 'logos' }, it: LogoRowItem) =>
     row.genres
       ? genreHref(it.id)

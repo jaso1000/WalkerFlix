@@ -165,7 +165,7 @@ fun StatsScreen(app: AppState, nav: Nav) {
                         }
                     }
                 }
-                if (older?.second ?: s.more) ActionButton("Show more", Ion.chevronDown) {
+                if (older?.second ?: s.more) ActionButton("Show more", Ion.chevronDown, wide = true) {
                     if (!busy) {
                         busy = true
                         val asked = listOf(days, who, search, date)

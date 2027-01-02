@@ -48,11 +48,11 @@ fun UpdatesPage(app: AppState, back: () -> Unit) {
             val s = state
             if (n == null) {
                 said?.let { (ok, m) -> Hint(m, if (ok) C.success else C.danger) }
-                ActionButton("Check again", Ion.refresh, busy = busy, modifier = Modifier.fillMaxWidth(), initial = true) { check() }
+                ActionButton("Check again", Ion.refresh, busy = busy, wide = true, initial = true) { check() }
             } else {
                 when (s) {
-                    is State.Fetching -> ActionButton("Cancel (${(s.done * 100).toInt()}% downloaded)", Ion.close, modifier = Modifier.fillMaxWidth(), initial = true) { updates.cancel() }
-                    else -> ActionButton(if (s is State.Failed) "Try again" else "Update to ${n.version}", Ion.arrowDownCircle, primary = true, modifier = Modifier.fillMaxWidth(), initial = true) {
+                    is State.Fetching -> ActionButton("Cancel (${(s.done * 100).toInt()}% downloaded)", Ion.close, wide = true, initial = true) { updates.cancel() }
+                    else -> ActionButton(if (s is State.Failed) "Try again" else "Update to ${n.version}", Ion.arrowDownCircle, primary = true, wide = true, initial = true) {
                         if (updates.allowed) updates.install(n) else { waiting = n; updates.askToAllow() }
                     }
                 }

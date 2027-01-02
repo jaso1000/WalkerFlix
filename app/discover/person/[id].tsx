@@ -6,7 +6,12 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tmdbApi, tmdbImageUrl, TmdbMovie, TmdbPerson, TmdbPersonCredit, TmdbTv } from '../../../src/api/tmdb';
 import { DiscoverFilterSheet } from '../../../src/components/DiscoverFilterSheet';
+import { HoldCard } from '../../../src/components/HoldCard';
+import { useProfiles } from '../../../src/context/ProfilesContext';
 import { useServers } from '../../../src/context/ServersContext';
+import { useCardMenu } from '../../../src/lib/cardMenu';
+import { watchBadges } from '../../../src/lib/discoverRows';
+import { useWatchState } from '../../../src/lib/watchState';
 import { dedupeById, interleave } from '../../../src/lib/discoverCategories';
 import { buildDiscoverParams, countActiveFilters, DiscoverFilters, EMPTY_FILTERS, SORT_OPTIONS } from '../../../src/lib/discoverFilters';
 import { knownFor } from '../../../src/lib/knownFor';
@@ -38,11 +43,11 @@ import { TvStory } from '../../../src/tv/TvTitle';
 // prolific actor/director, and is fully self-contained (only reads its own
 // `item` prop), so memoization is effective with no extra prop-stabilizing
 // needed at the call site.
-const CreditCard = memo(function CreditCard({ item }: { item: TmdbPersonCredit }) {
+const CreditCard = memo(function CreditCard({ item, onHold }: { item: TmdbPersonCredit; onHold: ReturnType<typeof useCardMenu> }) {
   const posterUrl = tmdbImageUrl(item.poster_path);
   const title = item.title ?? item.name ?? 'Untitled';
   return (
-    <TouchableOpacity style={styles.card} onPress={() => router.push(`/discover/${item.media_type}/${item.id}`)}>
+    <HoldCard style={styles.card} onPress={() => router.push(`/discover/${item.media_type}/${item.id}`)} onHold={() => onHold(asCard(item))}>
       {posterUrl ? (
         <Image source={{ uri: posterUrl }} style={styles.poster} cachePolicy="memory-disk" />
       ) : (
@@ -56,9 +61,11 @@ const CreditCard = memo(function CreditCard({ item }: { item: TmdbPersonCredit }
           {item.character ?? item.job}
         </Text>
       ) : null}
-    </TouchableOpacity>
+    </HoldCard>
   );
 });
+
+const asCard = (x: TmdbPersonCredit) => ({ type: x.media_type as 'movie' | 'tv', tmdbId: x.id, title: x.title ?? x.name ?? 'Untitled', poster: tmdbImageUrl(x.poster_path) ?? null, year: (x.release_date ?? x.first_air_date ?? '').slice(0, 4) || undefined });
 
 // Maps one filtered `/discover` result into the same `TmdbPersonCredit`
 // shape the unfiltered `personCombinedCredits` list already uses, so the
@@ -113,6 +120,9 @@ export default function PersonScreen() {
   const [filteredLoading, setFilteredLoading] = useState(false);
   const [filteredLoadingMore, setFilteredLoadingMore] = useState(false);
   const loadMoreLock = useRef(false);
+  const watch = useWatchState(useProfiles().activeProfileId);
+  const marks = watchBadges(watch.list, watch.progress);
+  const hold = useCardMenu();
 
   const movieParams = useMemo(() => buildDiscoverParams(filters, 'movie'), [filters]);
   const tvParams = useMemo(() => buildDiscoverParams(filters, 'tv'), [filters]);
@@ -226,7 +236,11 @@ export default function PersonScreen() {
           head={
             person ? (
               <View style={{ flexDirection: 'row', gap: 20, paddingBottom: 18 }}>
-                {photo ? <Image source={{ uri: photo }} style={styles.photo} cachePolicy="memory-disk" /> : null}
+                {photo ? (
+                  <TouchableOpacity onPress={() => router.push({ pathname: '/gallery', params: { mediaType: 'person', tmdbId: String(personId), fallbackPosterUrl: photo } })} accessibilityLabel="Photos">
+                    <Image source={{ uri: photo }} style={styles.photo} cachePolicy="memory-disk" />
+                  </TouchableOpacity>
+                ) : null}
                 <View style={{ flex: 1, maxWidth: 620 }}>
                   {person.known_for_department ? <Text style={styles.department}>{person.known_for_department}</Text> : null}
                   {person.biography ? <TvStory title={person.name} text={person.biography} lines={4} /> : null}
@@ -240,7 +254,10 @@ export default function PersonScreen() {
           onMore={filtersApplied ? loadMore : undefined}
           empty="No credits found."
           keyOf={(x) => `${x.media_type}:${x.id}`}
-          card={(x) => <TvPoster title={x.title ?? x.name ?? 'Untitled'} poster={tmdbImageUrl(x.poster_path)} sub={x.character || x.job} onPress={() => router.push(`/discover/${x.media_type}/${x.id}`)} />}
+          card={(x) => {
+            const badge = marks(x.media_type as 'movie' | 'tv', x.id);
+            return <TvPoster title={x.title ?? x.name ?? 'Untitled'} poster={tmdbImageUrl(x.poster_path)} sub={x.character || x.job} watched={badge?.icon === 'checkmark'} listed={!!badge} onPress={() => router.push(`/discover/${x.media_type}/${x.id}`)} onHold={() => hold(asCard(x))} />;
+          }}
         />
         {sheet}
       </>
@@ -309,7 +326,7 @@ export default function PersonScreen() {
               </View>
             ) : null
           }
-          renderItem={({ item }) => <CreditCard item={item} />}
+          renderItem={({ item }) => <CreditCard item={item} onHold={hold} />}
           ListEmptyComponent={!showInitialSpinner ? <Text style={styles.emptyText}>No credits found.</Text> : null}
         />
       )}

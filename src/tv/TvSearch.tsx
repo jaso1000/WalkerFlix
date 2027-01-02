@@ -6,9 +6,9 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from
 import { Found, NOTHING_FOUND, tmdbApi, tmdbImageUrl, TmdbSearchResult } from '../api/tmdb';
 import { useProfiles } from '../context/ProfilesContext';
 import { useServers } from '../context/ServersContext';
-import { menu } from '../lib/alert';
+import { useCardMenu } from '../lib/cardMenu';
 import { watchSummary } from '../lib/recentReleases';
-import { ListItem, toggleList, useWatchState } from '../lib/watchState';
+import { ListItem, useWatchState } from '../lib/watchState';
 import { colors } from '../theme/colors';
 import { tvFirst } from './tv';
 import { CARD_GAP, RowTitle, SIDE, TvPoster, TvRow } from './TvParts';
@@ -19,6 +19,7 @@ export function TvSearch() {
   const { servers } = useServers();
   const { activeProfileId } = useProfiles();
   const watch = useWatchState(activeProfileId);
+  const hold = useCardMenu();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found | null>(NOTHING_FOUND);
   const q = query.trim();
@@ -71,7 +72,7 @@ export function TvSearch() {
               listed={isListed(i)}
               watched={watchSummary(watch, i).done}
               onPress={() => router.push(`/discover/${i.type}/${i.tmdbId}`)}
-              onHold={() => menu(i.title, [{ text: isListed(i) ? 'Remove from My List' : 'Add to My List', icon: isListed(i) ? 'close' : 'add', onPress: () => toggleList(i) }])}
+              onHold={() => hold(i)}
             />
           ))}
         </View>

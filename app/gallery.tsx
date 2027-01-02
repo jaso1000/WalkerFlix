@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { tmdbApi, tmdbImageUrl } from '../src/api/tmdb';
 import { useServers } from '../src/context/ServersContext';
 import { colors } from '../src/theme/colors';
+import { isTv, tvFirst } from '../src/tv/tv';
 
 interface GalleryPoster {
   full: string;
@@ -91,7 +92,7 @@ export default function GalleryScreen() {
   // below reacts immediately instead of one frame behind.
   const jumpTo = (i: number) => {
     setIndex(i);
-    mainListRef.current?.scrollToIndex({ index: i, animated: true });
+    mainListRef.current?.scrollToIndex({ index: i, animated: !isTv });
   };
 
   // Keeps the active thumbnail scrolled into view as the main pager moves,
@@ -109,12 +110,16 @@ export default function GalleryScreen() {
   const close = () => router.back();
 
   return (
-    <View style={styles.backdrop}>
+    <View style={[styles.backdrop, isTv && { backgroundColor: '#000' }]}>
       <Stack.Screen options={{ presentation: 'transparentModal', animation: 'fade', headerShown: false }} />
       <SafeAreaView edges={['top']} style={styles.topBar}>
-        <TouchableOpacity style={styles.closeButton} onPress={close}>
-          <Ionicons name="close" size={24} color={colors.textPrimary} />
-        </TouchableOpacity>
+        {isTv ? (
+          <View style={styles.closeButton} />
+        ) : (
+          <TouchableOpacity style={styles.closeButton} onPress={close}>
+            <Ionicons name="close" size={24} color={colors.textPrimary} />
+          </TouchableOpacity>
+        )}
         {posters && posters.length > 1 ? (
           <Text style={styles.counter}>
             {index + 1} / {posters.length}
@@ -171,7 +176,8 @@ export default function GalleryScreen() {
               getItemLayout={(_, i) => ({ length: THUMB_WIDTH + THUMB_GAP, offset: (THUMB_WIDTH + THUMB_GAP) * i, index: i })}
               onScrollToIndexFailed={() => {}}
               renderItem={({ item, index: i }) => (
-                <TouchableOpacity onPress={() => jumpTo(i)}>
+                // With a remote, left and right go along these, and the picture follows.
+                <TouchableOpacity onPress={() => jumpTo(i)} onFocus={isTv ? () => jumpTo(i) : undefined} {...(i === 0 ? tvFirst : null)}>
                   <Image
                     source={{ uri: item.thumb }}
                     style={[styles.thumb, i === index && styles.thumbActive]}

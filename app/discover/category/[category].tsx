@@ -6,6 +6,7 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View }
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tmdbApi, tmdbImageUrl, TmdbMovie, TmdbTv } from '../../../src/api/tmdb';
 import { DiscoverFilterSheet } from '../../../src/components/DiscoverFilterSheet';
+import { HoldCard } from '../../../src/components/HoldCard';
 import { useServers } from '../../../src/context/ServersContext';
 import {
   CATEGORY_LABELS,
@@ -20,8 +21,10 @@ import {
 } from '../../../src/lib/discoverCategories';
 import { buildDiscoverParams, countActiveFilters, DiscoverFilters, EMPTY_FILTERS, SORT_OPTIONS } from '../../../src/lib/discoverFilters';
 import { useProfiles } from '../../../src/context/ProfilesContext';
+import { useCardMenu } from '../../../src/lib/cardMenu';
 import { BadgeFor, watchBadges } from '../../../src/lib/discoverRows';
-import { pickKey, picksInput, picksPage } from '../../../src/lib/homeDiscover';
+import { pickKey, picksPage } from '../../../src/lib/homeDiscover';
+import { picksInput } from '../../../src/lib/picks';
 import { currentWatchState, loadWatchState, useWatchState } from '../../../src/lib/watchState';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
 import { colors } from '../../../src/theme/colors';
@@ -65,10 +68,12 @@ const DiscoverGridCard = memo(function DiscoverGridCard({
   item,
   mediaType,
   library,
+  onHold,
 }: {
   item: TmdbMovie | TmdbTv;
   mediaType: DiscoverMediaFilter;
   library: BadgeFor;
+  onHold: HoldMenu;
 }) {
   // 'all' mixes movies+TV in one grid - each item resolves its own type
   // rather than trusting the screen-level `mediaType` filter, same trick
@@ -77,7 +82,7 @@ const DiscoverGridCard = memo(function DiscoverGridCard({
   const posterUrl = tmdbImageUrl(item.poster_path);
   const badge = library(itemType, item.id);
   return (
-    <TouchableOpacity style={styles.card} onPress={() => router.push(`/discover/${itemType}/${item.id}`)}>
+    <HoldCard style={styles.card} onPress={() => router.push(`/discover/${itemType}/${item.id}`)} onHold={() => onHold(asCard(item, itemType))}>
       <View>
         {posterUrl ? (
           <Image source={{ uri: posterUrl }} style={styles.poster} cachePolicy="memory-disk" />
@@ -93,9 +98,15 @@ const DiscoverGridCard = memo(function DiscoverGridCard({
       <Text style={styles.cardTitle} numberOfLines={2}>
         {itemType === 'movie' ? (item as TmdbMovie).title : (item as TmdbTv).name}
       </Text>
-    </TouchableOpacity>
+    </HoldCard>
   );
 });
+
+type HoldMenu = ReturnType<typeof useCardMenu>;
+function asCard(x: TmdbMovie | TmdbTv, type: 'movie' | 'tv') {
+  const date = type === 'movie' ? (x as TmdbMovie).release_date : (x as TmdbTv).first_air_date;
+  return { type, tmdbId: x.id, title: (type === 'movie' ? (x as TmdbMovie).title : (x as TmdbTv).name) ?? '', poster: tmdbImageUrl(x.poster_path) ?? null, year: date?.slice(0, 4) || undefined };
+}
 
 export default function DiscoverCategoryScreen() {
   const tabBarClearance = useTabBarClearance();
@@ -131,6 +142,7 @@ export default function DiscoverCategoryScreen() {
   const [loading, setLoading] = useState(!!config);
   const [loadingMore, setLoadingMore] = useState(false);
   const library = watchBadges(watch.list, watch.progress);
+  const hold = useCardMenu();
   const [releaseFilters, setReleaseFilters] = useState<Set<ReleaseTypeFilterKey>>(new Set(ALL_RELEASE_FILTER_KEYS));
   const loadMoreLock = useRef(false);
 
@@ -336,7 +348,7 @@ export default function DiscoverCategoryScreen() {
           card={(x) => {
             const type = mediaType === 'all' ? resolveMediaKind(x) : mediaType;
             const badge = library(type, x.id);
-            return <TvPoster title={(type === 'movie' ? (x as TmdbMovie).title : (x as TmdbTv).name) ?? ''} poster={tmdbImageUrl(x.poster_path)} rating={x.vote_average || undefined} watched={badge?.icon === 'checkmark'} listed={!!badge} onPress={() => router.push(`/discover/${type}/${x.id}`)} />;
+            return <TvPoster title={(type === 'movie' ? (x as TmdbMovie).title : (x as TmdbTv).name) ?? ''} poster={tmdbImageUrl(x.poster_path)} rating={x.vote_average || undefined} watched={badge?.icon === 'checkmark'} listed={!!badge} onPress={() => router.push(`/discover/${type}/${x.id}`)} onHold={() => hold(asCard(x, type))} />;
           }}
         />
         {sheet}
@@ -405,7 +417,7 @@ export default function DiscoverCategoryScreen() {
           onEndReachedThreshold={0.5}
           onEndReached={loadMore}
           ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.brand} style={{ marginVertical: 16 }} /> : null}
-          renderItem={({ item }) => <DiscoverGridCard item={item} mediaType={mediaType} library={library} />}
+          renderItem={({ item }) => <DiscoverGridCard item={item} mediaType={mediaType} library={library} onHold={hold} />}
           ListEmptyComponent={<Text style={styles.emptyText}>{empty}</Text>}
         />
       )}

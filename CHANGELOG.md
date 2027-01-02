@@ -2,6 +2,26 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.5 (2027-01-02)
+
+The apps now match each other. Android phone and TV need the app update; the rest comes with the server.
+
+### Changed
+
+- **Top Picks for You is a better mix.** It goes by everything you've watched and listed, not just your newest titles, and one kind of film can't fill the row.
+
+### Added
+
+- Android phone and TV: **Sort titles into profiles** and **Lock this device to a profile** in Settings, and **Backups** and the Windows server's updates in Admin. Saving a backup to the device, and restoring from a file, are on phones only.
+- Samsung and LG: **Posters** under More, a person's photos, and where a show is streaming.
+- Holding a card opens its menu on category and person pages on the web, and has more in it on Samsung and LG.
+
+### Fixed
+
+- Buttons on settings pages are as wide as the cards around them, on every screen.
+- A collection's banner shows more faces and less sky.
+- Samsung and LG: after closing a menu, the remote can get back to the button that opened it.
+
 ## 0.4.4 (2027-01-02)
 
 ### Added

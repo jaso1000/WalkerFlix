@@ -169,7 +169,22 @@ data class AdminWatching(val key: String = "", val who: String = "", val title: 
 @Serializable
 data class AdminKept(val free: Double = 0.0, val size: Double = 0.0, val titles: Int = 0, val saving: Int = 0, val stuck: Int = 0)
 @Serializable
-data class AdminState(val watching: List<AdminWatching> = emptyList(), val kept: AdminKept = AdminKept(), val accounts: Int = 1, val devices: List<AdminDevice> = emptyList())
+data class AdminState(val watching: List<AdminWatching> = emptyList(), val kept: AdminKept = AdminKept(), val accounts: Int = 1, val devices: List<AdminDevice> = emptyList(), /** Only the Windows server updates itself. */ val server: ServerUpdate? = null)
+/** `newest` is one that's newer than `version`. `failed`: why the last try didn't work, `wrong`: why it couldn't look. */
+@Serializable
+data class ServerUpdate(val version: String = "", val newest: String? = null, val auto: Boolean = false, val busy: Boolean = false, val step: String? = null, val failed: String? = null, val wrong: String? = null)
+
+/** `locked`: needs the password it was made with. `here` and `there`: in the server's own folder, the second one, or both. */
+@Serializable
+data class Backup(val id: String, val at: Long = 0, val version: String = "", val kind: String = "", val size: Double = 0.0, val locked: Boolean = false, val here: Boolean = true, val there: Boolean = false)
+/** `ready`: there is a second folder. `on`: copies go there. */
+@Serializable
+data class SecondFolder(val ready: Boolean = false, val on: Boolean = false, val wrong: String? = null)
+@Serializable
+data class Backups(val auto: Boolean = false, /** Why the last one failed. */ val wrong: String? = null, val second: SecondFolder = SecondFolder(), val list: List<Backup> = emptyList(), /** The one just uploaded. */ val id: String? = null)
+
+/** Titles sorted into other profiles: `to` is who each belongs to. */
+data class TitleMove(val type: String, val tmdbId: Int, val to: List<String>)
 
 @Serializable
 data class ImportResult(
@@ -330,6 +345,34 @@ class Services(private val api: Api, private val servicesProfile: () -> String, 
     /** All the ones left over from earlier. */
     suspend fun signOutOld() = signOutDevice("old")
     suspend fun signOutDevice(id: String): List<AdminDevice> = json.decodeFromJsonElement(api.raw("DELETE", "/api/admin/devices/$id"))
+    suspend fun lookForUpdate(): ServerUpdate = json.decodeFromJsonElement(api.raw("POST", "/api/admin/server/look"))
+    suspend fun updateServer(): ServerUpdate = json.decodeFromJsonElement(api.raw("POST", "/api/admin/server/update"))
+    suspend fun setAutoUpdate(on: Boolean): ServerUpdate = json.decodeFromJsonElement(api.raw("PUT", "/api/admin/server/auto", buildJsonObject { put("on", on) }))
+
+    private val backupsAt = "/api/admin/backups"
+    private suspend fun backups(method: String, path: String = "", body: JsonObject? = null): Backups = json.decodeFromJsonElement(api.raw(method, backupsAt + path, body))
+    suspend fun backups() = backups("GET")
+    suspend fun backUpNow() = backups("POST")
+    suspend fun setNightly(on: Boolean) = backups("PUT", "/auto", buildJsonObject { put("on", on) })
+    /** Null turns the copies off. */
+    suspend fun setSecondPassword(password: String?) = backups("PUT", "/second", buildJsonObject { put("password", password) })
+    suspend fun deleteBackup(id: String) = backups("DELETE", "/$id")
+    /** Everyone is signed out afterwards, this device too. */
+    suspend fun restoreBackup(id: String, password: String?) { api.raw("POST", "$backupsAt/$id/restore", buildJsonObject { password?.let { put("password", it) } }) }
+    /** The file, locked with the password unless it's locked already. */
+    suspend fun downloadBackup(id: String, password: String?, to: java.io.OutputStream) = api.download("$backupsAt/$id/download", buildJsonObject { password?.let { put("password", it) } }, to)
+    suspend fun uploadBackup(file: ByteArray): Backups = json.decodeFromJsonElement(api.upload("$backupsAt/upload", file))
+
+    /** Returns how many moved, and how many of them this profile keeps too. */
+    suspend fun moveTitles(moves: List<TitleMove>): Pair<Int, Int> {
+        val r = api.raw("POST", "/api/watch/${profileId()}/move", buildJsonObject {
+            put("moves", JsonArray(moves.map { m -> buildJsonObject { put("type", m.type); put("tmdbId", m.tmdbId); put("to", JsonArray(m.to.map { JsonPrimitive(it) })) } }))
+        }).jsonObject
+        return r["moved"]!!.jsonPrimitive.int to r["copied"]!!.jsonPrimitive.int
+    }
+    /** Keeps this device to one profile until the account's password is typed on it, or the admin lets it go. */
+    suspend fun lockDevice(profile: String) { api.raw("POST", "/api/auth/lock", buildJsonObject { put("profileId", profile) }) }
+    suspend fun unlockDevice(password: String) { api.raw("POST", "/api/auth/unlock", buildJsonObject { put("password", password) }) }
     suspend fun users(): List<ServerUser> = api.get("/api/auth/users")
     suspend fun addUser(name: String, password: String, shared: Boolean, home: Boolean, limits: Limits) {
         api.raw("POST", "/api/auth/users", buildJsonObject { put("username", name.trim()); put("password", password); put("shared", shared); put("home", home); put("limits", json.encodeToJsonElement(limits)) })

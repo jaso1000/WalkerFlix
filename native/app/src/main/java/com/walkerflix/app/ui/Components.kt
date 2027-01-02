@@ -435,6 +435,8 @@ fun ActionButton(
     icon: String? = null,
     primary: Boolean = false,
     modifier: Modifier = Modifier,
+    /** As wide as the cards it's between, on any screen. A narrower one would also be passed by going down with the remote. */
+    wide: Boolean = false,
     /** What the main one is filled with. */
     fill: Color = C.brand,
     textSize: TextUnit? = null,
@@ -450,9 +452,9 @@ fun ActionButton(
 ) {
     val tv = LocalTv.current
     val fg = if (danger) C.danger else if (primary && tv) C.background else Color.White
-    Focusable(modifier, focusRequester = focusRequester, memoryKey = memoryKey, initial = initial, zoom = 1.05f, shape = RoundedCornerShape(if (primary && !tv) 12.dp else 10.dp), onLongClick = onLongClick, enabled = enabled && !busy, onClick = onClick) {
+    Focusable(if (wide) modifier.fillMaxWidth() else modifier, focusRequester = focusRequester, memoryKey = memoryKey, initial = initial, zoom = if (wide) 1.01f else 1.05f, shape = RoundedCornerShape(if (primary && !tv) 12.dp else 10.dp), onLongClick = onLongClick, enabled = enabled && !busy, onClick = onClick) {
         Row(
-            Modifier.then(if (modifier !== Modifier) Modifier.fillMaxWidth() else Modifier).background(if (primary) fill.copy(alpha = if (enabled) 1f else 0.4f) else if (tv) C.surfaceAlt else C.surface)
+            Modifier.then(if (wide || modifier !== Modifier) Modifier.fillMaxWidth() else Modifier).background(if (primary) fill.copy(alpha = if (enabled) 1f else 0.4f) else if (tv) C.surfaceAlt else C.surface)
                 .padding(horizontal = 14.dp, vertical = if (tv) 8.dp else if (primary) 14.dp else 11.dp),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
         ) {

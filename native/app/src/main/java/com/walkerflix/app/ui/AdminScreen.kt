@@ -99,10 +99,10 @@ internal fun AdminPage(app: AppState, nav: Nav, back: () -> Unit) {
                         }
                     }
                     val more = known.size - shown.size
-                    if (more > 0) ActionButton("Show $more not used this week") { all = true }
+                    if (more > 0) ActionButton("Show $more not used this week", wide = true) { all = true }
                     val stale = s.devices.count { it.old && it.watching == null }
                     val clear = "Sign out $stale old ${if (stale == 1) "sign-in" else "sign-ins"}"
-                    if (stale > 0) ActionButton(clear, Ion.logOutOutline) { clearing = true }
+                    if (stale > 0) ActionButton(clear, Ion.logOutOutline, wide = true) { clearing = true }
                     if (clearing && stale > 0) Confirm("$clear?", "Any still in use will need the password again.", "Sign out", { clearing = false }) {
                         clearing = false
                         scope.launch { try { val l = app.server.signOutOld(); state = state?.copy(devices = l) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } }
@@ -123,7 +123,9 @@ internal fun AdminPage(app: AppState, nav: Nav, back: () -> Unit) {
                         if (k == null) "Shows and movies saved to your drive" else dots(if (k.titles == 1) "1 title" else "${k.titles} titles", if (k.size > 0) "${gigabytes(k.free)} free" else null, if (k.saving > 0) "${k.saving} to save" else null, if (stuck) "${k.stuck} stuck" else null),
                         icon = if (stuck) Ion.warningOutline else Ion.serverOutline, tint = if (stuck) C.danger else C.brand, chevron = true, divider = false,
                     ) { nav.go(Screen.Settings("kept")) }
+                    ListRow("Backups", "Accounts, lists, history and settings", icon = Ion.archiveOutline, tint = C.brand, chevron = true) { nav.go(Screen.Settings("backups")) }
                 }
+                s?.server?.let { u -> WindowsServer(app, u, s.watching.size) { n -> state = state?.copy(server = n) } }
             }
         }
     }

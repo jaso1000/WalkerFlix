@@ -174,6 +174,15 @@ class AppState(ctx: Context) {
         tmdb.clear()
     }
 
+    /** From Settings on this device: it starts again as that profile (Root). */
+    suspend fun lockTo(profile: String) { watch.flush(); server.lockDevice(profile); lockedOut.value++ }
+    suspend fun unlock(password: String) {
+        server.unlockDevice(password)
+        lockedTo = null
+        session.activeProfile = null
+        _profile.value = null
+    }
+
     suspend fun loadProfiles(): List<Profile> {
         // With downloads to watch, not reaching the server isn't the end of it.
         val saved = if (downloads.anyReady) disk.read<List<Profile>>("profiles-$account") else null

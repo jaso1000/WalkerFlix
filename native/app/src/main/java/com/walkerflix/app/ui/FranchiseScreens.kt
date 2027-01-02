@@ -15,6 +15,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -159,7 +160,8 @@ fun CollectionBanner(f: Franchise, w: WatchState, nav: Nav) {
         shape = RoundedCornerShape(14.dp), zoom = 1.01f, memoryKey = "collection", onClick = { nav.go(Screen.Franchise(f.id)) },
     ) {
         Box(Modifier.fillMaxSize().background(C.surface), contentAlignment = Alignment.CenterStart) {
-            AsyncImage(if (tv) Img.backdrop(f.art) else Img.wide(f.art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            // So thin a strip from the very top would be sky and hair: faces are a little further down.
+            AsyncImage(if (tv) Img.backdrop(f.art) else Img.wide(f.art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.5f))
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to C.background.copy(alpha = 0.95f), 0.5f to C.background.copy(alpha = 0.7f), 1f to C.background.copy(alpha = 0.1f))))
             Column(Modifier.padding(horizontal = 18.dp).fillMaxWidth(0.8f)) {
                 Text("Collection", color = f.tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)

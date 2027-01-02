@@ -128,7 +128,7 @@ export default function SortScreen() {
 
   return (
     <SettingsPage title="Sort titles into profiles" scroll={false}>
-      <Hint>{`Tap who each title belongs to. Nothing moves until you press Apply.`}</Hint>
+      <Hint>{`Pick who each title belongs to. Nothing moves until you press Apply.`}</Hint>
       <View style={styles.bar}>
         <Text style={styles.count}>{`${picked.length} of ${titles.length} picked`}</Text>
         <ActionButton label={waiting.length ? `Apply ${waiting.length}` : 'Apply'} icon="checkmark" primary busy={busy} disabled={!waiting.length} onPress={confirm} />

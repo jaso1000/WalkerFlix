@@ -1,6 +1,5 @@
-// Top Picks for You: TMDB recommendations for the titles you watched and added to My List most recently
-// (about 5 of each), ranked by how many of them recommend it, minus anything already in your list or
-// watched. See all carries on through everything older (picksPage).
+// Top Picks for You: TMDB recommendations for titles you watched and added to My List, lately and from any
+// time (picks.ts). See all carries on through the rest (picksPage).
 // New to Watch at Home: popular movies from the last five months you can now stream, rent or buy in
 // your region (Settings > TMDB > Default Region) - not just whatever went digital most recently.
 // Coming Soon: movies premiering and new shows starting in the next month, soonest first, each with its date (`releaseLabel`). Upcoming: the
@@ -14,10 +13,10 @@ import { ServiceConfig } from '../api/types';
 import { TMDB_STUDIOS, tmdbApi, tmdbImageUrl, TmdbMovie, TmdbTv } from '../api/tmdb';
 import { LogoRowItem } from '../components/LogoRow';
 import { getCachedStudios, setCachedStudios } from './discoverCache';
-import { interleave } from './discoverCategories';
 import { loadProviders, mergeProviderItems } from './discoverRows';
 import { FALLBACK_WATCH_REGION, getDefaultRegion } from './preferences';
-import type { State } from './watchState';
+import { interleave } from './discoverCategories';
+import { mixPicks, Seed } from './picks';
 
 export interface HomeDiscover {
   trending: (TmdbMovie | TmdbTv)[];
@@ -31,11 +30,6 @@ export interface HomeDiscover {
   loading: boolean;
   error: string | null;
   reload: () => void;
-}
-
-export interface Seed {
-  type: 'movie' | 'tv';
-  id: number;
 }
 
 export function useHomeDiscover(config: ServiceConfig | undefined, seeds: Seed[] = [], exclude: Set<string> = new Set()): HomeDiscover {
@@ -166,28 +160,12 @@ export function useHomeDiscover(config: ServiceConfig | undefined, seeds: Seed[]
   return useMemo(() => ({ ...rows, picks, studios, loading, error, reload: () => void reload() }), [rows, picks, studios, loading, error, reload]);
 }
 
-// What Top Picks is based on: everything you've watched and everything in My List, newest first and
-// taking turns, so the Home row (the first 10) is about half and half. None of it is ever a pick.
-// Native's pickInput and picksPage have the same rules.
-export function picksInput(watch: State): { seeds: Seed[]; exclude: Set<string> } {
-  const keys = (items: { type: 'movie' | 'tv'; tmdbId: number }[]) => [...new Set(items.map((i) => `${i.type}:${i.tmdbId}`))];
-  const watched = keys(Object.values(watch.progress).sort((a, b) => b.updatedAt - a.updatedAt));
-  const added = keys([...watch.list].sort((a, b) => b.addedAt - a.addedAt));
-  const exclude = new Set(interleave(watched, added));
-  const seeds = [...exclude].map((k): Seed => {
-    const [type, id] = k.split(':');
-    return { type: type as Seed['type'], id: Number(id) };
-  });
-  return { seeds, exclude };
-}
-
-const PICK_BATCH = 10;
+const PICK_BATCH = 12;
 export const pickKey = (x: TmdbMovie | TmdbTv) => `${(x as { media_type?: string }).media_type}:${x.id}`;
 
 /**
- * A page of picks. Each batch of 10 titles gives two pages (TMDB has two pages of recommendations for
- * each), then come your next 10, further back. In a page: recommended by more of them first, then
- * higher in each list.
+ * A page of picks. Each batch of titles gives two pages (TMDB has two pages of recommendations for each), then
+ * come the next, until everything you have has been used. mixPicks puts a page in order.
  */
 export async function picksPage(config: ServiceConfig, seeds: Seed[], page: number): Promise<{ results: (TmdbMovie | TmdbTv)[]; total_pages: number }> {
   const from = Math.floor((page - 1) / 2) * PICK_BATCH;
@@ -200,17 +178,8 @@ export async function picksPage(config: ServiceConfig, seeds: Seed[], page: numb
   );
   const failed = lists.find((l): l is PromiseRejectedResult => l.status === 'rejected');
   if (failed && lists.every((l) => l.status === 'rejected')) throw failed.reason;
-  const score = new Map<string, { item: TmdbMovie | TmdbTv; s: number }>();
-  lists.forEach((l, li) => {
-    if (l.status !== 'fulfilled') return;
-    l.value.forEach((item, i) => {
-      if (!item.poster_path) return;
-      const cur = score.get(pickKey(item)) ?? { item, s: 0 };
-      cur.s += 30 - i - li * 0.5;
-      score.set(pickKey(item), cur);
-    });
-  });
-  return { results: [...score.values()].sort((a, b) => b.s - a.s).map((x) => x.item), total_pages: Math.ceil(seeds.length / PICK_BATCH) * 2 };
+  const known = new Set(seeds.map((s) => `${s.type}:${s.id}`));
+  return { results: mixPicks(lists.map((l) => (l.status === 'fulfilled' ? l.value : [])), known), total_pages: Math.ceil(seeds.length / PICK_BATCH) * 2 };
 }
 
 /** "Today" / "Tomorrow" / "Fri 26 Dec" for a release date (YYYY-MM-DD). */
