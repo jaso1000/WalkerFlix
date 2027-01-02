@@ -14,6 +14,7 @@ import { alert } from '../../src/lib/alert';
 import { formatBytes } from '../../src/lib/format';
 import { LIMIT_HEIGHTS, LIMIT_MBPS } from '../../src/lib/users';
 import { colors } from '../../src/theme/colors';
+import { useBackLeaves } from '../../src/tv/tv';
 
 const why = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 const ICONS: Record<AdminDevice['kind'], keyof typeof Ionicons.glyphMap> = { tv: 'tv-outline', phone: 'phone-portrait-outline', tablet: 'tablet-portrait-outline', computer: 'laptop-outline', unknown: 'help-circle-outline' };
@@ -164,6 +165,7 @@ export default function AdminScreen() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [old, setOld] = useState(false);
+  const last = useBackLeaves(state?.devices.some((d) => d.id === open) ? open : null, () => setOpen(null));
   useFocusEffect(
     useCallback(() => {
       if (role !== 'admin') return;
@@ -241,6 +243,7 @@ export default function AdminScreen() {
                 detail={lines(dots(d.here ? 'This device' : seenText(d), d.account, d.profile, d.away && 'Away'), rulesText(d))}
                 icon={ICONS[d.kind]}
                 tint={d.blocked ? colors.danger : d.watching ? colors.success : rulesText(d) ? colors.accent : colors.brand}
+                first={d.id === last}
                 onPress={() => setOpen(d.id)}
               />
             ))}

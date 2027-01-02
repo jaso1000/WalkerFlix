@@ -24,6 +24,11 @@ require('./lib')({
   size: way === 'login' ? [1280, 720] : [1920, 1080],
   h: (u, q, b, j, r) => {
     if (u === '/api/auth/session' && !signedIn) return (j({ state: 'needs-login' }), true);
+    if (way === 'pages' && u === '/api/admin') {
+      const d = (id, name) => ({ id, name, model: name, kind: 'tv', version: '0.4.0', account: 'sam', profile: 'Sam', seen: Date.now(), home: true, limits: {}, awayLimits: {}, limitText: '', own: { known: false, noDts: false, profiles: [] }, profiles: [] });
+      return (j({ watching: [], kept: { ready: {}, free: 9e10, size: 1e12, titles: 0, saving: 0, stuck: 0 }, accounts: 2, devices: [d('a', 'Lounge TV'), d('b', 'Den TV')] }), true);
+    }
+    if (u === '/api/auth/users') return (j(['Sam', 'Robin'].map((n, i) => ({ id: n, username: n, role: i ? 'user' : 'admin', createdAt: '2026-01-01T00:00:00Z', shared: true, home: false, limits: {} }))), true);
     if (u === '/api/auth/device/start') return (sent.push(JSON.parse(b)), j({ code: 'ABCD-EFGH', secret: 's'.repeat(40), expiresIn: 600 }), true);
     if (u === '/api/auth/device/collect') {
       sent.push(JSON.parse(b));
@@ -81,7 +86,7 @@ require('./lib')({
     if (/proxy.*tmdb$/.test(u)) {
       const p = JSON.parse(b).path;
       if (/^\/discover/.test(p)) found.push(JSON.parse(b));
-      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
+      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', backdrop_path: '/b.jpg', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
       if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', last_air_date: '2026-06-01', status: 'Returning Series', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { results: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
       if (/^\/tv\/\d+\/season\/\d+$/.test(p)) return (j({ episodes: names.slice(0, 8).map((name, i) => ({ id: 7000 + i, name, season_number: +p.split('/')[4], episode_number: i + 1, air_date: '2020-01-0' + (i + 1), runtime: 48, vote_average: 8, overview: 'The story of ' + name + '.', crew: [], guest_stars: names.slice(3, 8).map((n, id) => ({ id, name: n, character: 'A guest' })) })) }), true);
       if (/^\/person\/\d+$/.test(p)) return (j({ id: 3, name: 'Robin Vale', known_for_department: 'Acting', biography: 'Grew up by the sea. '.repeat(30) }), true);
@@ -191,6 +196,7 @@ require('./lib')({
       // A film: starts on Play.
       await go('/discover/movie/400', 3000);
       ok('starts on Play', /^Resume/.test(await on()), await on());
+      ok('the picture’s fade goes past its edges', await ev(`(() => { const all = [...document.querySelectorAll('div')].filter((x) => /linear-gradient/.test(getComputedStyle(x).backgroundImage) && x.getBoundingClientRect().width > innerWidth / 2); return all.length >= 2 && all.every((x) => { const a = x.getBoundingClientRect(), b = x.parentElement.getBoundingClientRect(); return a.left < b.left && a.bottom > b.bottom; }); })()`), '');
       await shot('tv-film');
       await press('up', 1);
       await shot('tv-film-up');
@@ -202,6 +208,13 @@ require('./lib')({
       ok('and all of it shows', await ev(`(() => { const e = [...document.querySelectorAll('div')].find((x) => x.textContent === 'Breakwater Pictures'); const b = e?.getBoundingClientRect(); return !!b && b.top > 0 && b.bottom <= innerHeight; })()`), await on());
       const said = (await text()).split('\n').map((x) => x.trim());
       ok('each score is there once', ['8.1', '91%', '88%', '74'].every((x) => said.filter((y) => y === x).length === 1), said.join('|').slice(0, 500));
+      // A TV that keeps every key from the page: Back still closes a pop-up.
+      await ev(`document.querySelector('[aria-label="Rated PG-13"]').focus()`);
+      await press('ok', 1, 900);
+      await ev(`window.keep = (e) => e.stopPropagation(); ['keydown', 'keyup'].forEach((t) => window.addEventListener(t, window.keep, true))`);
+      await press('back', 1, 900);
+      ok('Back closes a pop-up whatever the TV does', !(await ev(`!!document.querySelector('[aria-modal=true]')`)) && (await path()).includes('/movie/'), await path());
+      await ev(`['keydown', 'keyup'].forEach((t) => window.removeEventListener(t, window.keep, true))`);
       // A pop-up keeps the remote, and Back closes only that.
       await ev(`document.querySelector('[aria-label="Rated PG-13"]').focus()`);
       await press('ok', 1, 900);
@@ -318,6 +331,23 @@ require('./lib')({
       ok('settings, without a phone’s', (await text()).includes('Section Order') && !(await text()).includes('Notifications'), await text());
       await go('/settings/playback', 2000);
       ok('and its playback', (await text()).includes('Highest resolution') && !/mobile data|Match frame rate/i.test(await text()), await text());
+      for (let i = 0; i < 14 && !/^Size/.test(await on()); i++) await press('down', 1);
+      await press('ok', 1, 900);
+      ok('a menu starts on what is set', (await on()) === 'Normal', await on());
+      await press('back', 1, 700);
+      // A page inside another: Back closes that one first.
+      for (const [page, row] of [
+        ['/settings/admin', 'Den TV'],
+        ['/settings/users', 'Robin'],
+      ]) {
+        await go(page, 2500);
+        for (let i = 0; i < 12 && !(await on()).startsWith(row); i++) await press('down', 1);
+        await press('ok', 1, 900);
+        ok(row + ' opens', (await text()).includes('Back to'), await text());
+        await press('back', 1, 900);
+        ok('Back closes it, not ' + page, (await path()) === page && !(await text()).includes('Back to'), await path());
+        ok('and is where it was', (await on()).startsWith(row), await on());
+      }
       return;
     }
     if (way === 'show') {

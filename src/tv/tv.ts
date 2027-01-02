@@ -47,6 +47,13 @@ export function useRemote(handler: Handler) {
     return () => void handlers.splice(handlers.indexOf(h), 1);
   }, []);
 }
+/** A page shown inside another (a device in Admin): Back closes that first. Gives the last one that was open, to start on again. */
+export function useBackLeaves(open: string | null, close: () => void) {
+  const last = useRef(open);
+  if (open) last.current = open;
+  useRemote((a) => a === 'back' && !!open && (close(), true));
+  return last.current;
+}
 export const handle = (a: Action, repeat: boolean) => handlers.slice().reverse().some((h) => h.current(a, repeat));
 
 interface TvWindow {
@@ -120,4 +127,17 @@ export function tvTakesDolby(): 'eac3' | 'ac3' | null {
   if (!isTv || typeof MediaSource === 'undefined') return null;
   const takes = (sound: string) => MediaSource.isTypeSupported(`video/mp4; codecs="avc1.640028, ${sound}"`);
   return !takes('ac-3') ? null : takes('ec-3') ? 'eac3' : 'ac3';
+}
+
+/** What closes each open pop-up, the newest last. */
+export const closers: { current: () => void }[] = [];
+/** Back on the remote closes this pop-up itself: a TV can keep the Escape key a pop-up waits for from ever getting there. */
+export function useBackCloses(open: boolean, close: () => void) {
+  const last = useRef(close);
+  last.current = close;
+  useEffect(() => {
+    if (!isTv || !open) return;
+    closers.push(last);
+    return () => void closers.splice(closers.indexOf(last), 1);
+  }, [open]);
 }

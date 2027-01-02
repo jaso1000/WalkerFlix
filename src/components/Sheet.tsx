@@ -7,7 +7,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ignoreLeftoverClick } from '../lib/webHold';
 import { colors } from '../theme/colors';
-import { isTv } from '../tv/tv';
+import { isTv, tvFirst, useBackCloses } from '../tv/tv';
 
 // Phone browsers lay the keyboard over the page, so the sheet has to move up by its height itself.
 function useKeyboardHeight(on: boolean) {
@@ -46,6 +46,7 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const keyboard = useKeyboardHeight(visible);
+  useBackCloses(visible, onClose);
   useEffect(() => (visible ? ignoreLeftoverClick() : undefined), [visible]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -85,6 +86,7 @@ export function SheetRow({
 }) {
   return (
     <Pressable
+      {...(selected ? tvFirst : undefined)}
       style={(st) => [styles.row, ((st as { hovered?: boolean }).hovered || st.pressed) && styles.rowOn]}
       onPress={onPress}
       accessibilityRole="button"

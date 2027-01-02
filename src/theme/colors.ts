@@ -53,3 +53,6 @@ export const colors = {
 
   spin: '#EC4899',
 };
+
+/** A fade over a picture's edges, a little past them: scaled to a TV or a phone, one that stops where the picture does can leave a line of it showing. */
+export const overEdges = { position: 'absolute', top: 0, left: -2, right: -2, bottom: -2 } as const;

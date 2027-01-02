@@ -8,6 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTabBarClearance } from '../lib/tabBarClearance';
 import { colors } from '../theme/colors';
+import { tvFirst } from '../tv/tv';
 import { ThemedSwitch } from './ThemedSwitch';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -69,6 +70,7 @@ export function ListRow({
   labelColor = colors.textPrimary,
   toggle,
   chevron = toggle === undefined,
+  first,
   onPress,
 }: {
   label: string;
@@ -80,10 +82,13 @@ export function ListRow({
   /** Makes the row a switch. */
   toggle?: boolean;
   chevron?: boolean;
+  /** Where a TV's remote starts. */
+  first?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
+      {...(first ? tvFirst : undefined)}
       style={(st) => [styles.row, ((st as { hovered?: boolean }).hovered || st.pressed) && { backgroundColor: colors.surfaceAlt }]}
       onPress={onPress}
       accessibilityRole={toggle === undefined ? 'button' : 'switch'}

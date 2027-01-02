@@ -45,7 +45,7 @@ import { useContentWidth } from '../../src/lib/responsive';
 import { useListAccess } from '../../src/lib/statsAccess';
 import { useTabBarClearance } from '../../src/lib/tabBarClearance';
 import { currentWatchState, formatRemaining, inList, markAllWatched, markWatched, toggleList, unmarkSeasons, useWatchState } from '../../src/lib/watchState';
-import { colors } from '../../src/theme/colors';
+import { colors, overEdges } from '../../src/theme/colors';
 import { isTv } from '../../src/tv/tv';
 import { TvFranchise } from '../../src/tv/TvFranchise';
 
@@ -179,7 +179,7 @@ export default function FranchiseScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: clearance + 32 }}>
         <View style={{ height: wide ? 340 : 230 }}>
           {f.art ? <Image source={{ uri: `https://image.tmdb.org/t/p/w1280${f.art}` }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" /> : null}
-          <LinearGradient colors={['transparent', 'rgba(19,20,25,0.6)', colors.background]} locations={[0.25, 0.65, 1]} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['transparent', 'rgba(19,20,25,0.6)', colors.background]} locations={[0.25, 0.65, 1]} style={overEdges} />
           <View style={styles.heroWords}>
             <Text style={[styles.name, wide && { fontSize: 36, lineHeight: 42 }]}>{f.name}</Text>
             <Text style={styles.tagline}>{f.line}</Text>

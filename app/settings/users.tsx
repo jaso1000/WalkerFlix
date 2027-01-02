@@ -7,6 +7,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { alert } from '../../src/lib/alert';
 import { AppUser, changeUser, createUser, deleteUser, heightLabel, LIMIT_HEIGHTS, LIMIT_MBPS, LIMIT_STREAMS, Limits, limitsText, listUsers, mbpsLabel, streamsLabel } from '../../src/lib/users';
 import { colors } from '../../src/theme/colors';
+import { useBackLeaves } from '../../src/tv/tv';
 
 const why = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 type Allowed = { shared: boolean; home: boolean; limits: Limits };
@@ -107,6 +108,7 @@ export default function UsersScreen() {
   const [users, setUsers] = useState<AppUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const last = useBackLeaves(open, () => setOpen(null));
   const load = useCallback(() => {
     listUsers().then((l) => (setUsers(l), setError(null)), (e) => setError(why(e)));
   }, []);
@@ -137,7 +139,7 @@ export default function UsersScreen() {
             u.role === 'admin' ? (
               <ListRow key={u.id} label={u.username} detail="Admin" icon="shield-checkmark-outline" tint={colors.brand} chevron={false} onPress={() => undefined} />
             ) : (
-              <ListRow key={u.id} label={u.username} detail={[u.shared ? 'Uses your services' : 'Has their own services', limitsText(u.limits) || 'No limits'].join(' · ')} icon="person-outline" onPress={() => setOpen(u.id)} />
+              <ListRow key={u.id} label={u.username} detail={[u.shared ? 'Uses your services' : 'Has their own services', limitsText(u.limits) || 'No limits'].join(' · ')} icon="person-outline" first={u.id === last} onPress={() => setOpen(u.id)} />
             )
           )}
         </CardBlock>

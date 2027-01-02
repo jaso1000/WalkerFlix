@@ -42,7 +42,7 @@ import { colors } from '../theme/colors';
 import { ActionSheet, ActionSheetOption } from './ActionSheet';
 import { DateField } from './DateField';
 import { RangeSlider } from './RangeSlider';
-import { isTv, tvFirst } from '../tv/tv';
+import { isTv, tvFirst, useBackCloses } from '../tv/tv';
 import { TvRange, TvYear } from '../tv/TvFilters';
 
 const Range = isTv ? TvRange : RangeSlider;
@@ -77,6 +77,7 @@ export function DiscoverFilterSheet({
   onApply: (filters: DiscoverFilters) => void;
   onClose: () => void;
 }) {
+  useBackCloses(visible, onClose);
   const [draft, setDraft] = useState<DiscoverFilters>(filters);
   const [nestedSheet, setNestedSheet] = useState<NestedSheet>(null);
   const [providersExpanded, setProvidersExpanded] = useState(false);

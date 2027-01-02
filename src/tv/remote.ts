@@ -7,7 +7,7 @@
 //   text boxes    only open the keyboard when pressed, not when passed over
 //   Back          closes what's open, then the page, then goes Home, then to the sidebar, then asks about leaving
 import { router } from 'expo-router';
-import { Action, askToLeave, handle, isTv, wantMediaKeys } from './tv';
+import { Action, askToLeave, closers, handle, isTv, wantMediaKeys } from './tv';
 
 const KEYS: Record<number, Action> = {
   37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok',
@@ -286,7 +286,8 @@ function move(way: 'left' | 'right' | 'up' | 'down') {
 function back() {
   const root = stage();
   if (root !== document.body) {
-    // React Native's pop-ups close on Escape.
+    if (closers.length) return closers[closers.length - 1].current();
+    // Anything else on top closes on Escape.
     for (const type of ['keydown', 'keyup']) {
       const e = new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
       mine.add(e);

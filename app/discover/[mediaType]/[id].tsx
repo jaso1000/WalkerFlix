@@ -51,7 +51,7 @@ import { useListAccess } from '../../../src/lib/statsAccess';
 import { formatRemaining, inList, markAllWatched, markWatched, progressKey, toggleList, unmarkSeasons, useWatchState } from '../../../src/lib/watchState';
 import { downloadText, useDownloads } from '../../../src/lib/webDownloads';
 import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
-import { colors } from '../../../src/theme/colors';
+import { colors, overEdges } from '../../../src/theme/colors';
 import { isTv, tvRow } from '../../../src/tv/tv';
 import { runtimeText, seasonsText, SIDE, TvButton, TvPoster, TvRow } from '../../../src/tv/TvParts';
 import { TvActions, TvDetails, TvEpisodes, TvHead, TvPage, TvPeople, TvSeasons, TvServices, TvStory } from '../../../src/tv/TvTitle';
@@ -570,7 +570,7 @@ export default function DiscoverDetailScreen() {
     <View style={styles.screen}>
       <ScrollView ref={scroller} bounces={false} contentContainerStyle={{ paddingBottom: tabBarClearance }}>
         <ImageBackground source={backdrop ? { uri: backdrop } : undefined} style={styles.hero}>
-          <LinearGradient colors={['transparent', colors.background]} style={styles.heroGradient} />
+          <LinearGradient colors={['transparent', colors.background]} style={overEdges} />
           <SafeAreaView edges={['top']} style={styles.heroTopBar}>
             <TouchableOpacity style={styles.circleButton} onPress={() => router.back()}>
               <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
@@ -828,7 +828,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 },
   emptyText: { color: colors.textSecondary, textAlign: 'center' },
   hero: { minHeight: 260, justifyContent: 'flex-end' },
-  heroGradient: { ...StyleSheet.absoluteFill },
   heroTopBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
   circleButton: {
     width: 38,

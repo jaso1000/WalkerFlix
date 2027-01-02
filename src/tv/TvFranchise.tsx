@@ -8,7 +8,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { tmdbImageUrl } from '../api/tmdb';
 import { Chapter, countdown, Franchise, FranchiseItem, greyedOut, itemId, lineOf, nameOf, NOT_FOR_KIDS, openTitle, Seen, standingOf, tally, tallyText, UpNext, yearsOf } from '../lib/franchises';
 import { formatRemaining } from '../lib/watchState';
-import { colors } from '../theme/colors';
+import { colors, overEdges } from '../theme/colors';
 import { tvFirst, tvRow, tvSnap } from './tv';
 import { CARD, CARD_GAP, SIDE, TvButton, TvPoster } from './TvParts';
 
@@ -35,8 +35,8 @@ export function TvFranchise({ f, order, total, seen, next, coming, starting, lis
         {f.art ? (
           <View style={styles.art} pointerEvents="none">
             <Image source={{ uri: `https://image.tmdb.org/t/p/w1280${f.art}` }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" />
-            <LinearGradient colors={[colors.background, 'rgba(19,20,25,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.5, y: 0 }} style={StyleSheet.absoluteFill} />
-            <LinearGradient colors={['rgba(19,20,25,0)', colors.background]} locations={[0.4, 1]} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={[colors.background, 'rgba(19,20,25,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.5, y: 0 }} style={overEdges} />
+            <LinearGradient colors={['rgba(19,20,25,0)', colors.background]} locations={[0.4, 1]} style={overEdges} />
           </View>
         ) : null}
         <View style={{ paddingHorizontal: SIDE, paddingTop: 34 }}>

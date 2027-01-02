@@ -11,7 +11,7 @@ import { HoldCard } from '../components/HoldCard';
 import { useServers } from '../context/ServersContext';
 import { contentRating } from '../lib/cinema';
 import { getDefaultRegion } from '../lib/preferences';
-import { colors } from '../theme/colors';
+import { colors, overEdges } from '../theme/colors';
 import { tvRow, tvSnap } from './tv';
 
 /** From the edge of the page to what's on it. */
@@ -31,8 +31,8 @@ export function HeroArt({ path, uri }: { path?: string | null; uri?: string }) {
   return (
     <View style={styles.art} pointerEvents="none">
       <Image source={{ uri: from }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" transition={250} />
-      <LinearGradient colors={[colors.background, 'rgba(19,20,25,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.45, y: 0 }} style={StyleSheet.absoluteFill} />
-      <LinearGradient colors={['rgba(19,20,25,0)', colors.background]} locations={[0.45, 1]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[colors.background, 'rgba(19,20,25,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.45, y: 0 }} style={overEdges} />
+      <LinearGradient colors={['rgba(19,20,25,0)', colors.background]} locations={[0.45, 1]} style={overEdges} />
     </View>
   );
 }

@@ -30,7 +30,7 @@ import { useTabBarClearance } from '../../../src/lib/tabBarClearance';
 import { TitleScores } from '../../../src/components/TitleScores';
 import { formatRemaining, markWatched, progressKey, useWatchState } from '../../../src/lib/watchState';
 import { useDownloads } from '../../../src/lib/webDownloads';
-import { colors } from '../../../src/theme/colors';
+import { colors, overEdges } from '../../../src/theme/colors';
 import { isTv } from '../../../src/tv/tv';
 import { TvButton } from '../../../src/tv/TvParts';
 import { TvActions, TvPage, TvPeople, TvStory } from '../../../src/tv/TvTitle';
@@ -234,7 +234,7 @@ export default function EpisodeScreen() {
   return (
     <ScrollView style={styles.screen} bounces={false} contentContainerStyle={{ paddingBottom: clearance + 16 }}>
       <ImageBackground source={picture ? { uri: picture } : undefined} style={styles.picture} contentFit="cover">
-        <LinearGradient colors={['transparent', colors.background]} locations={[0.55, 1]} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['transparent', colors.background]} locations={[0.55, 1]} style={overEdges} />
         <SafeAreaView edges={['top']}>
           <TouchableOpacity style={styles.back} onPress={back} accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
