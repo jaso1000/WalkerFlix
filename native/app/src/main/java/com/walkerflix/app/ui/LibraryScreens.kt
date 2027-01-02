@@ -154,7 +154,7 @@ fun HomeScreen(app: AppState, nav: Nav) {
     Shelves(app, hero, { app.watch.refresh(); if (!picked) { app.home.clear(); app.home.load(profile.id, app.watch.state.value) } }, listKey, {
         SectionHeader(app, "library")
         if (!picked) Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Field(query, { query = it }, Modifier.weight(1f), "Search movies & TV shows", Ion.search, imeAction = ImeAction.Search)
+            Field(query, { query = it }, Modifier.weight(1f), "Search movies, shows & people", Ion.search, imeAction = ImeAction.Search)
             VoiceButton { query = it }
         }
     }, list) {

@@ -75,6 +75,12 @@ private data class CompanyList(val results: List<Company> = emptyList())
 @Serializable
 private data class PersonCredits(val cast: List<PersonCredit> = emptyList(), val crew: List<PersonCredit> = emptyList())
 
+/** Someone a search found. `knownFor` is a title or two they're in, to tell them apart. */
+class FoundPerson(val id: Int, val name: String, val profilePath: String?, val knownFor: String)
+
+/** `peopleFirst`: the best match is a person, so they go above the titles. */
+class Found(val titles: List<TmdbItem>, val people: List<FoundPerson>, val peopleFirst: Boolean)
+
 /**
  * Home's Genres row, the same as src/lib/homeGenres.ts. TMDB numbers films' and shows' genres
  * separately, and some are only one or the other: those open on just that side.
@@ -155,7 +161,20 @@ class Tmdb(private val api: Api, private val servicesProfile: () -> String, priv
         }
     }
 
-    suspend fun search(q: String) = page("/search/multi", mapOf("query" to q)).items
+    suspend fun search(q: String) = searchAll(q).titles
+
+    /** Titles, and the people in them. The same as searchAll in src/api/tmdb.ts. */
+    suspend fun searchAll(q: String): Found = cached("${kids.rule}|search|$q") {
+        val all = json.decodeFromJsonElement<TmdbPage>(raw("/search/multi", mapOf("query" to q))).results
+        val (who, what) = all.partition { it.mediaType == "person" }
+        // Someone with no photo is nearly always the wrong one, unless it's their very name.
+        val people = who.filter { it.label.isNotEmpty() && (it.profilePath != null || it.label.equals(q, true)) }.take(10)
+            .map { it to kids.filter(it.knownFor, this) }
+            // A kids profile only finds people known for something it can watch.
+            .filter { (_, known) -> kids.maxAge == null || known.isNotEmpty() }
+            .map { (p, known) -> FoundPerson(p.id, p.label, p.profilePath, known.map { it.label }.filter { it.isNotEmpty() }.take(2).joinToString(", ")) }
+        Found(kids.filter(what, this).distinctBy { "${it.typeOr("movie")}:${it.id}" }, people, people.isNotEmpty() && all[0].mediaType == "person" && people[0].id == all[0].id)
+    }
     suspend fun recommendations(type: String, id: Int, page: Int = 1) = page("/$type/$id/recommendations", type = type, page = page).items
     suspend fun discover(type: String, params: Map<String, String>, page: Int = 1) = page("/discover/$type", params, type, page)
 

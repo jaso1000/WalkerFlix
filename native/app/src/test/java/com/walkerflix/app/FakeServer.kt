@@ -47,6 +47,14 @@ class FakeServer {
     private fun item(i: Int, type: String) = """{"id":$i,"${if (type == "tv") "name" else "title"}":"${NAMES[i % NAMES.size]}","media_type":"$type","poster_path":"/p$i.png","backdrop_path":"/b$i.png","overview":"A made-up story about number $i.${if (i == IN_THEATRES || i == LONG_SHOW) " Heroes from three towns are set on a collision course and face a threat unlike anything they have met, with no way back.".repeat(3) else ""}","vote_average":${6 + i % 4}.${i % 10},"vote_count":2500,"popularity":${900 - i},"original_language":"en","genre_ids":[18,35],"${if (type == "tv") "first_air_date" else "release_date"}":"${today.minusDays(20L + i)}"}"""
     private fun page(from: Int, type: (Int) -> String) = """{"page":1,"total_pages":5,"results":[${(from until from + 20).joinToString(",") { item(it, type(it)) }}]}"""
 
+    /** "robin" is somebody's name: they come first. Anything else finds titles, with somebody on the end. Jim has no photo. */
+    private fun search(q: String): String {
+        fun who(id: Int, name: String, film: Int) = """{"id":$id,"name":"$name","media_type":"person","profile_path":"/f$id.png","known_for":[${item(film, "movie")}]}"""
+        val people = listOf(who(5, "Robin Vale", 2), who(6, "Robin Marsh", 3), """{"id":7,"name":"Robin Jim","media_type":"person","known_for":[]}""")
+        val titles = (120 until 140).map { item(it, if (it % 3 == 0) "tv" else "movie") }
+        return """{"total_pages":5,"results":[${(if (q.contains("robin", true)) people + titles.take(3) else titles + people[0]).joinToString(",")}]}"""
+    }
+
     private fun tmdb(path: String, page: Int): String = when {
         path.contains("/season/") -> """{"episodes":[${(1..8).joinToString(",") { """{"id":${900 + it},"name":"Episode name $it","overview":"What happens in episode $it.${" And then a good deal more goes on, told here in full.".repeat(6)}","vote_average":7.$it,"crew":[{"id":50,"name":"Dana Director","job":"Director"},{"id":51,"name":"Will Writer","job":"Writer"}],"guest_stars":[{"id":61,"name":"Gail Guest","character":"The Neighbour"},{"id":62,"name":"Gus Guest","character":"The Postman"}],"episode_number":$it,"season_number":${path.substringAfterLast('/')},"still_path":"/s$it.png","air_date":${if (it == 4 && path.endsWith("/season/1")) "null" else """"${today.minusDays(60L - it * 7)}""""},"runtime":45}""" }}]}"""
         path.endsWith("/recommendations") -> page(180 + page * 20) { if (path.startsWith("/tv")) "tv" else "movie" }
@@ -214,7 +222,7 @@ class FakeServer {
                 if (kidsLevel == "teens" && p.endsWith("/content_ratings")) return ok("""{"results":[{"iso_3166_1":"US","rating":"TV-14"}]}""")
                 requests += "tmdb $p" + (o["params"]?.jsonObject?.get("page")?.jsonPrimitive?.content?.let { " page $it" } ?: "") + (o["params"]?.jsonObject?.get("with_genres")?.jsonPrimitive?.content?.let { " genres $it" } ?: "")
                 val params = o["params"]?.jsonObject
-                val answer = tmdb(p, params?.get("page")?.jsonPrimitive?.content?.toIntOrNull() ?: 1)
+                val answer = if (p == "/search/multi") search(params?.get("query")?.jsonPrimitive?.content.orEmpty()) else tmdb(p, params?.get("page")?.jsonPrimitive?.content?.toIntOrNull() ?: 1)
                 if (!TITLE.matches(p)) return ok(answer)
                 // Like TMDB, a title's extras come only when asked for.
                 val asked = params?.get("append_to_response")?.jsonPrimitive?.content.orEmpty().split(",")

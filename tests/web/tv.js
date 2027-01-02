@@ -97,6 +97,8 @@ require('./lib')({
       if (p === '/configuration/languages') return (j([{ iso_639_1: 'en', english_name: 'English', name: 'English' }]), true);
       if (/genre/.test(p)) return (j({ genres: [{ id: 18, name: 'Drama' }] }), true);
       if (/tv/.test(p)) return (j({ results: row(200, 'tv'), total_pages: 1 }), true);
+      if (p === '/search/multi' && /robin/i.test(JSON.parse(b).params.query))
+        return (j({ results: [{ id: 3, media_type: 'person', name: 'Robin Vale', profile_path: '/f.jpg', known_for: row(100, 'movie').slice(0, 2).map((x) => ({ ...x, media_type: 'movie' })) }, ...row(100, 'movie').map((x) => ({ ...x, media_type: 'movie' }))] }), true);
       const films = { results: row(100, 'movie'), genres: [], total_pages: 1 };
       // After the buttons above them, as on a slow TV.
       if (way === 'pages' && p === '/movie/popular') return (setTimeout(() => j(films), 900), true);
@@ -193,6 +195,20 @@ require('./lib')({
       await press('down', 1, 600);
       ok('down to what it found', (await on()) === names[0], await on());
       await shot('tv-search');
+      // Somebody's name: they come first, and OK opens them.
+      await press('up', 1, 400);
+      await press('ok', 1, 300);
+      await ev('document.activeElement.select()');
+      await S('Input.insertText', { text: 'robin' });
+      await see('People', 4000);
+      await press('down', 1, 600);
+      ok('down to who it found', (await on()) === 'Robin Vale', await on());
+      await shot('tv-search-people');
+      await press('down', 1, 600);
+      ok('then the titles', (await on()) === names[0], await on());
+      await press('up', 1, 600);
+      await press('ok', 1, 2000);
+      ok('OK opens them', (await path()) === '/discover/person/3', await path());
       // A film: starts on Play.
       await go('/discover/movie/400', 3000);
       ok('starts on Play', /^Resume/.test(await on()), await on());

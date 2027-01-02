@@ -600,9 +600,9 @@ class WideScreensTest : Screens() {
         type("night"); check(ui.onAllNodesWithText("Continue Watching").fetchSemanticsNodes().isEmpty()); shot("search")
         tap("Night Shift"); see("Choose release"); back() // from a title: back to the results
         check(ui.onAllNodesWithText("night").fetchSemanticsNodes().isNotEmpty())
-        check(usesBack()); back(); see("Continue Watching"); see("Search movies & TV shows"); shot("search-cleared")
+        check(usesBack()); back(); see("Continue Watching"); see("Search movies, shows & people"); shot("search-cleared")
         tap("Movies"); type("zzz"); see("No movies match."); back(); see("Search movies"); see("Movies in My List"); see("7")
-        back(); see("Search movies & TV shows") // then Home, and only then out of the app
+        back(); see("Search movies, shows & people") // then Home, and only then out of the app
         check(!usesBack())
     }
 
@@ -640,7 +640,7 @@ class WideScreensTest : Screens() {
         val tv = BuildConfig.TV; server.kidsLevel = "teens"; server.listOnly = true
         open(if (tv) TV else "w400dp-h880dp-xhdpi"); settle(1500)
         val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state; val all = FakeServer.NAMES
-        see("TV Shows"); if (!tv) see("Continue Watching"); shot("listonly-home"); check(!found("Search movies & TV shows") && !found("Trending") && !found("Popular") && !found("Genres")) { "there's more than the list" }
+        see("TV Shows"); if (!tv) see("Continue Watching"); shot("listonly-home"); check(!found("Search movies, shows & people") && !found("Trending") && !found("Popular") && !found("Genres")) { "there's more than the list" }
         if (tv) { key(Key.DirectionLeft); settle(); shot("listonly-rail"); check(!found("Search") && !found("Franchises")); key(Key.DirectionRight) }
         app.external.value = com.walkerflix.app.ui.Screen.Search("lights"); settle(1500); check(!found("Results") && ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty()) { "search opened" }
         app.external.value = com.walkerflix.app.ui.Screen.Detail("tv", 4); settle(2500); see(all[4]); check(!found("My List")) { "can take it off or add it" }; shot("listonly-show")
@@ -978,6 +978,8 @@ class WideScreensTest : Screens() {
         open(if (BuildConfig.TV) TV else "w400dp-h880dp-xhdpi"); settle(1500); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
         val left = kotlinx.coroutines.runBlocking { app.kids.filter(listOf(2, 3).map { com.walkerflix.app.data.TmdbItem(it, mediaType = "movie") }, app.tmdb) }.map { it.id }; check(left == listOf(2)) { "$left" }
         val found = kotlinx.coroutines.runBlocking { app.tmdb.search("a") }; check(found.all { it.typeOr("movie") == "movie" && it.id == 2 }) { "${found.map { it.id }}" }
+        // People too: one known for the film let through, not the one known for the other.
+        val who = kotlinx.coroutines.runBlocking { app.tmdb.searchAll("robin") }.people.map { it.name }; check(who == listOf("Robin Vale")) { "$who" }
         app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 2); settle(2500); check(!found("This isn’t available on a kids profile.")); shot("let-through")
         app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 3); settle(2500); see("This isn’t available on a kids profile.")
     }
@@ -1295,6 +1297,20 @@ class TvScreensTest : Screens() {
         gaveUp(); tap("Choose release"); see("Didn’t work 3d ago: Missing pieces"); see("Best for this device"); shot("releases-failed")
     }
 
+    /** Search finds people too: above the titles when it's their name, and OK opens them. */
+    @Test fun searchPeople() {
+        open(if (BuildConfig.TV) TV else "w360dp-h780dp-port-xhdpi")
+        if (BuildConfig.TV) {
+            ApplicationProvider.getApplicationContext<WalkerFlixApp>().state.external.value = com.walkerflix.app.ui.Screen.Search("robin"); settle(3000)
+            focusedOn("Robin Vale")
+        } else { ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("robin"); settle(2500) }
+        see("People"); see("Robin Marsh"); see("Movies & TV Shows"); check(!found("Robin Jim")) { "no photo, not their name" }; shot("search-people")
+        fun top(s: String) = ui.onAllNodesWithText(s).fetchSemanticsNodes().first().boundsInRoot.top
+        check(top("People") < top("Movies & TV Shows"))
+        if (BuildConfig.TV) { key(Key.DirectionDown); check(ui.onAllNodes(isFocused() and hasContentDescription("Robin Vale")).fetchSemanticsNodes().isEmpty()); key(Key.DirectionUp); focusedOn("Robin Vale"); key(Key.DirectionCenter) } else tap("Robin Vale")
+        settle(2000); see("Born somewhere, acted in things."); back(); see("Robin Marsh")
+    }
+
     @Test fun tvSearch() {
         assumeTrue(BuildConfig.TV)
         open(TV); see("Continue Watching"); settle()
@@ -1482,16 +1498,16 @@ class TvScreensTest : Screens() {
         assumeTrue(!BuildConfig.TV); open("w400dp-h880dp-xhdpi")
         val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
         fun movies() { see("Movies in My List"); check(!found("Continue Watching")) { "that is Home" } }
-        fun downloads() { tap("More"); tap("Downloads"); check(!found("Search movies & TV shows")); see("Back") }
+        fun downloads() { tap("More"); tap("Downloads"); check(!found("Search movies, shows & people")); see("Back") }
         // From Movies, by the phone's Back and by the arrow.
         tap("Movies"); movies(); downloads(); shot("downloads-back"); back(); movies(); downloads(); tap("Back"); movies()
         // From Settings.
         tap("More"); tap("Settings"); scrollTo("Downloads"); tap("Downloads"); see("Back"); back(); see("Downloads"); see("Playback")
         // Another section from there is a fresh start: nothing piles up behind it.
-        downloads(); tap("Movies"); movies(); back(); see("Search movies & TV shows"); check(found("Continue Watching"))
+        downloads(); tap("Movies"); movies(); back(); see("Search movies, shows & people"); check(found("Continue Watching"))
         // From a title.
         app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 4); settle(2000); see("Releases")
-        app.external.value = com.walkerflix.app.ui.Screen.Section("downloads"); settle(1500); see("Back"); check(!found("Releases")); back(); see("Releases"); back(); see("Search movies & TV shows")
+        app.external.value = com.walkerflix.app.ui.Screen.Section("downloads"); settle(1500); see("Back"); check(!found("Releases")); back(); see("Releases"); back(); see("Search movies, shows & people")
     }
 
     /** Kids profiles don't show Choose release, but holding Play or an episode has it. */

@@ -392,7 +392,25 @@ export interface TmdbSearchResult {
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
+  /** People only. */
+  profile_path?: string;
+  known_for?: { id: number; media_type: 'movie' | 'tv'; title?: string; name?: string; genre_ids?: number[] }[];
 }
+
+export interface FoundPerson {
+  id: number;
+  name: string;
+  photo: string | null;
+  /** A title or two they're in, to tell them apart. */
+  knownFor: string;
+}
+export interface Found {
+  titles: TmdbSearchResult[];
+  people: FoundPerson[];
+  /** The best match is a person: they go above the titles. */
+  peopleFirst: boolean;
+}
+export const NOTHING_FOUND: Found = { titles: [], people: [], peopleFirst: false };
 
 // One entry from the `/movie/{id}/images` or `/tv/{id}/images` endpoints -
 // used to power the full-screen poster gallery on a detail page (as opposed
@@ -635,6 +653,22 @@ export const tmdbApi = {
   // people, disambiguated by each result's `media_type`.
   searchMulti: (config: ServiceConfig, query: string) =>
     tmdbFetch<{ results: TmdbSearchResult[] }>(config, '/search/multi', { query }),
+
+  /** The same, sorted into titles and people (Tmdb.searchAll in the Android app). */
+  searchAll: async (config: ServiceConfig, query: string): Promise<Found> => {
+    const { results } = await tmdbApi.searchMulti(config, query);
+    // Someone with no photo is nearly always the wrong one, unless it's their very name.
+    const named = results.filter((x) => x.media_type === 'person' && x.name && (x.profile_path || x.name.toLowerCase() === query.toLowerCase())).slice(0, 10);
+    // A kids profile only finds people known for something it can watch.
+    const get = <U,>(p: string) => tmdbFetchRaw<U>(config, p, {});
+    const known = await Promise.all(named.map((x) => filterForProfile(x.known_for ?? [], undefined, get)));
+    const people = named.flatMap((x, i) =>
+      restrictionActive() && !known[i].length
+        ? []
+        : [{ id: x.id, name: x.name!, photo: tmdbImageUrl(x.profile_path, 'w342') ?? null, knownFor: known[i].map((t) => t.title ?? t.name).filter(Boolean).slice(0, 2).join(', ') }]
+    );
+    return { titles: results.filter((x) => x.media_type !== 'person'), people, peopleFirst: results[0]?.media_type === 'person' && people[0]?.id === results[0].id };
+  },
 
   movieDetail: (config: ServiceConfig, id: number) =>
     tmdbFetch<TmdbMovieDetail>(config, `/movie/${id}`, { append_to_response: 'release_dates,credits,keywords' }),

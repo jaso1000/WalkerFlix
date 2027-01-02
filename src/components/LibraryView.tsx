@@ -18,7 +18,7 @@ import { HoldCard } from './HoldCard';
 import { LETTERS, LetterStrip, sortTitle, STRIP_WIDTH, titleLetter } from './LetterStrip';
 import { LogoRow, LogoRowItem } from './LogoRow';
 import { VoiceButton } from './VoiceButton';
-import { tmdbApi, tmdbImageUrl, TmdbMovie, TmdbSearchResult, TmdbTv, widePicture } from '../api/tmdb';
+import { Found, FoundPerson, NOTHING_FOUND, tmdbApi, tmdbImageUrl, TmdbMovie, TmdbSearchResult, TmdbTv, widePicture } from '../api/tmdb';
 import { CATEGORY_LABELS, DiscoverCategory } from '../lib/discoverCategories';
 import { dismissNextUp, useNextUp } from '../lib/continueNextUp';
 import { picksInput, releaseDateOf, releaseLabel, useHomeDiscover } from '../lib/homeDiscover';
@@ -103,6 +103,7 @@ type Row =
   | { kind: 'empty'; text: string }
   | { kind: 'strip'; key: string; title: string; items: ListItem[]; count?: number; category?: DiscoverCategory; href?: string; dates?: (string | undefined)[] }
   | { kind: 'logos'; key: string; title: string; items: LogoRowItem[]; studios?: boolean; genres?: boolean }
+  | { kind: 'people'; items: FoundPerson[] }
   | { kind: 'loading' };
 
 // A TMDB result as a poster card item.
@@ -176,13 +177,13 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
   const cont = only ? [] : continueWatching(watch).filter((p) => !picked || listed.has(`${p.type}:${p.tmdbId}`));
 
   // Home's search: your list (instant) plus TMDB, 350 ms after typing stops.
-  const [results, setResults] = useState<ListItem[]>([]);
+  const [results, setResults] = useState<Found>(NOTHING_FOUND);
   const [searching, setSearching] = useState(false);
   useEffect(() => {
     if (!home) return;
     const q = query.trim();
     if (!q || !servers.tmdb) {
-      setResults([]);
+      setResults(NOTHING_FOUND);
       setSearching(false);
       return;
     }
@@ -191,9 +192,8 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     let gone = false; // typed on since: a slow answer to the old search mustn't replace the new one's
     const timer = setTimeout(() => {
       tmdbApi
-        .searchMulti(cfg, q)
-        .then((res) => res.results.filter((x) => x.media_type === 'movie' || x.media_type === 'tv').map((x) => fromTmdb(x)))
-        .catch(() => [])
+        .searchAll(cfg, q)
+        .catch(() => NOTHING_FOUND)
         .then((found) => {
           if (gone) return;
           setResults(found);
@@ -233,18 +233,22 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     if (cont.length) out.push({ kind: 'continue' });
     const byAdded = [...watch.list].sort((a, b) => b.addedAt - a.addedAt);
     if (!only && query.trim()) {
-      // Search: matches in your list, then everything else on TMDB.
+      // Search: matches in your list, then everything else on TMDB, people first if that's who it sounds like.
       const q = query.trim().toLowerCase();
       const mine = byAdded.filter((i) => i.title.toLowerCase().includes(q));
-      const others = results.filter((i) => !listed.has(`${i.type}:${i.tmdbId}`));
+      const others = results.titles.map((x) => fromTmdb(x)).filter((i) => !listed.has(`${i.type}:${i.tmdbId}`));
       if (mine.length) {
         out.push({ kind: 'header', title: 'In My List', count: mine.length });
         for (let i = 0; i < mine.length; i += columns) out.push({ kind: 'posters', key: `mine-${i}`, items: mine.slice(i, i + columns) });
       }
-      out.push({ kind: 'header', title: 'Movies & TV Shows', count: others.length });
-      if (searching && !others.length) out.push({ kind: 'loading' });
-      else if (!others.length) out.push({ kind: 'empty', text: servers.tmdb ? `No results for "${query.trim()}".` : 'Add a TMDB API key in Settings to search.' });
+      const people = results.people.length > 0;
+      if (people && results.peopleFirst) out.push({ kind: 'people', items: results.people });
+      // Only people found: nothing to say about titles.
+      if (others.length || !people) out.push({ kind: 'header', title: 'Movies & TV Shows', count: others.length });
+      if (searching && !others.length && !people) out.push({ kind: 'loading' });
+      else if (!others.length && !people) out.push({ kind: 'empty', text: servers.tmdb ? `No results for "${query.trim()}".` : 'Add a TMDB API key in Settings to search.' });
       for (let i = 0; i < others.length; i += columns) out.push({ kind: 'posters', key: `found-${i}`, items: others.slice(i, i + columns) });
+      if (people && !results.peopleFirst) out.push({ kind: 'people', items: results.people });
       return out;
     }
     if (!only) {
@@ -537,6 +541,33 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
     }
     if (row.kind === 'empty') return <Text style={styles.empty}>{row.text}</Text>;
     if (row.kind === 'loading') return <ActivityIndicator color={colors.brand} style={{ marginVertical: 16 }} />;
+    if (row.kind === 'people')
+      return (
+        <View style={{ marginBottom: 8 }}>
+          <Text style={[styles.heading, { marginBottom: 8 }]}>People</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: GAP }}>
+            {row.items.map((p) => (
+              <TouchableOpacity key={p.id} style={{ width: 100 }} accessibilityLabel={p.name} onPress={() => router.push(`/discover/person/${p.id}`)}>
+                {p.photo ? (
+                  <Image source={{ uri: p.photo }} style={styles.face} contentFit="cover" recyclingKey={`person-${p.id}`} />
+                ) : (
+                  <View style={[styles.face, styles.posterFallback]}>
+                    <Ionicons name="person" size={36} color={colors.textMuted} />
+                  </View>
+                )}
+                <Text style={styles.faceName} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                {p.knownFor ? (
+                  <Text style={styles.faceFrom} numberOfLines={1}>
+                    {p.knownFor}
+                  </Text>
+                ) : null}
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      );
     if (row.kind === 'logos') {
       const open = (it: LogoRowItem) => router.push(logosHref(row, it) as never);
       return (
@@ -819,7 +850,7 @@ export function LibraryView({ section = 'library', only }: { section?: 'library'
                 style={styles.searchInput}
                 value={query}
                 onChangeText={setQuery}
-                placeholder={home ? 'Search movies & TV shows' : `Search ${only === 'tv' ? 'shows' : 'movies'}`}
+                placeholder={home ? 'Search movies, shows & people' : `Search ${only === 'tv' ? 'shows' : 'movies'}`}
                 placeholderTextColor={colors.textMuted}
                 autoCorrect={false}
                 returnKeyType="search"
@@ -913,6 +944,9 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingHorizontal: PAD },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surfaceAlt, borderRadius: 10, paddingHorizontal: 10 },
   // 16+ so iOS Safari doesn't zoom in on focus.
+  face: { width: 100, height: 100, borderRadius: 50, backgroundColor: colors.surfaceAlt },
+  faceName: { color: colors.textPrimary, fontSize: 13, fontWeight: '600', textAlign: 'center', marginTop: 6 },
+  faceFrom: { color: colors.textMuted, fontSize: 11, textAlign: 'center' },
   searchInput: { flex: 1, color: colors.textPrimary, fontSize: 16, paddingVertical: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   chipOn: { backgroundColor: colors.brand },

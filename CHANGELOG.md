@@ -2,6 +2,12 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.3 (2027-01-02)
+
+### Added
+
+- **Search by actor.** Search finds people as well as movies and shows, in every app. Pick someone to see what they've been in. Kids profiles only find people known for something they can watch.
+
 ## 0.4.2 (2027-01-02)
 
 Getting around with a TV remote. Android TV needs the app update; Samsung and LG (beta) get it with the server.

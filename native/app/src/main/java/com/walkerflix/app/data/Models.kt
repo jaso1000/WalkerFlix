@@ -110,6 +110,8 @@ data class TmdbItem(
     val overview: String? = null,
     @SerialName("genre_ids") val genreIds: List<Int> = emptyList(),
     @SerialName("original_language") val originalLanguage: String? = null,
+    /** People only, in search. */
+    @SerialName("known_for") val knownFor: List<TmdbItem> = emptyList(),
 ) {
     val label get() = title ?: name ?: ""
     val date get() = releaseDate ?: firstAirDate
