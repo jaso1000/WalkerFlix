@@ -7,7 +7,7 @@ import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { tmdbImageUrl } from '../api/tmdb';
 import { Franchise, itemsOf, tally, tallyText, useSeen } from '../lib/franchises';
 import { State } from '../lib/watchState';
-import { colors } from '../theme/colors';
+import { colors, overEdges } from '../theme/colors';
 import { isTv } from '../tv/tv';
 import { SIDE } from '../tv/TvParts';
 
@@ -21,7 +21,7 @@ export function CollectionBanner({ f, watch }: { f: Franchise; watch: State }) {
   return (
     <TouchableOpacity style={[styles.card, isTv && styles.tv]} onPress={() => router.push(`/franchises/${f.id}` as never)} accessibilityRole="button" accessibilityLabel={title}>
       {f.art ? <Image source={{ uri: isTv ? `https://image.tmdb.org/t/p/w1280${f.art}` : tmdbImageUrl(f.art, 'w780') }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" cachePolicy="memory-disk" /> : null}
-      <LinearGradient colors={['rgba(19,20,25,0.95)', 'rgba(19,20,25,0.7)', 'rgba(19,20,25,0.1)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(19,20,25,0.95)', 'rgba(19,20,25,0.7)', 'rgba(19,20,25,0.1)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={overEdges} />
       <Text style={[styles.kicker, { color: f.color }]}>Collection</Text>
       <Text style={styles.title} numberOfLines={2}>
         {title}
