@@ -2,6 +2,17 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.0 (2027-01-02)
+
+### Changed
+
+- **Tidier Details on a TV.** Release dates, studio, language, country and themes are in three panels above the reviews, on Android TV, Samsung and LG. Scores and the network aren't repeated there any more.
+
+### Fixed
+
+- Samsung and LG (beta): the remote stops on Details instead of going past it.
+- Android TV: going down to the reviews or More Like This starts on the first one.
+
 ## 0.3.100 (2027-01-02)
 
 More Samsung and LG (beta) fixes, from watching on them with a real server. They come with the server, so there's nothing to reinstall on the TV.
