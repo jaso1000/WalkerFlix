@@ -370,6 +370,27 @@ require('./lib')({
       await press('right', 2, 500);
       ok('the one it’s on has its story at the top', (await text()).includes('The story of Paper Boats.'), (await text()).slice(0, 300));
       await shot('tv-episodes');
+      // Down through a page and up again is the same way back, however far along each row.
+      const gone = () => ev(`(() => { const was = window.was; window.was = document.activeElement; return was !== window.was; })()`);
+      for (const page of ['/discover/tv/801', '/discover/movie/400', '/franchises/sea'])
+        for (const along of [1, 2]) {
+          await go(page, 3000);
+          const down = [];
+          for (;;) {
+            await press('right', along);
+            down.push(await on());
+            await gone();
+            if (down.length === 9) break;
+            await press('down', 1, 400);
+            if (!(await gone())) break;
+          }
+          const up = [await on()];
+          while (up.length < down.length) {
+            await press('up', 1, 400);
+            up.unshift(await on());
+          }
+          ok(`${page}: back up the way you came, ${along} along`, down.length > 2 && up.join() === down.join(), [down, up]);
+        }
       await go('/discover/episode/801?s=1&e=3', 3000);
       ok('an episode starts on Play', (await on()) === 'Play', await on());
       await shot('tv-episode');

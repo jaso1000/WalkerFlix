@@ -27,6 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -310,21 +314,22 @@ private fun episodeCount(n: Int) = if (n == 1) "1 episode" else "$n episodes"
 private fun seasonDone(t: Title, s: SeasonSummary): Boolean = s.episodeCount > 0 && t.seenIn(s) >= s.episodeCount
 
 @Composable
-private fun SeasonTabs(t: Title) {
+private fun SeasonTabs(t: Title, focus: FocusRequester = remember { FocusRequester() }) {
     val state = rememberLazyListState()
     LaunchedEffect(t.season != null) { val i = t.seasons.indexOfFirst { it.number == t.season }; if (i > 1) state.scrollToItem(i - 1) }
     val tv = LocalTv.current
     val haptics = rememberHaptics()
-    CompositionLocalProvider(LocalBringIntoViewSpec provides if (tv) rememberRoomy() else LocalBringIntoViewSpec.current) { androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer().focusGroup(), state, contentPadding = PaddingValues(horizontal = side(), vertical = if (tv) 6.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val place = rememberRowPlace({ k -> t.seasons.any { "${it.number}" == k } }, t.season?.toString())
+    CompositionLocalProvider(LocalBringIntoViewSpec provides if (tv) rememberRoomy() else LocalBringIntoViewSpec.current) { androidx.compose.foundation.lazy.LazyRow(Modifier.focusRequester(focus).then(place.row()), state, contentPadding = PaddingValues(horizontal = side(), vertical = if (tv) 6.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(t.seasons, key = { it.number }) { s ->
             val on = s.number == t.season
-            Focusable(shape = RoundedCornerShape(8.dp), zoom = 1.05f, memoryKey = "season-${s.number}", onLongClick = { t.setSeason(s.number); t.openWatched() }, onClick = { if (!on) haptics.tap(); t.setSeason(s.number) }) {
+            place.Spot("${s.number}") { Focusable(shape = RoundedCornerShape(8.dp), zoom = 1.05f, memoryKey = "season-${s.number}", onLongClick = { t.setSeason(s.number); t.openWatched() }, onClick = { if (!on) haptics.tap(); t.setSeason(s.number) }) {
                 Row(Modifier.background(if (on) C.brand else if (tv) C.surfaceAlt else C.surface).padding(horizontal = if (tv) 11.dp else 14.dp, vertical = if (tv) 5.dp else 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                     Text(if (s.number == 0) "Specials" else "Season ${s.number}", color = if (on) Color.White else C.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     if (seasonDone(t, s)) Icon(Ion.checkmarkCircle, if (tv) 14.dp else 15.dp, if (on) Color.White else C.success)
                     if (seasonSaved(t.keep?.title, s.number)) Icon(Ion.serverOutline, 13.dp, if (on) Color.White else C.success, label = "On the server")
                 }
-            }
+            } }
         }
     } }
 }
@@ -407,6 +412,9 @@ private fun TvDetail(t: Title) {
         val show = !t.movie && t.seasons.isNotEmpty()
         /** The episode the remote is on: its story is shown instead of the show's. */
         val onEpisode = remember { mutableStateOf<Episode?>(null) }
+        // Between the buttons and the episodes the seasons come first, even from further right than they reach.
+        val tabs = remember { FocusRequester() }
+        fun Modifier.toSeasons(way: FocusDirection) = focusProperties { onExit = { if (requestedFocusDirection == way) tabs.requestFocus() } }.focusGroup()
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPageSnap(list, 56.dp)) {
             LazyColumn(Modifier.fillMaxSize().fadeEdges(list, top = false), list, contentPadding = PaddingValues(bottom = 28.dp)) {
                 item(key = "top") { Column(if (show) Modifier.noSliver() else Modifier) {
@@ -433,22 +441,24 @@ private fun TvDetail(t: Title) {
                         t.notice?.let { CinemaCard(it, Modifier.padding(top = if (show) 8.dp else 14.dp)) }
                         ServerNote(t.savedNote, Modifier.padding(top = if (show) 6.dp else 10.dp))
                         // Scrolls only if a long label needs it; moved out by the room its first highlight takes.
-                        Row(Modifier.padding(top = if (show) 10.dp else if (t.notice != null) 12.dp else 18.dp).offset(x = (-4).dp).horizontalScroll(rememberScrollState()).padding(4.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(10.dp)) {
-                            ActionButton(t.mainLabel, Ion.play, primary = true, memoryKey = "play", initial = t.from == null, onLongClick = t.holdPlay) { t.play() }
-                            t.again?.let { ActionButton("Start over", Ion.refresh, memoryKey = "again") { t.play(it) } }
-                            if (t.canChoose) ActionButton("Choose release", Ion.list, memoryKey = "choose") { t.choose() }
-                            if (t.canList) ActionButton(if (t.inList) "In My List" else "My List", if (t.inList) Ion.checkmark else Ion.add, memoryKey = "mylist", onLongClick = t.holdList) { t.toggleList() }
-                            if (t.movie) ActionButton(if (t.watched) "Watched" else "Mark watched", if (t.watched) Ion.eye else Ion.eyeOutline, memoryKey = "watched") { t.toggleWatched() }
-                            else if (t.seasons.isNotEmpty()) ActionButton(if (t.seriesSeen) "Watched" else "Mark watched", if (t.seriesSeen) Ion.eye else Ion.eyeOutline, busy = t.marking, memoryKey = "watched") { t.openWatched() }
-                            if (t.hasMore) ActionButton("More", Ion.ellipsisHorizontal, memoryKey = "more") { t.openMore() }
-                            // A show's page has no room for another line.
-                            if (show) StreamingOn(t, "Also on", C.text, 4, Modifier.align(Alignment.CenterVertically).padding(start = 8.dp))
+                        Box(if (show) Modifier.toSeasons(FocusDirection.Down) else Modifier) {
+                            Row(Modifier.padding(top = if (show) 10.dp else if (t.notice != null) 12.dp else 18.dp).offset(x = (-4).dp).horizontalScroll(rememberScrollState()).padding(4.dp).focusRestorer().focusGroup(), Arrangement.spacedBy(10.dp)) {
+                                ActionButton(t.mainLabel, Ion.play, primary = true, memoryKey = "play", initial = t.from == null, onLongClick = t.holdPlay) { t.play() }
+                                t.again?.let { ActionButton("Start over", Ion.refresh, memoryKey = "again") { t.play(it) } }
+                                if (t.canChoose) ActionButton("Choose release", Ion.list, memoryKey = "choose") { t.choose() }
+                                if (t.canList) ActionButton(if (t.inList) "In My List" else "My List", if (t.inList) Ion.checkmark else Ion.add, memoryKey = "mylist", onLongClick = t.holdList) { t.toggleList() }
+                                if (t.movie) ActionButton(if (t.watched) "Watched" else "Mark watched", if (t.watched) Ion.eye else Ion.eyeOutline, memoryKey = "watched") { t.toggleWatched() }
+                                else if (t.seasons.isNotEmpty()) ActionButton(if (t.seriesSeen) "Watched" else "Mark watched", if (t.seriesSeen) Ion.eye else Ion.eyeOutline, busy = t.marking, memoryKey = "watched") { t.openWatched() }
+                                if (t.hasMore) ActionButton("More", Ion.ellipsisHorizontal, memoryKey = "more") { t.openMore() }
+                                // A show's page has no room for another line.
+                                if (show) StreamingOn(t, "Also on", C.text, 4, Modifier.align(Alignment.CenterVertically).padding(start = 8.dp))
+                            }
                         }
                         if (!show) StreamingOn(t, "Also streaming on", C.textSecondary, 6, Modifier.padding(top = 14.dp).focusRestorer().focusGroup())
                     }
                     if (show) {
-                        SeasonTabs(t)
-                        key(t.season) {
+                        SeasonTabs(t, tabs)
+                        Box(Modifier.toSeasons(FocusDirection.Up)) { key(t.season) {
                             val eps = t.episodes
                             // As tall as the episodes will be, so nothing jumps when they arrive.
                             if (eps == null) Box(Modifier.fillMaxWidth().height(175.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.brand) }
@@ -458,12 +468,12 @@ private fun TvDetail(t: Title) {
                                 val at = eps.indexOfFirst { if (opened != null) it.episode == opened.second else it.season == t.next?.season && it.episode == t.next.episode }.coerceAtLeast(0)
                                 MediaRow(null, eps, { "${it.id}" }, state = rememberLazyListState(at)) { i, e -> TvEpisode(t, e, opened != null && i == at) { on -> if (on) onEpisode.value = e else if (onEpisode.value?.id == e.id) onEpisode.value = null } }
                             }
-                        }
+                        } }
                     }
                 } }
                 val people = tvPeople(t.cast, t.directors, t.writers)
                 if (people.isNotEmpty()) item(key = "people") {
-                    MediaRow("Cast & Crew", people, { "${it.first.id}" }) { _, (p, role) -> PosterCard(p.name, Img.poster(p.profilePath), role.ifEmpty { null }, memoryKey = "person-${p.id}") { t.nav.go(Screen.Person(p.id)) } }
+                    MediaRow("Cast & Crew", people, { "${it.first.id}" }, fromStart = true) { _, (p, role) -> PosterCard(p.name, Img.poster(p.profilePath), role.ifEmpty { null }, memoryKey = "person-${p.id}") { t.nav.go(Screen.Person(p.id)) } }
                 }
                 if (panels(t).isNotEmpty() || t.keywords.isNotEmpty()) item(key = "facts") { TvFacts(t) }
                 related(t)
@@ -890,7 +900,7 @@ fun EpisodeScreen(app: AppState, nav: Nav, s: Screen.Episode) {
             }
             val people = tvPeople(guests, directors, writers)
             if (people.isNotEmpty()) item(key = "people") {
-                MediaRow(if (guests.isEmpty()) "Crew" else "Guest Stars & Crew", people, { "${it.first.id}" }) { _, (x, role) -> PosterCard(x.name, Img.poster(x.profilePath), role.ifEmpty { null }, memoryKey = "person-${x.id}") { nav.go(Screen.Person(x.id)) } }
+                MediaRow(if (guests.isEmpty()) "Crew" else "Guest Stars & Crew", people, { "${it.first.id}" }, fromStart = true) { _, (x, role) -> PosterCard(x.name, Img.poster(x.profilePath), role.ifEmpty { null }, memoryKey = "person-${x.id}") { nav.go(Screen.Person(x.id)) } }
             }
         }
     }

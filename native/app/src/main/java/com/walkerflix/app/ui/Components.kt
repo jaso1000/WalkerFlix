@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -223,6 +224,31 @@ fun RowTitle(text: String, count: Int? = null, seeAll: String? = null, onSeeAll:
     if (onSeeAll != null && !tv) Focusable(zoom = 1f, onClick = onSeeAll) { line() } else line()
 }
 
+/** TV: Right on the last one stays there, instead of going to whatever else is further right on the page. Needs a focusGroup after it. */
+fun Modifier.stopsRight(tv: Boolean): Modifier = if (tv) focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } } else this
+
+/**
+ * TV: which of a row's cards you were on, by its key, to come back up or down to. Compose's own memory of it
+ * (focusRestorer on its own) is gone by then in a lazy row, which leaves whichever is nearest.
+ */
+class RowPlace(private val tv: Boolean, private val on: MutableState<String?>, private val start: FocusRequester, private val back: String?) {
+    /** For the row itself. */
+    fun row(): Modifier = Modifier.stopsRight(tv).then(if (tv && back != null) Modifier.focusRestorer(start) else Modifier.focusRestorer()).focusGroup()
+
+    /** Around each of its cards. */
+    @Composable
+    fun Spot(key: String, card: @Composable () -> Unit) =
+        if (tv) Box(Modifier.onFocusChanged { if (it.hasFocus) on.value = key }.then(if (key == back) Modifier.focusRequester(start) else Modifier).focusGroup()) { card() } else card()
+}
+
+/** `first`: where to come to the first time, if not whatever is nearest. */
+@Composable
+fun rememberRowPlace(there: (String) -> Boolean, first: String?): RowPlace {
+    val on = rememberSaveable { mutableStateOf<String?>(null) }
+    val start = remember { FocusRequester() }
+    return RowPlace(LocalTv.current, on, start, on.value?.takeIf(there) ?: first)
+}
+
 /**
  * A titled horizontal row. Lazy, so only the cards on screen exist. On TV it remembers which card you
  * were on, so moving down and up again doesn't lose your place.
@@ -242,7 +268,6 @@ fun <T : Any> MediaRow(
     card: @Composable (Int, T) -> Unit,
 ) {
     if (items.isEmpty() && end == null) return
-    val start = remember { FocusRequester() }
     val tv = LocalTv.current
     // A new first card (the next episode, say) shows at once, instead of slipping in off to the left.
     val first = items.firstOrNull()?.let(key)
@@ -252,26 +277,30 @@ fun <T : Any> MediaRow(
         if (state.firstVisibleItemIndex == 0) state.requestScrollToItem(0)
     }
     val keys = if (title != null) items.map(key) else emptyList()
+    val place = rememberRowPlace({ k -> k == END || items.any { key(it) == k } }, if (fromStart) first else null)
     if (title != null) KeepPlace(title, keys) { state.scrollToItem(it) }
     Column(Modifier.padding(bottom = if (LocalShortNames.current) 6.dp else if (tv) 12.dp else 16.dp)) {
         if (title != null) RowTitle(title, count, seeAll, onSeeAll)
         // A card with a longer name coming along mustn't push the rows below down, or let them back up.
         var tallest by remember { mutableIntStateOf(0) }
         CompositionLocalProvider(LocalBringIntoViewSpec provides if (tv) rememberSnap(SIDE_TV) else LocalBringIntoViewSpec.current) { LazyRow(
-            (if (fromStart) Modifier.focusRestorer(start) else Modifier.focusRestorer()).focusGroup().then(if (tv) Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }.heightIn(min = with(LocalDensity.current) { tallest.toDp() }) else Modifier),
+            place.row().then(if (tv) Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }.heightIn(min = with(LocalDensity.current) { tallest.toDp() }) else Modifier),
             state = state,
             contentPadding = PaddingValues(horizontal = side(), vertical = if (tv) 8.dp else 0.dp),
             horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
         ) {
             itemsIndexed(items, key = { _, it -> key(it) }) { i, it ->
                 val one = @Composable { if (tv && title != null) CompositionLocalProvider(LocalPlace provides Place(title, i, key(it))) { card(i, it) } else card(i, it) }
-                if (fromStart && i == 0) Box(Modifier.focusRequester(start).focusGroup()) { one() } else one()
+                place.Spot(key(it), one)
             }
-            if (end != null) item(key = "end") { end() }
-            else if (tv && onSeeAll != null) item(key = "end") { SeeAllTile("see-all-$title", onSeeAll) }
+            if (end != null) item(key = END) { place.Spot(END, end) }
+            else if (tv && onSeeAll != null) item(key = END) { place.Spot(END) { SeeAllTile("see-all-$title", onSeeAll) } }
         } }
     }
 }
+
+/** The key of what comes after a row's last card. */
+private const val END = "end"
 
 /** How thick the white outline is around whatever the remote is on. */
 val FOCUS_LINE = 2.dp
@@ -545,15 +574,16 @@ fun Tabs(tabs: List<Pair<String, String>>, active: String, tint: Color = C.brand
     val tv = LocalTv.current
     val haptics = rememberHaptics()
     // On a TV no further left than the rows under them, or Left from a row would come up here instead of to the menu.
-    LazyRow(Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = if (tv) side() else side() - 6.dp, vertical = if (tv) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 6.dp)) {
+    val place = rememberRowPlace({ k -> tabs.any { it.first == k } }, active.takeIf { a -> tabs.any { it.first == a } })
+    LazyRow(place.row(), contentPadding = PaddingValues(horizontal = if (tv) side() else side() - 6.dp, vertical = if (tv) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 6.dp)) {
         itemsIndexed(tabs, key = { _, t -> t.first }) { _, (id, label) ->
             val on = id == active
-            Focusable(shape = RoundedCornerShape(8.dp), zoom = 1.04f, memoryKey = "tab-$id", onClick = { if (!on) haptics.tap(); onPick(id) }) {
+            place.Spot(id) { Focusable(shape = RoundedCornerShape(8.dp), zoom = 1.04f, memoryKey = "tab-$id", onClick = { if (!on) haptics.tap(); onPick(id) }) {
                 Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = 10.dp, vertical = 7.dp)) {
                     Text(label, color = if (on) C.text else C.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) tint else Color.Transparent))
                 }
-            }
+            } }
         }
     }
 }

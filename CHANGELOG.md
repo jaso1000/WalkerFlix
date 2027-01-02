@@ -2,6 +2,17 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.2 (2027-01-02)
+
+Getting around with a TV remote. Android TV needs the app update; Samsung and LG (beta) get it with the server.
+
+### Fixed
+
+- **Rows remember your place.** Going down past a row and back up returns to the card you were on. Cast & Crew on Android TV went to the fourth person instead.
+- The same for a title's buttons, seasons, scores and reviews, and for franchises, on Samsung and LG.
+- Android TV: Down from a show's buttons always stops at the seasons, and Right at the end of a row stays there.
+- Android TV: "Are you still watching?" always opens with Continue watching selected.
+
 ## 0.4.1 (2027-01-02)
 
 TV fixes, mostly for Samsung and LG (beta). They come with the server, so there's nothing to reinstall on the TV.

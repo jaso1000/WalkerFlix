@@ -9,7 +9,7 @@ import { tmdbImageUrl } from '../api/tmdb';
 import { Chapter, countdown, Franchise, FranchiseItem, greyedOut, itemId, lineOf, nameOf, NOT_FOR_KIDS, openTitle, Seen, standingOf, tally, tallyText, UpNext, yearsOf } from '../lib/franchises';
 import { formatRemaining } from '../lib/watchState';
 import { colors, overEdges } from '../theme/colors';
-import { tvFirst, tvRow, tvSnap } from './tv';
+import { tvButtons, tvRow, tvSnap } from './tv';
 import { CARD, CARD_GAP, SIDE, TvButton, TvPoster } from './TvParts';
 
 interface Props {
@@ -59,7 +59,7 @@ export function TvFranchise({ f, order, total, seen, next, coming, starting, lis
           <Text style={styles.coming} numberOfLines={1}>
             {coming ? ['Coming next', nameOf(coming), countdown(coming.date!)].join('  ·  ') : ' '}
           </Text>
-          <View style={styles.buttons} {...tvFirst}>
+          <View style={styles.buttons} {...tvButtons}>
             {next ? <TvButton primary fill={f.color} icon="play" busy={starting} label={next.from ? 'Resume' : 'Play'} onPress={() => onPlay(next)} /> : null}
             <TvButton icon={listed ? 'checkmark' : 'add'} tint={listed ? colors.success : undefined} label={listLabel} onPress={onList} />
           </View>

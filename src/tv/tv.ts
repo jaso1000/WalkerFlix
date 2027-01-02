@@ -16,6 +16,10 @@ export const TV_NAME = { samsung: 'Samsung TV', lg: 'LG TV', browser: 'TV view' 
 const mark = (o: object) => (isTv ? (o as Record<string, never>) : undefined);
 /** Where the remote starts on a page. */
 export const tvFirst = mark({ dataSet: { tvFirst: '1' } });
+/** The same, for a line of buttons: coming back up or down to it is on the one you were on. */
+export const tvButtons = mark({ dataSet: { tvFirst: '1', tvKeep: '1' } });
+/** A line of other things to do the same. */
+export const tvKeep = mark({ dataSet: { tvKeep: '1' } });
 /** Keeps the remote inside, as if it were a pop-up. */
 export const onTop = mark({ role: 'dialog', 'aria-modal': true });
 /** Words in the sidebar, hidden while it's only icons. */

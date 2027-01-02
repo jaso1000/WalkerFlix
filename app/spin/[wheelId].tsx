@@ -12,7 +12,7 @@ import { alert } from '../../src/lib/alert';
 import { useTabBarClearance } from '../../src/lib/tabBarClearance';
 import { getWheels, lapsFor, planSpin, saveWheel, SpinMove, Wheel, WheelItem, wheelItemHref } from '../../src/lib/wheels';
 import { colors } from '../../src/theme/colors';
-import { isTv, tvFirst } from '../../src/tv/tv';
+import { isTv, tvButtons } from '../../src/tv/tv';
 
 const GAP = 20;
 /** Spare posters before the first lap and after the last, so neither end of the strip ever shows. */
@@ -204,7 +204,7 @@ export default function SpinWheelScreen() {
             <Text style={[styles.title, (roomy || tall) && styles.titleBig]} numberOfLines={2}>
               {result?.title ?? ' '}
             </Text>
-            <View style={styles.buttons} {...tvFirst}>
+            <View style={styles.buttons} {...tvButtons}>
               {result ? (
                 <TouchableOpacity ref={open} style={[styles.button, styles.main]} onPress={() => router.push(wheelItemHref(result) as never)}>
                   <Text style={styles.buttonText}>Open</Text>

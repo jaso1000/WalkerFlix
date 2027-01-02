@@ -750,6 +750,27 @@ class WideScreensTest : Screens() {
         shot("scores-review"); back(); settle(); check(!found("Close"))
         check(server.requests.none { "/omdb" in it })
     }
+    /** TV: past a row and back up is on whoever you were on, or the first if you never went along it, not whoever is nearest. */
+    @Test fun backUpToARow() {
+        if (!BuildConfig.TV) return
+        open(TV); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        /** Whose picture has the focus: the name right under it. */
+        fun on(): String {
+            val f = ui.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return "nothing"
+            return (1..9).map { "Actor $it" }.plus("Dana Director").firstOrNull { n -> ui.onAllNodesWithText(n).fetchSemanticsNodes().any { it.boundsInRoot.let { b -> kotlin.math.abs(b.left - f.left) < 30 && b.top - f.bottom in -20f..40f } } } ?: "no one"
+        }
+        val said = StringBuilder()
+        listOf(0, 1, 2, 7).forEach { along -> listOf(1, 2, 3).forEach { past ->
+            app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 3); settle(2500)
+            repeat(8) { if (on() == "no one" || on() == "nothing") { key(Key.DirectionDown); settle(300) } }
+            if (along > 0) { key(Key.DirectionRight, along); settle(300) }
+            val was = on(); key(Key.DirectionDown, past); settle(500); val below = on(); key(Key.DirectionUp, past); settle(500)
+            if (was != on() || was == below || was == "no one") said.append("along $along past $past: $was, $below, ${on()}\n")
+            if (past == 1 && along < 2) shot("backup-$along")
+            back(); settle(500)
+        } }
+        check(said.isEmpty()) { said }
+    }
     @Test fun scoresForKids() {
         server.kidsLevel = "teens"; open(if (BuildConfig.TV) TV else "w360dp-h800dp-xhdpi"); val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
         app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 3); settle(2500)
@@ -1834,9 +1855,9 @@ class CategoryTest : Screens() {
         settle(500); see("UP NEXT"); see("S2 E4 · 22 min"); shot(name)
         tap("Play now · 8"); check(played == 1)
         val said = mutableListOf<String>()
-        scenario!!.onActivity { a -> a.setContent { CompositionLocalProvider(LocalTv provides BuildConfig.TV) { StillWatching("The Office", n, { said += "yes" }, { said += "no" }) } } }
+        scenario!!.onActivity { a -> a.setContent { CompositionLocalProvider(LocalTv provides BuildConfig.TV, com.walkerflix.app.ui.LocalFocusMemory provides com.walkerflix.app.ui.FocusMemory().apply { settled = true }) { StillWatching("The Office", n, { said += "yes" }, { said += "no" }) } } }
         settle(500); see("The Office?"); shot("$name-still")
-        // On a TV the answer to carry on already has focus.
+        // On a TV the answer to carry on already has focus, even after the player's own buttons have had it.
         if (BuildConfig.TV) { key(Key.DirectionCenter); key(Key.DirectionDown); key(Key.DirectionCenter) } else { tap("Continue watching"); tap("I’m done") }
         check(said == listOf("yes", "no")) { "$said" }
     }

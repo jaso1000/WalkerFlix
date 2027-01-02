@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,8 +63,8 @@ fun UpNextCard(modifier: Modifier, n: PlayRequest, image: String?, screen: Dp, s
 /** Netflix's question: several episodes have started by themselves and nobody's touched anything. */
 @Composable
 fun StillWatching(show: String, next: PlayRequest, onYes: () -> Unit, onNo: () -> Unit) {
-    // Nothing underneath can be tapped through this.
-    Centered(Modifier.background(Color(0xF0131419)).pointerInput(Unit) { detectTapGestures { } }) {
+    // Nothing underneath can be tapped through this. Its own memory, or the player's buttons having had focus leaves it without.
+    CompositionLocalProvider(LocalFocusMemory provides remember { FocusMemory() }) { Centered(Modifier.background(Color(0xF0131419)).pointerInput(Unit) { detectTapGestures { } }) {
         Text("Are you still watching", color = C.textSecondary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text("$show?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, lineHeight = 34.sp)
         Text("Next: S${next.season} E${next.episode}" + (next.episodeTitle?.let { " · $it" } ?: ""), color = C.textMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -70,5 +72,5 @@ fun StillWatching(show: String, next: PlayRequest, onYes: () -> Unit, onNo: () -
             ActionButton("Continue watching", Ion.play, primary = true, modifier = Modifier.fillMaxWidth(), initial = true, onClick = onYes)
             ActionButton("I’m done", modifier = Modifier.fillMaxWidth(), onClick = onNo)
         }
-    }
+    } }
 }

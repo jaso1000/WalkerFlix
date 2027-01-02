@@ -3,6 +3,7 @@ package com.walkerflix.app.ui
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.*
@@ -219,5 +220,6 @@ fun gridFit(available: Dp, tv: Boolean): GridFit {
 /** One line of a poster grid. */
 @Composable
 fun <T> GridLine(items: List<T>, fit: GridFit, cell: @Composable (T) -> Unit) {
-    Row(Modifier.padding(start = side(), end = side(), bottom = if (LocalTv.current) 20.dp else 16.dp), Arrangement.spacedBy(fit.gap)) { items.forEach { cell(it) } }
+    val tv = LocalTv.current
+    Row((if (tv) Modifier.stopsRight(true).focusGroup() else Modifier).padding(start = side(), end = side(), bottom = if (tv) 20.dp else 16.dp), Arrangement.spacedBy(fit.gap)) { items.forEach { cell(it) } }
 }

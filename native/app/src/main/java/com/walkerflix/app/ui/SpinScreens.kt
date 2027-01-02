@@ -369,7 +369,7 @@ fun WheelEditScreen(app: AppState, nav: Nav, id: String?) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = LocalClearance.current + 24.dp)) {
                 item("options") {
                     Column(Modifier.padding(horizontal = side()), Arrangement.spacedBy(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.focusRestorer().focusGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                             Field(d.name, { d.name = it.take(60) }, Modifier.weight(1f), "Name (My wheel)")
                             if (tv) ActionButton("Save", Ion.checkmark, primary = true, fill = C.spin, busy = busy, initial = true, memoryKey = "save", onClick = ::save)
                         }

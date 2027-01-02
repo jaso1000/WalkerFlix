@@ -8,7 +8,7 @@ import { titleLogo, TmdbCastMember, TmdbCrewCredit, tmdbImageUrl, TmdbWatchProvi
 import type { ServiceConfig } from '../api/types';
 import { Sheet } from '../components/Sheet';
 import { colors } from '../theme/colors';
-import { tvFirst, tvRow } from './tv';
+import { tvButtons, tvKeep, tvRow } from './tv';
 import { HeroArt, SIDE, TitleLogo, TvPoster, TvRow, TvWide } from './TvParts';
 
 export function TvPage({ art, top, children, below }: { art?: string | null; top: number; children: ReactNode; below?: ReactNode }) {
@@ -45,7 +45,7 @@ export function TvHead({ config, type, id, title, genres, scores, small }: { con
   return (
     <>
       <TitleLogo logo={logo} title={title} height={small ? 72 : 90} />
-      <View style={{ marginTop: 8 }}>{scores}</View>
+      <View style={{ marginTop: 8 }} {...tvKeep}>{scores}</View>
       {genres ? <Text style={styles.genres}>{genres}</Text> : null}
     </>
   );
@@ -73,7 +73,7 @@ export function TvStory({ text, lines, title, small }: { text?: string; lines: n
 }
 
 export const TvActions = ({ children }: { children: ReactNode }) => (
-  <View style={styles.actions} {...tvFirst}>
+  <View style={styles.actions} {...tvButtons}>
     {children}
   </View>
 );

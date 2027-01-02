@@ -3,7 +3,8 @@
 // their own. What has the focus gets a white ring, drawn over everything so that no row cuts it off.
 //
 //   the sidebar   one region and the page another: up and down stay in theirs, left and right cross over
-//   a row         keeps its place: coming back to a page, or out of a pop-up, goes back to what had the focus
+//   a row         keeps its place: up or down into it, back to its page, or out of a pop-up, goes back to what
+//                 had the focus
 //   text boxes    only open the keyboard when pressed, not when passed over
 //   Back          closes what's open, then the page, then goes Home, then to the sidebar, then asks about leaving
 import { router } from 'expo-router';
@@ -131,6 +132,20 @@ function nearest(from: HTMLElement, way: 'left' | 'right' | 'up' | 'down'): HTML
   return line.sort((a, b) => a.aside - b.aside || middle(a.b) - middle(b.b))[0].e;
 }
 
+/** Up or down into a row: where you were in it, or what's picked there, rather than whatever is nearest. */
+function kept(to: HTMLElement, from: HTMLElement): HTMLElement {
+  let row = to.closest<HTMLElement>('[data-tv-keep]');
+  for (let p = to.parentElement; p && p !== document.body && !row; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (/auto|scroll/.test(s.overflowX) && !/mandatory/.test(s.scrollSnapType)) row = p;
+    else if (/auto|scroll/.test(s.overflowY)) break;
+  }
+  if (!row || row.contains(from)) return to;
+  const here = (e: HTMLElement) => row.contains(e) && shows(e);
+  for (let i = past.length - 1; i >= 0; i--) if (here(past[i])) return past[i];
+  return [...row.querySelectorAll<HTMLElement>('[aria-selected="true"]')].find((e) => e.matches(PRESSABLE) && here(e)) ?? to;
+}
+
 // --- Focus ---
 const past: HTMLElement[] = [];
 let editing: HTMLInputElement | null = null;
@@ -255,7 +270,7 @@ function move(way: 'left' | 'right' | 'up' | 'down') {
   const from = now();
   if (!from || from === document.body) return settle(true);
   const to = nearest(from, way);
-  if (to) return focus(to);
+  if (to) return focus(way === 'up' || way === 'down' ? kept(to, from) : to);
   const region = regionOf(from);
   const root = stage();
   if (root === document.body && ((way === 'left' && !region) || (way === 'right' && region))) {
