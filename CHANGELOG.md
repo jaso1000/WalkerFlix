@@ -2,6 +2,17 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.3.100 (2027-01-02)
+
+More Samsung and LG (beta) fixes, from watching on them with a real server. They come with the server, so there's nothing to reinstall on the TV.
+
+### Fixed
+
+- **A TV that says it plays Dolby, and can't, gets plain stereo.** It used to stop with "Playback stopped".
+- Franchises, InfiniDysk and your lists start on the first item. The open menu was hiding it, so they started further along.
+- Choose release starts on the first release instead of the way back.
+- On Home, the logo of the title before could show for a moment.
+
 ## 0.3.99 (2027-01-02)
 
 Samsung and LG (beta), after going through every screen with the remote. These come with the server, so there's nothing to reinstall on the TV.
