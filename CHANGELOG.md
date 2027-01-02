@@ -2,6 +2,17 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.1 (2027-01-02)
+
+TV fixes, mostly for Samsung and LG (beta). They come with the server, so there's nothing to reinstall on the TV.
+
+### Fixed
+
+- **LG: Back closes every pop-up.** Some, like Change Password, stayed open until you moved first.
+- **No more bright line around the picture** at the top of a page.
+- Back on a device in Admin, or on an account, goes back to the list instead of leaving the page.
+- Menus start on the choice that's set, not on the first one.
+
 ## 0.4.0 (2027-01-02)
 
 ### Changed
