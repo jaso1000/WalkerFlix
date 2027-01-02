@@ -86,7 +86,8 @@ fun CategoryScreen(app: AppState, nav: Nav, s: Screen.Category) {
     // applied to them, and changes made while scrolling would shift the pages about.
     val picks = s.category == "picks"
     val seeds = keep("seeds") { pickSeeds(app.watch.state.value) }
-    val load: suspend (Int) -> Paged = { p -> if (picks) app.tmdb.picksPage(seeds, media, p) else if (plain) app.tmdb.category(s.category, media, p) else app.tmdb.filtered(filters, media, region, p) }
+    val skip = keep("skip") { pickSkip(app.watch.state.value) }
+    val load: suspend (Int) -> Paged = { p -> if (picks) app.tmdb.picksPage(seeds, skip, media, p) else if (plain) app.tmdb.category(s.category, media, p) else app.tmdb.filtered(filters, media, region, p) }
     LaunchedEffect(filters, media) {
         val want = filters to media
         // Not scrollToItem: that waits for the list to be on screen, and there's no list until something

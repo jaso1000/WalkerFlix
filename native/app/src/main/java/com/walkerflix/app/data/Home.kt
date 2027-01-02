@@ -37,7 +37,7 @@ class Home(private val tmdb: Tmdb, private val kids: KidsFilter, private val pre
             try { put(name, load()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message }
         }
         val jobs = listOf(
-            row("picks") { tmdb.picksPage(seeds, "all", 1).items.take(20) },
+            row("picks") { tmdb.picksPage(seeds, pickSkip(w), "all", 1).items.take(20) },
             row("trending") { tmdb.category("trending", "all", 1).items.take(15) },
             row("athome") { tmdb.newAtHome(region).take(20) },
             row("popular") { tmdb.category("popular", "all", 1).items.take(15) },

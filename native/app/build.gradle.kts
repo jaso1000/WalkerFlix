@@ -16,8 +16,8 @@ android {
         applicationId = "com.jaso1000.walkerplay"
         minSdk = 24
         targetSdk = 36
-        versionCode = 127
-        versionName = "0.4.5"
+        versionCode = 128
+        versionName = "0.4.6"
     }
 
     flavorDimensions += "device"

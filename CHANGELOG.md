@@ -2,6 +2,15 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.6 (2027-01-02)
+
+Android phone and TV need the app update; the rest comes with the server.
+
+### Changed
+
+- **Top Picks for You only goes by what you've finished**, plus My List: a full movie, or at least one full episode of a show. Something you only started doesn't count, and isn't suggested.
+- Samsung and LG: settings pages fill the screen, as on Android TV.
+
 ## 0.4.5 (2027-01-02)
 
 The apps now match each other. Android phone and TV need the app update; the rest comes with the server.

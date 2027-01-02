@@ -8,7 +8,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTabBarClearance } from '../lib/tabBarClearance';
 import { colors } from '../theme/colors';
-import { tvFirst } from '../tv/tv';
+import { isTv, tvFirst } from '../tv/tv';
+import { SIDE } from '../tv/TvParts';
 import { ThemedSwitch } from './ThemedSwitch';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -18,10 +19,10 @@ export function SettingsPage({ title, icon, tint = colors.textPrimary, scroll = 
   const clearance = useTabBarClearance();
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={[styles.header, !!icon && { paddingLeft: 16 }]}>
+      <View style={[styles.header, !!icon && { paddingLeft: 16 }, isTv && { paddingLeft: SIDE }]}>
         {icon ? (
           <Ionicons name={icon} size={20} color={tint} />
-        ) : (
+        ) : isTv ? null : (
           <Pressable style={styles.back} onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))} accessibilityRole="button" accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
           </Pressable>
@@ -32,11 +33,11 @@ export function SettingsPage({ title, icon, tint = colors.textPrimary, scroll = 
       </View>
       <View style={{ flex: 1 }}>
         {scroll ? (
-          <ScrollView contentContainerStyle={[styles.body, wide && { maxWidth: 1720, overflow: 'hidden' }, { paddingBottom: clearance + 16 }]} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.body, wide && { maxWidth: 1720, overflow: 'hidden' }, isTv && styles.tv, { paddingBottom: clearance + 16 }]} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
         ) : (
-          <View style={[styles.body, { flex: 1 }]}>{children}</View>
+          <View style={[styles.body, isTv && styles.tv, { flex: 1 }]}>{children}</View>
         )}
       </View>
     </SafeAreaView>
@@ -159,6 +160,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingLeft: 6, paddingRight: 10 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, color: colors.textPrimary, fontSize: 20, fontWeight: '700' },
+  /** Across the whole screen, as the Android TV app's are. */
+  tv: { maxWidth: '100%', paddingHorizontal: SIDE },
   body: { width: '100%', maxWidth: 752, paddingHorizontal: 16, paddingTop: 10, gap: 10 },
   group: { color: colors.brand, fontSize: 14, fontWeight: '700', letterSpacing: 0.5, marginTop: 8 },
   hint: { fontSize: 13, lineHeight: 18 },

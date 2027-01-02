@@ -175,16 +175,19 @@ suspend fun Tmdb.filtered(f: Filters, media: String, region: String, page: Int):
 }
 
 /**
- * What Top Picks goes by: everything watched and everything in My List, taking turns between what was watched
- * last, what was added last and any of it from any time, other ones each day. None of it is ever a pick. The
- * web's is src/lib/picks.ts, with the same rules.
+ * What Top Picks goes by: every film and episode finished, however long ago, and everything in My List, taking
+ * turns between what was watched last, what was added last and any of it from any time, other ones each day.
+ * None of it is ever a pick ([pickSkip]). The web's is src/lib/picks.ts, with the same rules.
  */
 fun pickSeeds(w: WatchState, day: Long = System.currentTimeMillis() / 86_400_000): List<Pair<String, Int>> {
-    val watched = w.progress.values.sortedByDescending { it.updatedAt }.map { it.type to it.tmdbId }.distinct()
+    val watched = w.progress.values.filter { it.watched }.sortedByDescending { it.updatedAt }.map { it.type to it.tmdbId }.distinct()
     val added = w.list.sortedByDescending { it.addedAt }.map { it.type to it.tmdbId }.distinct()
     val any = (watched + added).distinct().shuffled(kotlin.random.Random(day))
     return any.flatMapIndexed { i, x -> listOfNotNull(watched.getOrNull(i), added.getOrNull(i), x) }.distinct()
 }
+
+/** What's never a pick: all of that, and what's only been started. */
+fun pickSkip(w: WatchState): Set<Pair<String, Int>> = (w.progress.values.map { it.type to it.tmdbId } + w.list.map { it.type to it.tmdbId }).toSet()
 
 private const val PICK_BATCH = 12
 
@@ -192,12 +195,12 @@ private const val PICK_BATCH = 12
  * A page of picks. Each batch of titles gives two pages (TMDB has two pages of recommendations for each), then
  * come the next, until everything there is has been used. [mixPicks] puts a page in order.
  */
-suspend fun Tmdb.picksPage(seeds: List<Pair<String, Int>>, media: String, page: Int): Paged = coroutineScope {
+suspend fun Tmdb.picksPage(seeds: List<Pair<String, Int>>, skip: Set<Pair<String, Int>>, media: String, page: Int): Paged = coroutineScope {
     val from = seeds.filter { media == "all" || it.first == media }
     val lists = from.drop((page - 1) / 2 * PICK_BATCH).take(PICK_BATCH)
         .map { (t, id) -> async { runCatching { recommendations(t, id, (page - 1) % 2 + 1) } } }.map { it.await() }
     if (lists.isNotEmpty() && lists.all { it.isFailure }) throw lists.first().exceptionOrNull()!!
-    Paged(mixPicks(lists.map { it.getOrNull().orEmpty() }, seeds.toSet()), (from.size + PICK_BATCH - 1) / PICK_BATCH * 2)
+    Paged(mixPicks(lists.map { it.getOrNull().orEmpty() }, skip), (from.size + PICK_BATCH - 1) / PICK_BATCH * 2)
 }
 
 /**

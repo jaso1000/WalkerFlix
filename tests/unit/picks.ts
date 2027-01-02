@@ -21,6 +21,14 @@ check('and some from any time', first.filter((n) => n < 55 || (n > 100 && n < 15
 check('the same all day', ids(1).join() === ids(1).join());
 check('others tomorrow', ids(1).slice(0, 12).join() !== ids(2).slice(0, 12).join());
 check('all of it, once', new Set(ids(1)).size === 120 && ids(1).length === 120, ids(1).length);
+const part = state([1, 2], [5]);
+part.progress['movie:3'] = { ...part.progress['movie:1'], tmdbId: 3, updatedAt: 9, watched: false };
+part.progress['tv:4:1:1'] = { ...part.progress['movie:1'], type: 'tv', tmdbId: 4, season: 1, episode: 1, updatedAt: 8 };
+part.progress['tv:4:1:2'] = { ...part.progress['tv:4:1:1'], episode: 2, updatedAt: 10, watched: false };
+part.progress['tv:6:1:1'] = { ...part.progress['tv:4:1:1'], tmdbId: 6, watched: false };
+const only = picksInput(part, 1);
+check('only what was finished, and My List', only.seeds.map((s) => s.id).sort().join() === '1,2,4,5', only.seeds);
+check('what was only started isn’t picked either', only.exclude.has('movie:3') && only.exclude.has('tv:6') && only.exclude.size === 6, [...only.exclude]);
 check('nothing watched or listed', picksInput(state([], []), 1).seeds.length === 0);
 
 // One animated film just watched, three others from before, and six titles of other kinds.

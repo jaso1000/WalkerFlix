@@ -17,21 +17,22 @@ function shuffled(keys: string[], day: number): string[] {
 }
 
 /**
- * What it goes by: everything you've watched and everything in My List, taking turns between what you watched
- * last, what you added last and any of it from any time, other ones each day. None of it is ever a pick.
+ * What it goes by: every film and episode you've finished, however long ago, and everything in My List, taking turns between what you watched
+ * last, what you added last and any of it from any time, other ones each day. None of it is ever a pick, and nor is
+ * something you've only started.
  */
 export function picksInput(watch: Pick<State, 'progress' | 'list'>, day = Math.floor(Date.now() / 86_400_000)): { seeds: Seed[]; exclude: Set<string> } {
   const keys = (items: { type: 'movie' | 'tv'; tmdbId: number }[]) => [...new Set(items.map((i) => `${i.type}:${i.tmdbId}`))];
-  const watched = keys(Object.values(watch.progress).sort((a, b) => b.updatedAt - a.updatedAt));
+  const watched = keys(Object.values(watch.progress).filter((p) => p.watched).sort((a, b) => b.updatedAt - a.updatedAt));
   const added = keys([...watch.list].sort((a, b) => b.addedAt - a.addedAt));
   const any = shuffled([...new Set([...watched, ...added])], day);
-  const exclude = new Set<string>();
-  any.forEach((k, i) => [watched[i], added[i], k].forEach((x) => x && exclude.add(x)));
-  const seeds = [...exclude].map((k): Seed => {
+  const order = new Set<string>();
+  any.forEach((k, i) => [watched[i], added[i], k].forEach((x) => x && order.add(x)));
+  const seeds = [...order].map((k): Seed => {
     const [type, id] = k.split(':');
     return { type: type as Seed['type'], id: Number(id) };
   });
-  return { seeds, exclude };
+  return { seeds, exclude: new Set([...order, ...keys(Object.values(watch.progress))]) };
 }
 
 /**

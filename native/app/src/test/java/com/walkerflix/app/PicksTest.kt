@@ -6,6 +6,7 @@ import com.walkerflix.app.data.TmdbItem
 import com.walkerflix.app.data.WatchState
 import com.walkerflix.app.data.mixPicks
 import com.walkerflix.app.data.pickSeeds
+import com.walkerflix.app.data.pickSkip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -15,7 +16,7 @@ import org.junit.Test
 class PicksTest {
     private fun state(watched: IntRange, added: IntRange) = WatchState(
         added.map { ListItem(it, "movie", "L$it", addedAt = it.toLong()) },
-        watched.associate { "movie:$it" to Progress(it, "movie", "W$it", updatedAt = it.toLong()) },
+        watched.associate { "movie:$it" to Progress(it, "movie", "W$it", updatedAt = it.toLong(), watched = true) },
     )
     private fun ids(w: WatchState, day: Long = 1) = pickSeeds(w, day).map { it.second }
     private val lots = state(1..60, 101..160)
@@ -27,6 +28,17 @@ class PicksTest {
     }
     @Test fun sameAllDay() { assertEquals(ids(lots), ids(lots)); assertNotEquals(ids(lots).take(12), ids(lots, 2).take(12)) }
     @Test fun everythingCountsOnce() { assertEquals(120, ids(lots).size); assertEquals(120, ids(lots).toSet().size); assertEquals(5, ids(state(1..5, 1..5)).size); assertTrue(ids(state(IntRange.EMPTY, IntRange.EMPTY)).isEmpty()) }
+
+    /** Only what was finished counts, though what was started is never a pick either. */
+    @Test fun startedDoesNotCount() {
+        val w = state(1..2, 5..5).let { it.copy(progress = it.progress + mapOf(
+            "movie:3" to Progress(3, "movie", "Half", updatedAt = 9),
+            "tv:4:1:1" to Progress(4, "tv", "Show", season = 1, episode = 1, updatedAt = 8, watched = true),
+            "tv:4:1:2" to Progress(4, "tv", "Show", season = 1, episode = 2, updatedAt = 10),
+            "tv:6:1:1" to Progress(6, "tv", "Tried", season = 1, episode = 1, updatedAt = 11),
+        )) }
+        assertEquals(setOf(1, 2, 4, 5), ids(w).toSet()); assertEquals((1..6).toSet(), pickSkip(w).map { it.second }.toSet())
+    }
 
     private fun film(id: Int, vararg genres: Int) = TmdbItem(id, "F$id", mediaType = "movie", posterPath = "/p.png", genreIds = genres.toList())
     private val cartoons = (1..20).map { film(it, 16, 10751, 35) }

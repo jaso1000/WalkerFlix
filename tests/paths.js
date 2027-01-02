@@ -7,7 +7,16 @@ const ROOT = path.join(__dirname, '..').replace(/\\/g, '/') + '/';
 /** The real path: Windows may give a short one (RUNNER~1), which isn't what a program says back. */
 const TMP = fs.realpathSync.native(os.tmpdir());
 const made = [];
-process.on('exit', () => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 })));
+process.on('exit', () =>
+  made.forEach((d) => {
+    // A browser that's only just closed can still have a file of its own open on Windows. That's not a failed test.
+    try {
+      fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (e) {
+      console.log(`Left behind: ${d} (${e.code})`);
+    }
+  })
+);
 
 module.exports = {
   ROOT,
