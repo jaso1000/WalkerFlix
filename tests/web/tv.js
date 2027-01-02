@@ -81,12 +81,13 @@ require('./lib')({
     if (/proxy.*tmdb$/.test(u)) {
       const p = JSON.parse(b).path;
       if (/^\/discover/.test(p)) found.push(JSON.parse(b));
-      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
-      if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
+      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
+      if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', last_air_date: '2026-06-01', status: 'Returning Series', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { results: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
       if (/^\/tv\/\d+\/season\/\d+$/.test(p)) return (j({ episodes: names.slice(0, 8).map((name, i) => ({ id: 7000 + i, name, season_number: +p.split('/')[4], episode_number: i + 1, air_date: '2020-01-0' + (i + 1), runtime: 48, vote_average: 8, overview: 'The story of ' + name + '.', crew: [], guest_stars: names.slice(3, 8).map((n, id) => ({ id, name: n, character: 'A guest' })) })) }), true);
       if (/^\/person\/\d+$/.test(p)) return (j({ id: 3, name: 'Robin Vale', known_for_department: 'Acting', biography: 'Grew up by the sea. '.repeat(30) }), true);
       if (/combined_credits/.test(p)) return (j({ cast: row(100, 'movie').map((x, i) => ({ ...x, character: 'Skipper', vote_average: 9 - i / 10, vote_count: i === 4 ? 9000 : 10 - i / 2 })), crew: [] }), true);
       if (/certification/.test(p)) return (j({ certifications: { US: [{ certification: 'PG-13', meaning: 'Some things may not suit children under 13.', order: 3 }] } }), true);
+      if (/^\/(movie|tv)\/\d+\/reviews$/.test(p)) return (j({ results: ['Sam', 'Robin'].map((author, i) => ({ id: `r${i}`, author, author_details: { name: author, username: author, rating: 8 }, content: 'Slow, kind and lovely to look at. '.repeat(6), created_at: '2026-01-01T00:00:00Z' })) }), true);
       if (/reviews|videos|images|providers|external|credits/.test(p)) return (j({ results: [], logos: [], genres: [] }), true);
       if (p === '/configuration/languages') return (j([{ iso_639_1: 'en', english_name: 'English', name: 'English' }]), true);
       if (/genre/.test(p)) return (j({ genres: [{ id: 18, name: 'Drama' }] }), true);
@@ -193,6 +194,14 @@ require('./lib')({
       await shot('tv-film');
       await press('up', 1);
       await shot('tv-film-up');
+      for (let i = 0; i < 6 && (await on()) !== 'Details'; i++) await press('down', 1, 450);
+      await zz(600);
+      await shot('tv-film-details');
+      ok('the remote stops on the details', (await on()) === 'Details', await on());
+      ok('above the reviews', await ev(`(() => { const at = (w) => [...document.querySelectorAll('div')].find((x) => x.textContent === w)?.getBoundingClientRect().top; return at('Cast & Crew') < at('Details') && at('Details') < at('Reviews') && at('Reviews') < at('More Like This'); })()`), '');
+      ok('and all of it shows', await ev(`(() => { const e = [...document.querySelectorAll('div')].find((x) => x.textContent === 'Breakwater Pictures'); const b = e?.getBoundingClientRect(); return !!b && b.top > 0 && b.bottom <= innerHeight; })()`), await on());
+      const said = (await text()).split('\n').map((x) => x.trim());
+      ok('each score is there once', ['8.1', '91%', '88%', '74'].every((x) => said.filter((y) => y === x).length === 1), said.join('|').slice(0, 500));
       // A pop-up keeps the remote, and Back closes only that.
       await ev(`document.querySelector('[aria-label="Rated PG-13"]').focus()`);
       await press('ok', 1, 900);
@@ -322,6 +331,10 @@ require('./lib')({
       await go('/discover/tv/801', 3500);
       ok('starts on Play', /^(Play|Resume)/.test(await on()), await on());
       await shot('tv-show');
+      for (let i = 0; i < 7 && (await on()) !== 'Details'; i++) await press('down', 1, 450);
+      await zz(600);
+      await shot('tv-show-details');
+      await go('/discover/tv/801', 3500);
       for (let i = 0; i < 4 && !/^\d\. /.test(await on()); i++) await press('down', 1, 450);
       ok('down to the episodes', (await on()) === '1. Harbour Lights', await on());
       await press('right', 2, 500);

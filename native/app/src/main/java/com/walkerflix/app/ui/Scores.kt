@@ -132,7 +132,7 @@ fun QrPicture(text: String, size: Dp) {
 fun ReviewRow(reviews: List<Review>) {
     var open by remember { mutableStateOf<Review?>(null) }
     val tv = LocalTv.current
-    MediaRow("Reviews", reviews, { it.id }) { _, r ->
+    MediaRow("Reviews", reviews, { it.id }, fromStart = true) { _, r ->
         Focusable(Modifier.width(if (tv) 320.dp else 290.dp), shape = RoundedCornerShape(14.dp), zoom = 1.03f, memoryKey = "review-${r.id}", onClick = { open = r }) {
             Column(Modifier.fillMaxWidth().background(C.surface).padding(14.dp), Arrangement.spacedBy(10.dp)) {
                 Reviewer(r)

@@ -237,9 +237,12 @@ fun <T : Any> MediaRow(
     onSeeAll: (() -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
     end: (@Composable () -> Unit)? = null,
+    /** Come to from something as wide as the page, which has no column to keep to: the first time, on its first card. */
+    fromStart: Boolean = false,
     card: @Composable (Int, T) -> Unit,
 ) {
     if (items.isEmpty() && end == null) return
+    val start = remember { FocusRequester() }
     val tv = LocalTv.current
     // A new first card (the next episode, say) shows at once, instead of slipping in off to the left.
     val first = items.firstOrNull()?.let(key)
@@ -255,12 +258,15 @@ fun <T : Any> MediaRow(
         // A card with a longer name coming along mustn't push the rows below down, or let them back up.
         var tallest by remember { mutableIntStateOf(0) }
         CompositionLocalProvider(LocalBringIntoViewSpec provides if (tv) rememberSnap(SIDE_TV) else LocalBringIntoViewSpec.current) { LazyRow(
-            Modifier.focusRestorer().focusGroup().then(if (tv) Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }.heightIn(min = with(LocalDensity.current) { tallest.toDp() }) else Modifier),
+            (if (fromStart) Modifier.focusRestorer(start) else Modifier.focusRestorer()).focusGroup().then(if (tv) Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height }.heightIn(min = with(LocalDensity.current) { tallest.toDp() }) else Modifier),
             state = state,
             contentPadding = PaddingValues(horizontal = side(), vertical = if (tv) 8.dp else 0.dp),
             horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp),
         ) {
-            itemsIndexed(items, key = { _, it -> key(it) }) { i, it -> if (tv && title != null) CompositionLocalProvider(LocalPlace provides Place(title, i, key(it))) { card(i, it) } else card(i, it) }
+            itemsIndexed(items, key = { _, it -> key(it) }) { i, it ->
+                val one = @Composable { if (tv && title != null) CompositionLocalProvider(LocalPlace provides Place(title, i, key(it))) { card(i, it) } else card(i, it) }
+                if (fromStart && i == 0) Box(Modifier.focusRequester(start).focusGroup()) { one() } else one()
+            }
             if (end != null) item(key = "end") { end() }
             else if (tv && onSeeAll != null) item(key = "end") { SeeAllTile("see-all-$title", onSeeAll) }
         } }

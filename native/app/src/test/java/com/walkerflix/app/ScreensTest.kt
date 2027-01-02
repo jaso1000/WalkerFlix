@@ -1511,7 +1511,14 @@ class TvScreensTest : Screens() {
         }
         app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", 4)
         settle(2000); see("Choose release")
-        key(Key.DirectionDown, 6); key(Key.DirectionUp) // past it to Details, the last thing, then back up one
+        // Details comes after the cast and before the reviews.
+        fun onDetails() = ui.onAllNodes(isFocused() and hasText("Release dates")).fetchSemanticsNodes().isNotEmpty() || ui.onAllNodes(isFocused() and hasAnyDescendant(hasText("Release dates"))).fetchSemanticsNodes().isNotEmpty()
+        repeat(5) { if (!onDetails()) key(Key.DirectionDown) }
+        check(onDetails()) { "the remote never stopped on Details" }; settle(); see("Reviews"); shot("details")
+        // What's at the top isn't said again down here.
+        listOf("Some Studio", "In cinemas", "Ratings data via MDBList").forEach { see(it) }
+        listOf("Rotten Tomatoes critics", "Metacritic", "Unknown", "Released").forEach { check(!found(it)) { "still says $it" } }
+        key(Key.DirectionDown, 4) // the last thing
         settle(); shot("related"); hold("related-menu")
         app.external.value = com.walkerflix.app.ui.Screen.Person(5)
         settle(2000); see("Known for")

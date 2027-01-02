@@ -333,7 +333,7 @@ private fun LazyListScope.related(t: Title) {
     if (t.reviews.isNotEmpty()) item(key = "reviews") { ReviewRow(t.reviews) }
     if (t.related.isNotEmpty()) item(key = "related") {
         val marks = remember(t.watch) { Marks(t.watch) }
-        MediaRow("More Like This", t.related, { "${it.id}" }) { _, r -> TitleCard(r, r.typeOr(t.type), marks, t.nav, "related", onMenu = t.openCard) }
+        MediaRow("More Like This", t.related, { "${it.id}" }, fromStart = true) { _, r -> TitleCard(r, r.typeOr(t.type), marks, t.nav, "related", onMenu = t.openCard) }
     }
 }
 
@@ -465,8 +465,8 @@ private fun TvDetail(t: Title) {
                 if (people.isNotEmpty()) item(key = "people") {
                     MediaRow("Cast & Crew", people, { "${it.first.id}" }) { _, (p, role) -> PosterCard(p.name, Img.poster(p.profilePath), role.ifEmpty { null }, memoryKey = "person-${p.id}") { t.nav.go(Screen.Person(p.id)) } }
                 }
+                if (panels(t).isNotEmpty() || t.keywords.isNotEmpty()) item(key = "facts") { TvFacts(t) }
                 related(t)
-                item(key = "facts") { TvFacts(t) }
             }
         }
     }
@@ -525,17 +525,59 @@ private fun releases(d: Detail): List<Triple<String, String, String>> {
     return listOf(Triple(Ion.filmOutline, "Theatres", first(2, 3)), Triple(Ion.cloudOutline, "Digital", first(4)), Triple(Ion.discOutline, "Physical", first(5)))
 }
 
+/** What isn't already at the top of the page, in panels side by side. The web app's is TvDetails in src/tv/TvTitle.tsx. */
+private fun panels(t: Title): List<Pair<String, List<Triple<String, String, String>>>> {
+    val d = t.d
+    fun fact(icon: String, label: String, value: String?) = value?.ifBlank { null }?.let { Triple(icon, label, it) }
+    val status = fact(Ion.informationCircleOutline, "Status", d.status)
+    val about = listOfNotNull(
+        fact(Ion.businessOutline, "Studio", d.companies.firstOrNull()?.name?.takeIf { t.movie || it != d.networks.firstOrNull()?.name }),
+        fact(Ion.globeOutline, "Language", d.originalLanguage?.let { languageName(it) }),
+        fact(Ion.flagOutline, "Country", d.countries.firstOrNull()?.name),
+        // A film that's out says so with its dates.
+        status?.takeIf { t.movie && d.status != "Released" },
+    )
+    val dates = if (t.movie) releases(d).filter { it.third != "Unknown" }.map { Triple(it.first, when (it.second) { "Theatres" -> "In cinemas"; "Physical" -> "Disc"; else -> it.second }, it.third) }
+    else listOfNotNull(
+        fact(Ion.calendarOutline, "First aired", longDate(d.firstAirDate)),
+        fact(Ion.tvOutline, if (d.status == "Ended" || d.status == "Canceled") "Last aired" else "Latest episode", longDate(d.lastAirDate)),
+        status,
+    )
+    return listOf((if (t.movie) "Release dates" else "On air") to dates, "About" to about).filter { it.second.isNotEmpty() }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvFacts(t: Title) {
-    val all = scores(t).map { it.label to it.value } + (if (t.movie) releases(t.d).map { it.second to it.third } else emptyList()) + facts(t).map { it.second to it.third }
+    val all = panels(t)
     // Focusable so the remote can scroll down to it.
-    Focusable(Modifier.fillMaxWidth().padding(horizontal = SIDE_TV - 8.dp), zoom = 1f, shape = RoundedCornerShape(12.dp), memoryKey = "facts", onClick = {}) {
-        Column(Modifier.padding(10.dp), Arrangement.spacedBy(12.dp)) {
+    Focusable(Modifier.fillMaxWidth().padding(start = SIDE_TV - 10.dp, end = SIDE_TV - 10.dp, bottom = 14.dp), zoom = 1f, shape = RoundedCornerShape(18.dp), memoryKey = "facts", onClick = {}) {
+        Column(Modifier.padding(10.dp), Arrangement.spacedBy(10.dp)) {
             Text("Details", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(34.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                all.forEach { (k, v) -> Column { Text(k, color = C.textSecondary, fontSize = 12.sp); Text(v, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) {
+                @Composable fun panel(title: String, inside: @Composable ColumnScope.() -> Unit) =
+                    Column(Modifier.weight(1f, fill = false).widthIn(max = 400.dp).fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(C.surface).padding(14.dp), Arrangement.spacedBy(11.dp)) {
+                        Text(title, color = C.text, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+                        inside()
+                    }
+                all.forEach { (title, facts) ->
+                    panel(title) {
+                        facts.forEach { (icon, label, value) ->
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                                Icon(icon, 16.dp, C.brand)
+                                Text(label, color = C.textSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
+                                Text(value, color = C.text, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                if (t.keywords.isNotEmpty()) panel("Themes") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        t.keywords.take(8).forEach { Text(it, color = C.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.surfaceAlt).padding(horizontal = 9.dp, vertical = 4.dp)) }
+                    }
+                }
             }
-            if (t.keywords.isNotEmpty()) Text(t.keywords.take(20).joinToString(", "), color = C.textMuted, fontSize = 13.sp, lineHeight = 19.sp)
+            if (t.ratings?.mdblist == true) Text("Ratings data via MDBList", color = C.textMuted, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
 }

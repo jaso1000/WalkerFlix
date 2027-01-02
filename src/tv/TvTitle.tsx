@@ -9,7 +9,7 @@ import type { ServiceConfig } from '../api/types';
 import { Sheet } from '../components/Sheet';
 import { colors } from '../theme/colors';
 import { tvFirst, tvRow } from './tv';
-import { HeroArt, RowTitle, SIDE, TitleLogo, TvPoster, TvRow, TvWide } from './TvParts';
+import { HeroArt, SIDE, TitleLogo, TvPoster, TvRow, TvWide } from './TvParts';
 
 export function TvPage({ art, top, children, below }: { art?: string | null; top: number; children: ReactNode; below?: ReactNode }) {
   return (
@@ -141,29 +141,44 @@ export function TvPeople({ title = 'Cast & Crew', cast, directors, writers }: { 
   );
 }
 
-export function TvDetails({ rows, tags }: { rows: [string, string | number | null | undefined][]; tags: string[] }) {
-  const known = rows.filter((r) => r[1]);
-  if (!known.length) return null;
+export type TvFact = [icon: keyof typeof Ionicons.glyphMap, label: string, value: string | null | undefined];
+/** What isn't already at the top of the page, in panels side by side. One with nothing known isn't there. */
+export function TvDetails({ panels, tags, credit }: { panels: { title: string; facts: TvFact[] }[]; tags: string[]; /** Whose the scores are. */ credit?: string | null }) {
+  const known = panels.map((p) => ({ ...p, facts: p.facts.filter((f) => f[2]) })).filter((p) => p.facts.length);
+  if (!known.length && !tags.length) return null;
   return (
-    <View {...tvRow} style={{ paddingTop: 6 }}>
-      <RowTitle>Details</RowTitle>
-      <View style={styles.details}>
-        {known.map(([label, value]) => (
-          <View key={label}>
-            <Text style={styles.label}>{label}</Text>
-            <Text style={styles.value}>{value}</Text>
+    // Somewhere for the remote to stop, so it isn't skipped past.
+    <View {...tvRow} {...({ tabIndex: 0 } as object)} accessibilityLabel="Details" style={styles.detailsBox}>
+      <Text style={styles.detailsTitle}>Details</Text>
+      <View style={styles.panels}>
+        {known.map((p) => (
+          <View key={p.title} style={styles.panel}>
+            <Text style={styles.panelTitle}>{p.title}</Text>
+            {p.facts.map(([icon, label, value]) => (
+              <View key={label} style={styles.fact}>
+                <Ionicons name={icon} size={16} color={colors.brand} />
+                <Text style={styles.label}>{label}</Text>
+                <Text style={styles.value} numberOfLines={1}>
+                  {value}
+                </Text>
+              </View>
+            ))}
           </View>
         ))}
+        {tags.length ? (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Themes</Text>
+            <View style={styles.tags}>
+              {tags.slice(0, 8).map((t) => (
+                <Text key={t} style={styles.tag} numberOfLines={1}>
+                  {t}
+                </Text>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </View>
-      {tags.length ? (
-        <View style={[styles.details, { columnGap: 8, rowGap: 8 }]}>
-          {tags.slice(0, 16).map((t) => (
-            <Text key={t} style={styles.tag}>
-              {t}
-            </Text>
-          ))}
-        </View>
-      ) : null}
+      {credit ? <Text style={styles.credit}>{credit}</Text> : null}
     </View>
   );
 }
@@ -179,8 +194,15 @@ const styles = StyleSheet.create({
   seasons: { gap: 8, paddingHorizontal: SIDE, paddingTop: 14, paddingBottom: 4 },
   season: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   seasonText: { color: colors.textSecondary, fontSize: 13, lineHeight: 17, fontWeight: '700' },
-  details: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 14, paddingHorizontal: SIDE, paddingTop: 12 },
-  label: { color: colors.textMuted, fontSize: 12, lineHeight: 16 },
-  value: { color: colors.textPrimary, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  tag: { color: colors.textSecondary, fontSize: 13, lineHeight: 17, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.surface },
+  detailsBox: { marginHorizontal: SIDE - 10, marginBottom: 14, padding: 10, borderRadius: 18 },
+  detailsTitle: { color: colors.textPrimary, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  panels: { flexDirection: 'row', gap: 14, paddingTop: 10 },
+  panel: { flex: 1, maxWidth: 400, minWidth: 0, padding: 14, gap: 11, borderRadius: 14, backgroundColor: colors.surface },
+  panelTitle: { color: colors.textPrimary, fontSize: 14, lineHeight: 18, fontWeight: '700' },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { color: colors.textSecondary, fontSize: 13, lineHeight: 17 },
+  value: { flex: 1, color: colors.textPrimary, fontSize: 13, lineHeight: 17, fontWeight: '600', textAlign: 'right' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  tag: { color: colors.textSecondary, fontSize: 12, lineHeight: 16, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, backgroundColor: colors.surfaceAlt, maxWidth: '100%' },
+  credit: { color: colors.textMuted, fontSize: 12, lineHeight: 16, paddingTop: 10 },
 });

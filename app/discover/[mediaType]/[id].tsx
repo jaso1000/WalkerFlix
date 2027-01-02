@@ -480,6 +480,39 @@ export default function DiscoverDetailScreen() {
               ) : null}
               <View style={{ height: 10 }} />
               {credits ? <TvPeople cast={credits.cast} directors={extractCrewCredits(credits.crew, ['Director'])} writers={extractCrewCredits(credits.crew, ['Writer', 'Screenplay', 'Story', 'Teleplay'])} /> : null}
+              <TvDetails
+                tags={tags}
+                credit={scores?.mdblist ? 'Ratings data via MDBList' : null}
+                panels={[
+                  film
+                    ? {
+                        title: 'Release dates',
+                        facts: [
+                          ['film-outline', 'In cinemas', formatDate(movieReleases?.theatrical)],
+                          ['cloud-outline', 'Digital', formatDate(movieReleases?.digital)],
+                          ['disc-outline', 'Disc', formatDate(movieReleases?.physical)],
+                        ],
+                      }
+                    : {
+                        title: 'On air',
+                        facts: [
+                          ['calendar-outline', 'First aired', formatDate(tvDetail?.first_air_date)],
+                          ['tv-outline', /^(Ended|Canceled)$/.test(detail.status ?? '') ? 'Last aired' : 'Latest episode', formatDate(tvDetail?.last_air_date)],
+                          ['information-circle-outline', 'Status', detail.status],
+                        ],
+                      },
+                  {
+                    title: 'About',
+                    facts: [
+                      ['business-outline', 'Studio', studio === tvDetail?.networks?.[0]?.name ? null : studio],
+                      ['globe-outline', 'Language', originalLanguage],
+                      ['flag-outline', 'Country', productionCountry],
+                      // A film that's out says so with its dates.
+                      ['information-circle-outline', 'Status', film && detail.status !== 'Released' ? detail.status : null],
+                    ],
+                  },
+                ]}
+              />
               {grown && reviews.length ? <View {...tvRow} style={{ marginHorizontal: SIDE - 16, marginBottom: 14 }}><Reviews reviews={reviews} /></View> : null}
               {recommendationItems.length ? (
                 <TvRow title="More Like This">
@@ -488,21 +521,6 @@ export default function DiscoverDetailScreen() {
                   ))}
                 </TvRow>
               ) : null}
-              <TvDetails
-                tags={tags}
-                rows={[
-                  ['In cinemas', formatDate(movieReleases?.theatrical)],
-                  ['Digital', formatDate(movieReleases?.digital)],
-                  ['Disc', formatDate(movieReleases?.physical)],
-                  ['First aired', formatDate(tvDetail?.first_air_date)],
-                  [tvDetail?.in_production ? 'Latest episode' : 'Last aired', formatDate(tvDetail?.last_air_date)],
-                  ['Status', detail.status],
-                  ['Studio', studio],
-                  ['Language', originalLanguage],
-                  ['Country', productionCountry],
-                  ['Ratings', scores?.mdblist ? 'Data via MDBList' : null],
-                ]}
-              />
             </>
           }
         >
