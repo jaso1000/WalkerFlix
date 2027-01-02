@@ -100,8 +100,20 @@ class Franchises(private val api: Api, private val kids: KidsFilter, private val
     suspend fun all(): List<Franchise> {
         val me = mine()
         last?.takeIf { it.first == me && System.currentTimeMillis() - it.second < 600_000 }?.let { return it.third }
-        val body = api.raw("GET", "/api/franchises/${profile()?.id ?: "default"}?region=${region.value}&today=${LocalDate.now()}")
-        return readFranchises(body) { (kids.suits(it.certs, it.family) || kids.letsThrough(it.type, it.id)) && !kids.hides(it.type, it.id) }.also { last = Triple(me, System.currentTimeMillis(), it) }
+        return load("").also { last = Triple(me, System.currentTimeMillis(), it) }
+    }
+
+    private suspend fun load(what: String): List<Franchise> {
+        val body = api.raw("GET", "/api/franchises/${profile()?.id ?: "default"}$what?region=${region.value}&today=${LocalDate.now()}")
+        return readFranchises(body) { (kids.suits(it.certs, it.family) || kids.letsThrough(it.type, it.id)) && !kids.hides(it.type, it.id) }
+    }
+
+    /** A TMDB collection as a franchise, or null when there's nothing to show: a single film, or not for this profile. */
+    suspend fun collection(id: Int): Franchise? = load("/collection/$id").firstOrNull { !it.locked }
+
+    companion object {
+        /** A collection has a franchise's page too, at this id. */
+        fun collectionOf(page: String): Int? = page.removePrefix("collection-").takeIf { it != page }?.toIntOrNull()
     }
 }
 

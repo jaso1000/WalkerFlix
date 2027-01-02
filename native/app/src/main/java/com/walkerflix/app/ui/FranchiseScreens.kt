@@ -58,14 +58,14 @@ private val Franchise.tint get() = Color(color)
 
 /** The franchises as loaded, and what to say if they can't be. */
 @Composable
-private fun rememberFranchises(app: AppState): Triple<List<Franchise>?, String?, () -> Unit> {
+private fun rememberFranchises(app: AppState, /** Just this one. */ collection: Int? = null): Triple<List<Franchise>?, String?, () -> Unit> {
     val profile by app.profile.collectAsState()
-    var all by remember(profile?.id) { mutableStateOf(app.franchises.known) }
+    var all by remember(profile?.id) { mutableStateOf(if (collection == null) app.franchises.known else null) }
     var error by remember(profile?.id) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(profile?.id, attempt) {
         error = null
-        try { all = app.franchises.all() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = if ((e as? ApiError)?.status == 404) "Your WalkerFlix server needs updating for this." else e.message ?: "Couldn’t load the franchises" }
+        try { all = if (collection != null) listOfNotNull(app.franchises.collection(collection)) else app.franchises.all() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = if ((e as? ApiError)?.status == 404) "Your WalkerFlix server needs updating for this." else e.message ?: "Couldn’t load the franchises" }
     }
     return Triple(all, error.takeIf { all == null }) { attempt++ }
 }
@@ -149,6 +149,27 @@ private fun LockedFranchise(f: Franchise, modifier: Modifier, initial: Boolean) 
     }
 }
 
+/** On a film's page: the collection it's part of, and how far through it you are. The web app's is src/components/CollectionBanner.tsx. */
+@Composable
+fun CollectionBanner(f: Franchise, w: WatchState, nav: Nav) {
+    val tv = LocalTv.current
+    val t = remember(f, w.progress) { tally(f.orders[0].items, Seen(w.progress)) }
+    Focusable(
+        Modifier.padding(start = side(), end = side(), top = if (tv) 6.dp else 14.dp, bottom = if (tv) 18.dp else 0.dp).fillMaxWidth().height(if (tv) 124.dp else 132.dp),
+        shape = RoundedCornerShape(14.dp), zoom = 1.01f, memoryKey = "collection", onClick = { nav.go(Screen.Franchise(f.id)) },
+    ) {
+        Box(Modifier.fillMaxSize().background(C.surface), contentAlignment = Alignment.CenterStart) {
+            AsyncImage(if (tv) Img.backdrop(f.art) else Img.wide(f.art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to C.background.copy(alpha = 0.95f), 0.5f to C.background.copy(alpha = 0.7f), 1f to C.background.copy(alpha = 0.1f))))
+            Column(Modifier.padding(horizontal = 18.dp).fillMaxWidth(0.8f)) {
+                Text("Collection", color = f.tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Part of the ${f.name.removePrefix("The ")}", color = C.text, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(listOfNotNull(f.line, t.text.takeIf { t.done > 0 }).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
 /** What one franchise's page shares between its parts. */
 private class FranchisePage(val app: AppState, val nav: Nav, val f: Franchise, val order: WatchOrder, val w: WatchState, val pick: (String) -> Unit, val hold: (FranchiseItem) -> Unit, val listAll: () -> Unit, val play: () -> Unit, val starting: Boolean) {
     val seen = Seen(w.progress)
@@ -169,13 +190,14 @@ fun FranchiseScreen(app: AppState, nav: Nav, id: String) {
     val tv = LocalTv.current
     val scope = rememberCoroutineScope()
     val w by app.watch.state.collectAsState()
-    val (all, error, retry) = rememberFranchises(app)
+    val collection = Franchises.collectionOf(id)
+    val (all, error, retry) = rememberFranchises(app, collection)
     var picked by keep("order") { mutableStateOf("") }
     var held by remember { mutableStateOf<FranchiseItem?>(null) }
     var unlisting by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     val f = all?.find { it.id == id && !it.locked }
-    if (f == null) return Page("", { nav.back() }) { if (all == null && error == null) Loading() else Problem(error ?: "This franchise isn’t here.", retry.takeIf { error != null }) }
+    if (f == null) return Page("", { nav.back() }) { if (all == null && error == null) Loading() else Problem(error ?: if (collection != null) "This collection isn’t here." else "This franchise isn’t here.", retry.takeIf { error != null }) }
     val order = f.orders.find { it.id == picked } ?: f.orders[0]
     val latest by rememberUpdatedState(w)
     val haptics = rememberHaptics()

@@ -162,6 +162,8 @@ data class Detail(
     val genres: List<Genre> = emptyList(),
     val seasons: List<SeasonSummary> = emptyList(),
     @SerialName("number_of_seasons") val numberOfSeasons: Int? = null,
+    /** In US dollars; 0 when nobody has said. */
+    val budget: Long = 0, val revenue: Long = 0,
     @SerialName("imdb_id") val imdbId: String? = null,
     @SerialName("external_ids") val externalIds: ExternalIds? = null,
     @SerialName("last_episode_to_air") val lastEpisode: EpisodeRef? = null,
@@ -174,6 +176,8 @@ data class Detail(
     val networks: List<Genre> = emptyList(),
     @SerialName("last_air_date") val lastAirDate: String? = null,
     @SerialName("release_dates") val releaseDates: ReleaseDates? = null,
+    /** The set of films it's part of: Franchises.collection has the rest. */
+    @SerialName("belongs_to_collection") val collection: Genre? = null,
     @SerialName("content_ratings") val contentRatings: ContentRatings? = null,
     val credits: Credits? = null,
     @SerialName("aggregate_credits") val aggregateCredits: Credits? = null,

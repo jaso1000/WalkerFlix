@@ -40,3 +40,13 @@ export function formatRelativeTime(date?: string): string {
   const days = Math.round(hours / 24);
   return `${days}d ago`;
 }
+
+/** What a film cost or took: "US$180M", "US$1.35B". Null for nothing, or for the odd few dollars TMDB has for some. */
+export function formatMoney(usd?: number): string | null {
+  if (!usd || usd < 1000) return null;
+  const short = (n: number, digits: number) => String(Number(n.toFixed(digits)));
+  // By what it rounds to, so it's never "US$1000M".
+  if (usd >= 999_950_000) return `US$${short(usd / 1e9, 2)}B`;
+  if (usd >= 999_500) return `US$${short(usd / 1e6, 1)}M`;
+  return `US$${short(usd / 1e3, 0)}K`;
+}

@@ -2,6 +2,7 @@ package com.walkerflix.app.data
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -31,6 +32,18 @@ fun releasedLabel(date: String): String = when (val n = daysAgo(date) ?: return 
 }
 
 fun longDate(date: String?): String? = parseDay(date)?.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
+
+/** What a film cost or took: "US$180M", "US$1.35B". Null for nothing, or for the odd few dollars TMDB has for some. The web app's is formatMoney in src/lib/format.ts. */
+fun money(usd: Long): String? {
+    fun short(n: Double, digits: Int) = n.toBigDecimal().setScale(digits, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    return when {
+        usd < 1000 -> null
+        // By what it rounds to, so it's never "US$1000M".
+        usd >= 999_950_000 -> "US\$${short(usd / 1e9, 2)}B"
+        usd >= 999_500 -> "US\$${short(usd / 1e6, 1)}M"
+        else -> "US\$${short(usd / 1e3, 0)}K"
+    }
+}
 
 data class SortChoice(val key: String, val dir: String, val label: String) {
     fun param(type: String): String = when (key) {

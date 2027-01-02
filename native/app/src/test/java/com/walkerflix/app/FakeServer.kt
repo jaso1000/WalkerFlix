@@ -71,7 +71,7 @@ class FakeServer {
             val id = path.substringAfterLast('/').toInt()
             item(id, if (tv) "tv" else "movie").dropLast(1) + ""","genres":[${if (longGenres) """{"id":10759,"name":"Action & Adventure"},{"id":10765,"name":"Sci-Fi & Fantasy"}""" else """{"id":18,"name":"Drama"},{"id":35,"name":"Comedy"}"""}],"status":"${if (tv) "Returning Series" else "Released"}","runtime":128,"number_of_seasons":2,
                 "seasons":[{"season_number":1,"episode_count":8,"name":"Season 1","air_date":"${today.minusDays(500)}"},{"season_number":2,"episode_count":8,"name":"Season 2","air_date":"${today.minusDays(60)}"}],
-                "last_episode_to_air":{"season_number":2,"episode_number":7,"air_date":"${today.minusDays(3)}","name":"Latest one"},"imdb_id":"tt1234567","external_ids":{"imdb_id":"tt1234567","tvdb_id":77},
+                "last_episode_to_air":{"season_number":2,"episode_number":7,"air_date":"${today.minusDays(3)}","name":"Latest one"},${if (!tv && id == IN_SET) """"belongs_to_collection":{"id":77,"name":"The Lighthouse Collection"},"budget":180000000,"revenue":855301806,""" else ""}"imdb_id":"tt1234567","external_ids":{"imdb_id":"tt1234567","tvdb_id":77},
                 "production_companies":[{"id":1,"name":"Some Studio"}],"production_countries":[{"iso_3166_1":"US","name":"United States"}],"networks":[{"id":2,"name":"Some Network"}],
                 "${if (tv) "aggregate_credits" else "credits"}":{"cast":[${(1..9).joinToString(",") { """{"id":$it,"name":"Actor $it","character":"Part $it","profile_path":"/f$it.png"}""" }}],"crew":[{"id":50,"name":"Dana Director","job":"Director"}]},
                 "keywords":{"keywords":[{"id":1,"name":"friendship"},{"id":2,"name":"road trip"}]},
@@ -199,6 +199,14 @@ class FakeServer {
     private fun rated(s: String) = if (kidsLevel == null) s else listOf("Toy Story 4", "Lightyear").fold(s) { a, t -> a.replace(Regex("(\"title\":\"$t\"[^{]*\"certs\":\\{\"US\":\\[\"PG)"), "$1-13") }
     private val franchises by lazy { javaClass.getResource("/franchises.json")!!.readText().replace("SOON", "${today.plusDays(12)}") }
 
+    /** The collection film IN_SET is part of: four films, the last still to come. */
+    private fun lighthouse(): String {
+        val ids = listOf(2, IN_SET, 7, 8)
+        fun title(i: Int) = """"movie:$i":{"type":"movie","id":$i,"title":"${NAMES[i]}","year":${2010 + i},"poster":"/p$i.png","backdrop":"/b$i.png","runtime":100,"certs":{"US":["${if (i == 2) "PG" else "R"}"]}}"""
+        fun item(i: Int) = """{"key":"movie:$i","state":"${if (i == 8) "soon" else "out"}"${if (i == 8) ""","date":"${today.plusDays(12)}"""" else ""}}"""
+        return """{"titles":{${ids.joinToString(",") { title(it) }}},"franchises":[{"id":"collection-77","name":"The Lighthouse Collection","shelf":"Collections","color":"#13C4CC","line":"4 films","art":"/b3.png","orders":[{"id":"release","name":"Release order","about":"A keeper, a boat and a radio that won’t stop talking.","chapters":[{"name":"In release order","items":[${ids.joinToString(",") { item(it) }}]}]}]}]}"""
+    }
+
     /** Saved wheels by id, as sent. */
     val wheels = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun wheel(id: String, name: String, items: List<Int>, remove: Boolean = false, shared: Boolean = false) {
@@ -274,6 +282,7 @@ class FakeServer {
             path.startsWith("/api/watch/") && r.method == "GET" && lets != null -> ok(watch.dropLast(1) + ""","allowed":["$lets"]}""")
             path.startsWith("/api/watch/") && r.method == "GET" && hidden != null -> ok(watch.dropLast(1) + ""","hidden":["$hidden"]}""")
             path.startsWith("/api/watch/") && r.method == "GET" -> ok(left(watch.replace("\"progress\":{", "\"progress\":{$alsoSeen")))
+            path.endsWith("/collection/77") -> ok(lighthouse())
             path.startsWith("/api/franchises/") -> ok(rated(franchises))
             path == "/api/auth/session" -> ok("""{"state":"authenticated","username":"sam","role":"${if (lock != null) "user" else "admin"}"${lock?.let { ",\"lock\":{\"id\":\"$it\",\"name\":\"Robin\"}" }.orEmpty()}}""")
             path == "/api/device/own" -> { owns += body; ok("{\"ok\":true}") }
@@ -375,6 +384,7 @@ class FakeServer {
 
     companion object {
         private val TITLE = Regex("^/(tv|movie)/\\d+$")
+        const val IN_SET = 3
         private val EXTRAS = setOf("images", "external_ids", "release_dates", "content_ratings", "credits", "aggregate_credits", "keywords", "watch/providers")
         val NAMES = listOf("Harbour Lights", "The Long Weekend", "Night Shift", "Copper Creek", "Second Orbit", "Paper Planes", "The Understudy", "Saltwater", "North of Nowhere", "Glass House", "A Quiet Town")
     }

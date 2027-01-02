@@ -6,7 +6,7 @@ import { Stack } from 'expo-router';
 import { Fragment } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { tmdbImageUrl } from '../api/tmdb';
-import { Chapter, countdown, Franchise, FranchiseItem, greyedOut, itemId, lineOf, nameOf, NOT_FOR_KIDS, openTitle, Seen, standingOf, tally, tallyText, UpNext, yearsOf } from '../lib/franchises';
+import { Chapter, collectionOf, countdown, Franchise, FranchiseItem, greyedOut, itemId, lineOf, nameOf, NOT_FOR_KIDS, openTitle, Seen, standingOf, tally, tallyText, UpNext, yearsOf } from '../lib/franchises';
 import { formatRemaining } from '../lib/watchState';
 import { colors, overEdges } from '../theme/colors';
 import { tvButtons, tvRow, tvSnap } from './tv';
@@ -42,6 +42,11 @@ export function TvFranchise({ f, order, total, seen, next, coming, starting, lis
         <View style={{ paddingHorizontal: SIDE, paddingTop: 34 }}>
           <Text style={styles.name}>{f.name}</Text>
           <Text style={styles.line}>{f.line}</Text>
+          {collectionOf(f.id) && order.about ? (
+            <Text style={styles.about} numberOfLines={3}>
+              {order.about}
+            </Text>
+          ) : null}
           <Text style={styles.count}>{tallyText(total)}</Text>
           <View style={styles.bars}>
             {order.chapters.map((c) => {
@@ -110,6 +115,7 @@ const styles = StyleSheet.create({
   art: { position: 'absolute', top: 0, right: 0, width: '62%', height: 300 },
   name: { color: colors.textPrimary, fontSize: 30, lineHeight: 35, fontWeight: '800' },
   line: { color: colors.textSecondary, fontSize: 14, lineHeight: 19, marginTop: 2 },
+  about: { color: colors.textPrimary, fontSize: 14, lineHeight: 20, marginTop: 8, maxWidth: 560 },
   count: { color: colors.textPrimary, fontSize: 14, lineHeight: 18, fontWeight: '700', marginTop: 14 },
   bars: { flexDirection: 'row', gap: 4, width: 420, marginTop: 7 },
   bar: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.surfaceAlt },

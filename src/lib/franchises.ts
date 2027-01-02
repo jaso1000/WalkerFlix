@@ -95,13 +95,15 @@ export function readFranchises(a: Answer, region: string): Franchise[] {
 const FRESH_MS = 10 * 60_000;
 let last: { profile: string; at: number; all: Franchise[] } | null = null;
 
-export function useFranchises() {
+/** `skip`: nothing to load. */
+export function useFranchises(skip = false) {
   const { activeProfileId, activeProfile } = useProfiles();
   const mine = `${activeProfileId}|${activeProfile.kids ?? ''}`;
   const [all, setAll] = useState<Franchise[] | null>(last?.profile === mine ? last.all : null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (skip) return;
     if (last?.profile === mine) {
       setAll(last.all);
       if (Date.now() - last.at < FRESH_MS) return;
@@ -119,8 +121,38 @@ export function useFranchises() {
     return () => {
       current = false;
     };
-  }, [mine, activeProfileId, attempt]);
+  }, [skip, mine, activeProfileId, attempt]);
   return { all, error: all ? null : error, retry: useCallback(() => setAttempt((n) => n + 1), []) };
+}
+
+/** A TMDB collection has a franchise's page too, at this id. */
+export const collectionPage = (id: number) => `collection-${id}`;
+export const collectionOf = (page?: string) => Number(/^collection-(\d+)$/.exec(page ?? '')?.[1]) || null;
+
+/** The collection a film is part of, as a franchise. `f` is null when there's nothing to show: a single film, or not for this profile. */
+export function useCollection(id: number | null | undefined) {
+  const { activeProfileId, activeProfile } = useProfiles();
+  const kids = activeProfile.kids;
+  const [got, setGot] = useState<{ id: number; f: Franchise | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    setGot(null);
+    setError(null);
+    if (!id) return;
+    let current = true;
+    (async () => {
+      const region = await getDefaultRegion();
+      const a = await apiFetch<Answer>(`/api/franchises/${activeProfileId}/collection/${id}?region=${region}&today=${today()}`);
+      await hiddenReady();
+      if (current) setGot({ id, f: readFranchises(a, region).find((f) => !f.locked) ?? null });
+    })().catch((e) => current && setError(e instanceof Error ? e.message : 'Couldn’t load the collection'));
+    return () => {
+      current = false;
+    };
+  }, [id, activeProfileId, kids, attempt]);
+  const mine = got?.id === id ? got : null;
+  return { loaded: !!mine, f: mine?.f ?? null, error, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
 export const NOT_FOR_KIDS = 'Not for kids profiles';

@@ -2,6 +2,13 @@
 
 Every version of WalkerFlix, newest first. Downloads are on the [releases page](https://github.com/jaso1000/WalkerFlix/releases), from 0.3.79 on. Earlier versions were private, so their notes are here but their downloads aren't.
 
+## 0.4.4 (2027-01-02)
+
+### Added
+
+- **Collections.** A film that's part of a set, like the Thor films, says so on its page. Open it for every film in the order they came out, how far you've got and what's next. They come from TMDB by themselves. Kids profiles without Franchises don't get them.
+- **Budget and box office** in a film's details, in US dollars.
+
 ## 0.4.3 (2027-01-02)
 
 ### Added

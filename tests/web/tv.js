@@ -38,6 +38,11 @@ require('./lib')({
     }
     if (u === '/api/auth/login') return (sent.push(JSON.parse(b)), (signedIn = true), j({ username: 'sam' }), true);
     if (u.startsWith('/api/wheels/')) return (j([{ id: 'w1', name: 'Film night', items: names.slice(0, 8).map((title, n) => ({ id: `movie-${n}`, mediaType: 'movie', tmdbId: 400 + n, title })), removeAfterSpin: false, shared: false, createdAt: '', updatedAt: '' }]), true);
+    if (/^\/api\/franchises\/\w+\/collection\/77$/.test(u)) {
+      const titles = Object.fromEntries(names.slice(0, 4).map((title, i) => ['m' + i, { id: 400 + i, type: 'movie', title, year: 2001 + i, runtime: 95, certs: { US: ['PG'] } }]));
+      const chapters = [{ name: 'In release order', items: Object.keys(titles).map((key) => ({ key, state: 'out' })) }];
+      return (j({ titles, franchises: [{ id: 'collection-77', name: 'The Lighthouse Collection', shelf: 'Collections', color: '#13C4CC', line: '4 films', art: '/b.jpg', orders: [{ id: 'release', name: 'Release order', about: 'A keeper, a boat and a radio that won’t stop talking. '.repeat(5), chapters }] }] }), true);
+    }
     if (u.startsWith('/api/franchises/')) {
       const titles = Object.fromEntries(names.map((title, i) => ['m' + i, { id: 400 + i, type: 'movie', title, year: 2001 + i, runtime: 95, certificates: { US: 'PG' } }]));
       const items = (a, z) => names.slice(a, z).map((_, i) => ({ key: 'm' + (a + i), state: 'out' }));
@@ -86,7 +91,7 @@ require('./lib')({
     if (/proxy.*tmdb$/.test(u)) {
       const p = JSON.parse(b).path;
       if (/^\/discover/.test(p)) found.push(JSON.parse(b));
-      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', backdrop_path: '/b.jpg', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
+      if (/^\/movie\/\d+$/.test(p)) return (j({ id: +p.slice(7), title: names[0], release_date: '2020-01-01', budget: 180000000, revenue: 855301806, belongs_to_collection: { id: 77, name: 'The Lighthouse Collection' }, backdrop_path: '/b.jpg', status: 'Released', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { keywords: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, runtime: 90, vote_average: 7.4, overview: 'A lighthouse keeper finds a boat with nobody on it, and a radio still talking. '.repeat(3), genres: [{ id: 18, name: 'Drama' }], credits: { cast: names.slice(0, 9).map((name, id) => ({ id, name, character: 'Someone' })), crew: [{ id: 51, name: 'Ada Reel', job: 'Writer' }, { id: 50, name: 'Dana Lens', job: 'Director' }, { id: 1, name: names[1], job: 'Director' }] }, external_ids: {}, status: 'Released', release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 4, certification: 'PG-13', release_date: '2020-01-01T00:00:00.000Z' }] }] }, results: [] }), true);
       if (/^\/tv\/\d+$/.test(p)) return (j({ id: +p.slice(4), name: names[1], first_air_date: '2020-01-01', last_air_date: '2026-06-01', status: 'Returning Series', original_language: 'en', production_companies: [{ id: 1, name: 'Breakwater Pictures' }], production_countries: [{ iso_3166_1: 'AU', name: 'Australia' }], keywords: { results: ['lighthouse', 'small town', 'found family', 'radio', 'mystery at sea'].map((name, id) => ({ id, name })) }, number_of_seasons: 2, vote_average: 8.1, overview: 'Three sisters run the last ferry on the coast.', genres: [{ id: 18, name: 'Drama' }], networks: [{ id: 1, name: 'Coast TV' }], seasons: [1, 2].map((n) => ({ id: n, season_number: n, name: 'Season ' + n, episode_count: 8 })), last_episode_to_air: { season_number: 2, episode_number: 8 }, external_ids: {}, credits: { cast: [], crew: [] }, content_ratings: { results: [] }, status: 'Ended', results: [] }), true);
       if (/^\/tv\/\d+\/season\/\d+$/.test(p)) return (j({ episodes: names.slice(0, 8).map((name, i) => ({ id: 7000 + i, name, season_number: +p.split('/')[4], episode_number: i + 1, air_date: '2020-01-0' + (i + 1), runtime: 48, vote_average: 8, overview: 'The story of ' + name + '.', crew: [], guest_stars: names.slice(3, 8).map((n, id) => ({ id, name: n, character: 'A guest' })) })) }), true);
       if (/^\/person\/\d+$/.test(p)) return (j({ id: 3, name: 'Robin Vale', known_for_department: 'Acting', biography: 'Grew up by the sea. '.repeat(30) }), true);
@@ -322,6 +327,20 @@ require('./lib')({
       const row = await order(['Cast & Crew', 'Driftwood', 'Dana Lens', 'Ada Reel']);
       ok('the cast, then the director, then the writer', row[0] > 0 && row.every((x, i) => !i || x > row[i - 1]), row);
       ok('someone who did both is there once', (await text()).includes('Someone · Director'), (await text()).slice(-900));
+      ok('what it cost and took', (await text()).includes('US$180M') && (await text()).includes('US$855.3M'), (await text()).slice(-900));
+      for (let i = 0; i < 8 && !/^Part of/.test(await on()); i++) await press('down', 1, 450);
+      ok('the collection it’s part of', (await on()) === 'Part of the Lighthouse Collection' && (await inView()), await on());
+      await zz(500);
+      await shot('tv-collection-banner');
+      await press('down', 1, 600);
+      await shot('tv-film-details');
+      await press('up', 1, 600);
+      await press('ok', 1, 2000);
+      ok('opens, starting on Play', (await path()) === '/franchises/collection-77' && /^(Play|Resume)$/.test(await on()), [await path(), await on()]);
+      ok('with its films', (await text()).includes('4 films') && (await text()).includes(names[3]), (await text()).slice(0, 400));
+      await shot('tv-collection');
+      await press('back', 1, 1500);
+      ok('Back: on the banner again', /^Part of/.test(await on()), await on());
       await go('/franchises', 3000);
       ok('franchises', /^The Sea Stories/.test(await on()), await on());
       await press('ok', 1, 2000);

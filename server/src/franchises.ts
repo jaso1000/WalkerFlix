@@ -269,6 +269,22 @@ function partOf(i: Item, f: Facts | undefined): string | undefined {
   return `S${i.seasons[0]} E${i.from}${!last ? ' on' : last > i.from ? `–${last}` : ''}`;
 }
 
+/** A title as the apps get it. */
+const sent = (t: Title, f: Facts | undefined) => ({
+  type: t.type,
+  id: t.id,
+  title: f?.title || t.name,
+  year: Number(f?.date?.slice(0, 4)) || t.year,
+  poster: f?.poster,
+  backdrop: f?.backdrop,
+  runtime: f?.runtime,
+  imdb: f?.imdb,
+  tvdb: f?.tvdb,
+  seasons: f?.seasons?.map((s) => ({ n: s.n, aired: s.aired })),
+  certs: f?.certs ?? {},
+  family: f?.family,
+});
+
 /** Everything, in one answer: `titles` once each, and the orders that point at them. */
 export async function franchisesFor(apiKey: string, region: string, today: string) {
   const sweep = refresh(apiKey);
@@ -277,21 +293,7 @@ export async function franchisesFor(apiKey: string, region: string, today: strin
   const have = known();
   const titles: Record<string, unknown> = {};
   for (const t of everyTitle()) {
-    const f = have[t.key];
-    titles[t.key] = {
-      type: t.type,
-      id: t.id,
-      title: f?.title || t.name,
-      year: Number(f?.date?.slice(0, 4)) || t.year,
-      poster: f?.poster,
-      backdrop: f?.backdrop,
-      runtime: f?.runtime,
-      imdb: f?.imdb,
-      tvdb: f?.tvdb,
-      seasons: f?.seasons?.map((s) => ({ n: s.n, aired: s.aired })),
-      certs: f?.certs ?? {},
-      family: f?.family,
-    };
+    titles[t.key] = sent(t, have[t.key]);
   }
   return {
     titles,
@@ -318,5 +320,51 @@ export async function franchisesFor(apiKey: string, region: string, today: strin
         })),
       })),
     })),
+  };
+}
+
+interface TmdbCollection {
+  name?: string;
+  overview?: string;
+  backdrop_path?: string | null;
+  parts?: { id: number; title?: string; release_date?: string; backdrop_path?: string | null; genre_ids?: number[] }[];
+}
+const HORROR = 27;
+
+/** One of TMDB's collections (the Thor films, say) as a franchise, so the apps draw it the same way. None if it's only one film. */
+export async function collectionFor(apiKey: string, id: number, region: string, today: string, get: Pick<typeof tmdb, 'get'> = tmdb) {
+  const c = await get.get<TmdbCollection>(apiKey, `/collection/${id}`);
+  // In the order they came out; what has no date yet goes last.
+  const parts = (c.parts ?? []).filter((p) => p.title).sort((a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'));
+  if (parts.length < 2) return { titles: {}, franchises: [] };
+  const titles: Record<string, unknown> = {};
+  const items: unknown[] = new Array(parts.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < parts.length) {
+      const n = next++;
+      const p = parts[n];
+      const t: Title = { key: `movie:${p.id}`, type: 'movie', id: p.id, name: p.title!, year: Number(p.release_date?.slice(0, 4)) || Number(today.slice(0, 4)) };
+      // One that can't be looked up is still there, by what the collection says of it. Without its ratings, kids profiles can't open it.
+      const f = await get.get<TmdbTitle>(apiKey, `/movie/${p.id}`, { append_to_response: 'release_dates,external_ids' }).then((d) => factsFrom('movie', d), () => undefined);
+      titles[t.key] = sent(t, f);
+      items[n] = { key: t.key, ...stateOf(t, f, region, today) };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, parts.length) }, worker));
+  return {
+    titles,
+    franchises: [
+      {
+        id: `collection-${id}`,
+        name: c.name ?? '',
+        // Kids profiles don't get horror at all.
+        shelf: parts.some((p) => p.genre_ids?.includes(HORROR)) ? 'Horror' : 'Collections',
+        color: '#13C4CC',
+        line: `${parts.length} films`,
+        art: c.backdrop_path ?? parts.find((p) => p.backdrop_path)?.backdrop_path ?? undefined,
+        orders: [{ id: 'release', name: 'Release order', about: c.overview ?? '', chapters: [{ name: 'In release order', items }] }],
+      },
+    ],
   };
 }

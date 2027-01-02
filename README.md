@@ -222,6 +222,7 @@ every account, profile, list, setting and service key, your watch history and st
   and streaming services.
 - **TV Shows** and **Movies** list everything you've saved, with filters and sorting.
 - **Franchises** puts Marvel, Star Wars, Bond and more in watch order, and tracks how far you've got.
+- **Collections** show the other films in the set, such as every Thor film, on a film's page.
 - **Spin** picks for you from a wheel you fill yourself.
 - **Voice search** on phones, Android TV and the web.
 - **Import** your list and history from Radarr, Sonarr and Plex.

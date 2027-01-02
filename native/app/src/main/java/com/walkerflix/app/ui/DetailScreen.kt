@@ -69,7 +69,7 @@ private class Title(
     val from: Pair<Int, Int?>? = null,
     /** Holding a title under More Like This. */
     val openCard: (CardMenuFor) -> Unit = {},
-    val keep: KeepInfo? = null, val openKeep: () -> Unit = {},
+    val collection: Franchise? = null, val keep: KeepInfo? = null, val openKeep: () -> Unit = {},
     /** What this device has of it, by season and episode. */
     val here: Map<Pair<Int?, Int?>, Download> = emptyMap(), val openDownload: (Episode?) -> Unit = {}, val openOthers: () -> Unit = {}, val openHide: () -> Unit = {}, val openMore: () -> Unit = {}, val openLists: () -> Unit = {}, val holdPlay: () -> Unit = {},
 ) {
@@ -164,6 +164,7 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
     var related by keep("related") { mutableStateOf<List<TmdbItem>>(emptyList()) }
     var ratings by keep("ratings") { mutableStateOf<Ratings?>(null) }
     var reviews by keep("reviews") { mutableStateOf<List<Review>>(emptyList()) }
+    var collection by keep("collection") { mutableStateOf<Franchise?>(null) }
     var season by rememberSaveable { mutableStateOf(atSeason) }
     val episodes = keep("episodes") { mutableStateMapOf<Int, List<Episode>>() }
     var error by remember { mutableStateOf<String?>(null) }
@@ -193,6 +194,8 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
         detail?.let { d -> if (type == "tv" && season == null) season = nextEpisode(id, d.seasons, app.watch.state.value.progress).season }
         launch { runCatching { related = app.tmdb.recommendations(type, id).filter { it.posterPath != null }.take(20) } }
         launch { runCatching { ratings = app.server.ratings(type, id, detail?.imdbId ?: detail?.externalIds?.imdbId) } }
+        // Kids profiles without Franchises don't get this either: it opens the same page.
+        if (app.profile.value?.goesWithout("franchises") != true) detail?.collection?.let { c -> launch { runCatching { collection = app.franchises.collection(c.id) } } }
         // Anyone can write these, so not for a kids profile.
         if (app.profile.value?.kids == null) launch { runCatching { reviews = app.tmdb.reviews(type, id) } }
     }
@@ -206,7 +209,7 @@ fun DetailScreen(app: AppState, nav: Nav, type: String, id: Int, atSeason: Int? 
         if (error != null) Page("", { nav.back() }) { Problem(error!!) { attempt++ } } else Loading()
         return
     }
-    val t = Title(app, nav, type, id, d, watch, related, ratings, reviews, season, { season = it }, season?.let { episodes[it] }, { epMenu = it }, { watchedMenu = true }, marking, region, atSeason?.let { it to atEpisode }, { cardMenu = it }, keeping.info, { keepMenu = true }, here, { e -> download = e?.let { listOf(it) } ?: emptyList() }, { others = true }, { hide = true }, { moreMenu = true }, { listMenu = true }) { playMenu = true }
+    val t = Title(app, nav, type, id, d, watch, related, ratings, reviews, season, { season = it }, season?.let { episodes[it] }, { epMenu = it }, { watchedMenu = true }, marking, region, atSeason?.let { it to atEpisode }, { cardMenu = it }, collection, keeping.info, { keepMenu = true }, here, { e -> download = e?.let { listOf(it) } ?: emptyList() }, { others = true }, { hide = true }, { moreMenu = true }, { listMenu = true }) { playMenu = true }
     if (listMenu) ListsMenu(t) { listMenu = false }
     if (moreMenu) MoreMenu(t) { moreMenu = false }
     if (playMenu) PlayMenu(d.label, { playMenu = false }) { t.choose() }
@@ -333,6 +336,9 @@ private fun SeasonTabs(t: Title, focus: FocusRequester = remember { FocusRequest
         }
     } }
 }
+
+/** `f` is null until it's loaded, and for a film that isn't part of one. */
+private fun LazyListScope.collection(f: Franchise?, t: Title) { if (f != null) item(key = "collection") { CollectionBanner(f, t.watch, t.nav) } }
 
 private fun LazyListScope.related(t: Title) {
     if (t.reviews.isNotEmpty()) item(key = "reviews") { ReviewRow(t.reviews) }
@@ -475,6 +481,7 @@ private fun TvDetail(t: Title) {
                 if (people.isNotEmpty()) item(key = "people") {
                     MediaRow("Cast & Crew", people, { "${it.first.id}" }, fromStart = true) { _, (p, role) -> PosterCard(p.name, Img.poster(p.profilePath), role.ifEmpty { null }, memoryKey = "person-${p.id}") { t.nav.go(Screen.Person(p.id)) } }
                 }
+                collection(t.collection, t)
                 if (panels(t).isNotEmpty() || t.keywords.isNotEmpty()) item(key = "facts") { TvFacts(t) }
                 related(t)
             }
@@ -515,6 +522,8 @@ private fun facts(t: Title): List<Triple<String, String, String>> {
         d.status?.let { Triple(Ion.informationCircleOutline, "Status", it) },
         language?.let { Triple(Ion.globeOutline, "Original Language", it) },
         d.countries.firstOrNull()?.let { Triple(Ion.flagOutline, "Production Country", it.name) },
+        money(d.budget)?.let { Triple(Ion.cashOutline, "Budget", it) },
+        money(d.revenue)?.let { Triple(Ion.ticketOutline, "Box Office", it) },
     ) else listOfNotNull(
         d.networks.firstOrNull()?.let { Triple(Ion.tvOutline, "Network", it.name) },
         d.companies.firstOrNull()?.let { Triple(Ion.filmOutline, "Studio", it.name) },
@@ -544,6 +553,8 @@ private fun panels(t: Title): List<Pair<String, List<Triple<String, String, Stri
         fact(Ion.businessOutline, "Studio", d.companies.firstOrNull()?.name?.takeIf { t.movie || it != d.networks.firstOrNull()?.name }),
         fact(Ion.globeOutline, "Language", d.originalLanguage?.let { languageName(it) }),
         fact(Ion.flagOutline, "Country", d.countries.firstOrNull()?.name),
+        fact(Ion.cashOutline, "Budget", money(d.budget)),
+        fact(Ion.ticketOutline, "Box office", money(d.revenue)),
         // A film that's out says so with its dates.
         status?.takeIf { t.movie && d.status != "Released" },
     )
@@ -734,6 +745,7 @@ private fun PhoneDetail(t: Title) {
                 if (t.cast.size > 6) Focusable(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), zoom = 1f, onClick = { allCast = !allCast }) { Text(if (allCast) "Show Less" else "Show All (${t.cast.size})", color = C.brand, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
             }
         }
+        collection(t.collection, t)
         item(key = "gap") { Spacer(Modifier.height(18.dp)) }
         related(t)
     }

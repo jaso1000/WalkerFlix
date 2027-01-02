@@ -240,6 +240,10 @@ export interface TmdbMovieDetail extends TmdbMovie {
   credits?: TmdbCredits;
   imdb_id?: string;
   keywords?: { keywords: TmdbKeyword[] };
+  /** In US dollars; 0 when nobody has said. */
+  budget?: number;
+  revenue?: number;
+  belongs_to_collection?: { id: number; name: string } | null;
 }
 
 // Full TV detail response (Discover's series detail page), requested with

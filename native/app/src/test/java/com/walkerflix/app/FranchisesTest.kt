@@ -16,6 +16,12 @@ class FranchisesTest {
     private fun ep(id: Int, s: Int, e: Int, at: Long = 1, watched: Boolean = true, position: Double = 0.0) = "tv:$id:$s:$e" to Progress(id, "tv", "x", season = s, episode = e, position = position, duration = 2400.0, updatedAt = at, watched = watched)
     private fun seen(vararg p: Pair<String, Progress>) = Seen(mapOf(*p))
 
+    @Test fun money() = assertEquals(
+        listOf(null, null, "US$850K", "US$1M", "US$1.5M", "US$180M", "US$855.3M", "US$1B", "US$1.35B", "US$2B"),
+        listOf<Long>(0, 12, 850_000, 999_600, 1_500_000, 180_000_000, 855_301_806, 999_960_000, 1_349_926_083, 2_000_000_000).map { money(it) },
+    )
+    @Test fun collectionPages() = assertEquals(listOf(77, null, null), listOf("collection-77", "marvel", "collection-x").map { Franchises.collectionOf(it) })
+
     @Test fun startsAtTheStart() {
         val o = f("marvel").orders[0]
         assertEquals("Iron Man", upNext(o, seen())!!.item.name)

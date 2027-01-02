@@ -4,6 +4,8 @@ package com.walkerflix.app.ui
 object Ion {
     const val home = "\uf382"
     const val map = "\uf442"
+    const val cashOutline = "\uf206"
+    const val ticketOutline = "\uf5db"
     const val tv = "\uf604"
     const val film = "\uf2fe"
     const val infinite = "\uf394"

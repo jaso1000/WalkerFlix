@@ -14,6 +14,7 @@ import { useServers } from '../../src/context/ServersContext';
 import { alert, menu } from '../../src/lib/alert';
 import {
   Chapter,
+  collectionOf,
   comingNext,
   countdown,
   FranchiseItem,
@@ -32,6 +33,7 @@ import {
   titlesOf,
   UpNext,
   upNext,
+  useCollection,
   useFranchises,
   useSeen,
   yearsOf,
@@ -61,7 +63,10 @@ export default function FranchiseScreen() {
   const { servers } = useServers();
   const clearance = useTabBarClearance();
   const width = useContentWidth();
-  const { all, error, retry } = useFranchises();
+  const collection = collectionOf(id);
+  const whole = useFranchises(!!collection);
+  const part = useCollection(collection);
+  const { error, retry } = collection ? part : whole;
   const watch = useWatchState(activeProfileId);
   const seen = useSeen(watch);
   const forOthers = useListAccess();
@@ -71,7 +76,8 @@ export default function FranchiseScreen() {
   const profileNow = useRef(activeProfileId);
   profileNow.current = activeProfileId;
 
-  const f = all?.find((x) => x.id === id && !x.locked);
+  const all = collection ? part.loaded : whole.all;
+  const f = collection ? part.f : whole.all?.find((x) => x.id === id && !x.locked);
   const header = (
     <Stack.Screen options={{ headerShown: true, title: '', headerStyle: { backgroundColor: colors.background }, headerShadowVisible: false, headerTintColor: colors.textPrimary }} />
   );
@@ -81,7 +87,7 @@ export default function FranchiseScreen() {
         {header}
         {all || error ? (
           <>
-            <Text style={styles.plain}>{error ?? 'This franchise isn’t here.'}</Text>
+            <Text style={styles.plain}>{error ?? (collection ? 'This collection isn’t here.' : 'This franchise isn’t here.')}</Text>
             {error ? (
               <TouchableOpacity onPress={retry} style={styles.button}>
                 <Text style={styles.buttonText}>Try again</Text>

@@ -22,6 +22,7 @@ import {
 } from '../../../src/api/tmdb';
 import { HoldCard } from '../../../src/components/HoldCard';
 import { ActionSheet, ActionSheetOption } from '../../../src/components/ActionSheet';
+import { CollectionBanner } from '../../../src/components/CollectionBanner';
 import { CastCrewSection } from '../../../src/components/CastCrewSection';
 import { DiscoverCardItem, DiscoverRow } from '../../../src/components/DiscoverRow';
 import { DownloadButton, downloadOptions, useDownloader } from '../../../src/components/DownloadButton';
@@ -37,8 +38,9 @@ import { useProfiles } from '../../../src/context/ProfilesContext';
 import { useServers } from '../../../src/context/ServersContext';
 import { alert } from '../../../src/lib/alert';
 import { cinemaNotice, contentRating } from '../../../src/lib/cinema';
-import { formatDate } from '../../../src/lib/format';
-import { onlyList } from '../../../src/lib/profiles';
+import { formatDate, formatMoney } from '../../../src/lib/format';
+import { useCollection } from '../../../src/lib/franchises';
+import { goesWithout, onlyList } from '../../../src/lib/profiles';
 import { itemText, keepText, seasonSaved, serverNote, useKeep } from '../../../src/lib/keep';
 import { airedIn, isOut, nextUp } from '../../../src/lib/nextUp';
 import { enterFullscreen } from '../../../src/lib/fullscreen';
@@ -110,6 +112,8 @@ export default function DiscoverDetailScreen() {
   const watch = useWatchState(activeProfileId);
   const forOthers = useListAccess();
   const canHide = useCanHide();
+  // Kids profiles without Franchises don't get this either: it opens the same page.
+  const collection = useCollection(detail && 'belongs_to_collection' in detail && !goesWithout(activeProfile).includes('franchises') ? detail.belongs_to_collection?.id : null);
 
   // Loads the TMDB detail payload (movie or TV depending on `mediaType`)
   // plus its "More Like This" recommendations, independently - a
@@ -252,6 +256,8 @@ export default function DiscoverDetailScreen() {
 
   const studio = detail.production_companies?.[0]?.name;
   const productionCountry = detail.production_countries?.[0]?.name;
+  const budget = 'budget' in detail ? formatMoney(detail.budget) : null;
+  const boxOffice = 'revenue' in detail ? formatMoney(detail.revenue) : null;
   const originalLanguage = originalLanguageName(detail);
   const tags = extractKeywords(detail).map((k) => k.name);
   const movieReleases = mediaType === 'movie' ? extractMovieReleaseInfo((detail as TmdbMovieDetail).release_dates) : null;
@@ -480,6 +486,7 @@ export default function DiscoverDetailScreen() {
               ) : null}
               <View style={{ height: 10 }} />
               {credits ? <TvPeople cast={credits.cast} directors={extractCrewCredits(credits.crew, ['Director'])} writers={extractCrewCredits(credits.crew, ['Writer', 'Screenplay', 'Story', 'Teleplay'])} /> : null}
+              {collection.f ? <CollectionBanner f={collection.f} watch={watch} /> : null}
               <TvDetails
                 tags={tags}
                 credit={scores?.mdblist ? 'Ratings data via MDBList' : null}
@@ -507,6 +514,8 @@ export default function DiscoverDetailScreen() {
                       ['business-outline', 'Studio', studio === tvDetail?.networks?.[0]?.name ? null : studio],
                       ['globe-outline', 'Language', originalLanguage],
                       ['flag-outline', 'Country', productionCountry],
+                      ['cash-outline', 'Budget', budget],
+                      ['ticket-outline', 'Box office', boxOffice],
                       // A film that's out says so with its dates.
                       ['information-circle-outline', 'Status', film && detail.status !== 'Released' ? detail.status : null],
                     ],
@@ -771,6 +780,8 @@ export default function DiscoverDetailScreen() {
               <InfoRow icon="information-circle-outline" label="Status" value={detail.status} />
               <InfoRow icon="globe-outline" label="Original Language" value={originalLanguage} />
               <InfoRow icon="flag-outline" label="Production Country" value={productionCountry} />
+              <InfoRow icon="cash-outline" label="Budget" value={budget ?? undefined} />
+              <InfoRow icon="ticket-outline" label="Box Office" value={boxOffice ?? undefined} />
             </>
           ) : (
             <>
@@ -806,6 +817,8 @@ export default function DiscoverDetailScreen() {
             tint={colors.brand}
           />
         ) : null}
+
+        {collection.f ? <CollectionBanner f={collection.f} watch={watch} /> : null}
 
         {grown ? <Reviews reviews={reviews} /> : null}
 

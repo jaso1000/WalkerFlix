@@ -265,6 +265,27 @@ class PhoneScreensTest : Screens() {
         } else { scrollTo("Toy Story 4"); settle(); shot("$name-row"); tap("Toy Story 4") }
         settle(1500); check(there("Toy Story 4, not for kids profiles")); check(!found("Choose release")) { "it opened" }
     }
+    /** A film that's part of a collection says so, and it opens as a franchise does. */
+    private fun collection(size: String, name: String) {
+        open(size)
+        val app = ApplicationProvider.getApplicationContext<WalkerFlixApp>().state
+        fun film() { app.external.value = com.walkerflix.app.ui.Screen.Detail("movie", FakeServer.IN_SET); settle(2500) }
+        film()
+        if (BuildConfig.TV) {
+            fun there() = ui.onAllNodes(isFocused() and (hasText("Part of the Lighthouse Collection") or hasAnyDescendant(hasText("Part of the Lighthouse Collection")))).fetchSemanticsNodes().isNotEmpty()
+            repeat(5) { if (!there()) key(Key.DirectionDown) }
+            check(there()) { "the remote never got to it" }; settle(); shot("$name-banner")
+            key(Key.DirectionDown); settle(); see("US${'$'}180M"); see("US${'$'}855.3M"); shot("$name-details")
+            key(Key.DirectionUp); settle(); check(there()) { "up again" }; key(Key.DirectionCenter)
+        } else {
+            scrollTo("US${'$'}180M"); see("US${'$'}855.3M"); shot("$name-details")
+            scrollTo("Part of the Lighthouse Collection"); settle(); shot("$name-banner"); tap("Part of the Lighthouse Collection")
+        }
+        settle(2000); see("4 films"); see("In release order"); see("A keeper, a boat and a radio that won’t stop talking."); see("Coming next"); shot(name)
+        back(); see("Part of the Lighthouse Collection")
+    }
+    @Test fun collectionTv() { assumeTrue(BuildConfig.TV); collection(TV, "collection") }
+    @Test fun collectionPhone() { assumeFalse(BuildConfig.TV); collection("w360dp-h780dp-port-xhdpi", "collection") }
     private fun focusIs(words: String) = ui.onAllNodes(isFocused() and hasContentDescription(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
     @Test fun kidsFranchisesTv() { assumeTrue(BuildConfig.TV); kidsFranchises(TV, "kids-franchise") }
     @Test fun kidsFranchisesPhone() { assumeFalse(BuildConfig.TV); kidsFranchises("w360dp-h780dp-port-xhdpi", "kids-franchise") }

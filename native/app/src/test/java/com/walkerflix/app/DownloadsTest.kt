@@ -61,7 +61,7 @@ class DownloadsTest : Screens() {
     }
 
     @Test fun brokenRelease() {
-        start(); repeat(9) { server.cuts += 0 }
+        start(); repeat(60) { server.cuts += 0 } // enough that the next release is still at it when it's paused
         page(Screen.Detail("movie", 3)); app.downloads.add(listOf(PlayRequest("movie", 3, "x") to null), 1080)
         until("another release", 60_000) { server.failed.isNotEmpty() }
         check("Stopped while downloading" in server.failed.last()) { server.failed.toString() }
